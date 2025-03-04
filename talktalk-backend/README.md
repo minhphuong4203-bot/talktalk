@@ -7,10 +7,6 @@
 - Cloudinary
 
 ## Getting started
-### Clone repo:
-```bash
-git clone https://github.com/atuandev/talktalk-bakend.git
-```
 #### Install dependencies:
 
 ```bash
