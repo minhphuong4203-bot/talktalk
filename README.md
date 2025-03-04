@@ -1,6 +1,6 @@
 # TalkTalk - Chat application
 
-## Techs
+## Techs Backend
 - Nodejs(Express.js)
 - Prisma
 - Mongodb
@@ -9,10 +9,14 @@
 ## Getting started
 ### Clone repo:
 ```bash
-git clone https://github.com/atuandev/talktalk-bakend.git
+git clone https://github.com/atuandev/talktalk.git
 ```
 #### Install dependencies:
+```bash
+cd /talktalk-backend
+```
 
+> Install bun: `npm install -g bun`
 ```bash
 bun i
 ```
