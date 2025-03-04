@@ -1,0 +1,11 @@
+import { Request, Response } from 'express'
+import { sendNotFoundResponse } from '@/utils/apiResponse'
+
+export const notFoundHandler = (request: Request, response: Response) => {
+  const notFoundMessage = {
+    Requested_URL: request.originalUrl,
+    success: false,
+    error: 'Error 404 - Not Found',
+  }
+  return sendNotFoundResponse(response, notFoundMessage)
+}
