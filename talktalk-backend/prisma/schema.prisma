@@ -1,127 +1,95 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
 datasource db {
-  provider = "mongodb"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-generator client {
-  provider = "prisma-client-js"
-}
-
-enum UserStatus {
-  ONLINE
-  OFFLINE
-  BUSY
-}
-
 model User {
-  id            String                    @id @default(auto()) @map("_id") @db.ObjectId
-  phoneNumber   String                    @unique
-  email         String?                   @unique
-  name          String
-  password      String
+  id          Int      @id @default(autoincrement())
+  phoneNumber String   @unique
+  email       String   @unique
+  name        String
+  password    String
+  avatar      String?
+  bio         String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  conversations          Conversation[]  @relation("ConversationParticipants")
+  sentMessages           Message[]       @relation("SentMessages")
+  receivedMessages       Message[]       @relation("ReceivedMessages")
+  sentFriendRequests     FriendRequest[] @relation("SentFriendRequests")
+  receivedFriendRequests FriendRequest[] @relation("ReceivedFriendRequests")
+}
+
+model Conversation {
+  id            Int       @id @default(autoincrement())
+  name          String?
   avatar        String?
-  bio           String?
-  status        UserStatus                @default(OFFLINE)
-  createdAt     DateTime                  @default(now())
-  updatedAt     DateTime                  @updatedAt
-  conversations ConversationParticipant[]
+  isGroup       Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastMessageId Int?
   messages      Message[]
 
-  sentFriendRequests     FriendRequest[]     @relation("SentFriendRequests")
-  receivedFriendRequests FriendRequest[]     @relation("ReceivedFriendRequests")
+  participants User[]   @relation("ConversationParticipants")
+  lastMessage  Message? @relation("LastMessage", fields: [lastMessageId], references: [id])
+}
+
+model Message {
+  id               Int                 @id @default(autoincrement())
+  content          String
+  senderId         Int
+  receiverId       Int
+  conversationId   Int
+  likeCount        Int                 @default(0)
+  isRead           Boolean             @default(false)
+  mediaAttachments MessageAttachment[]
+  isDeleted        Boolean             @default(false)
+  isEdited         Boolean             @default(false)
+  deletedAt        DateTime?
+  editedAt         DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  replyToId        Int?
+
+  conversation Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User           @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver     User           @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  replies      Message[]      @relation("MessageReplies")
+  replyTo      Message?       @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: Cascade)
+  lastMessage  Conversation[] @relation("LastMessage")
+}
+
+model MessageAttachment {
+  id           Int     @id @default(autoincrement())
+  messageId    Int
+  url          String
+  thumbnailUrl String?
+  fileName     String?
+  fileType     String?
+  fileSize     Int?
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model FriendRequest {
+  id         Int                 @id @default(autoincrement())
+  senderId   Int
+  receiverId Int
+  status     FriendRequestStatus @default(PENDING)
+  createdAt  DateTime            @default(now())
+
+  sender   User @relation("SentFriendRequests", fields: [senderId], references: [id])
+  receiver User @relation("ReceivedFriendRequests", fields: [receiverId], references: [id])
 }
 
 enum FriendRequestStatus {
   PENDING
   ACCEPTED
   REJECTED
-}
-
-model FriendRequest {
-  id         String              @id @default(auto()) @map("_id") @db.ObjectId
-  senderId   String              @db.ObjectId
-  receiverId String              @db.ObjectId
-  status     FriendRequestStatus @default(PENDING)
-  createdAt  DateTime            @default(now())
-
-  sender   User @relation("SentFriendRequests", fields: [senderId], references: [id])
-  receiver User @relation("ReceivedFriendRequests", fields: [receiverId], references: [id])
-
-  @@unique([senderId, receiverId])
-}
-
-model Conversation {
-  id             String                    @id @default(auto()) @map("_id") @db.ObjectId
-  name           String?
-  avatar         String?
-  isGroup        Boolean                   @default(false)
-  createdAt      DateTime                  @default(now())
-  updatedAt      DateTime                  @updatedAt
-  participantIds String[]                  @db.ObjectId
-  lastMessageId  String?                   @db.ObjectId
-  messages       Message[]
-  participants   ConversationParticipant[]
-
-  lastMessage Message? @relation("LastMessage", fields: [lastMessageId], references: [id])
-}
-
-model ConversationParticipant {
-  id             String @id @default(auto()) @map("_id") @db.ObjectId
-  userId         String @db.ObjectId
-  conversationId String @db.ObjectId
-
-  user         User         @relation(fields: [userId], references: [id])
-  conversation Conversation @relation(fields: [conversationId], references: [id])
-
-  @@unique([userId, conversationId])
-}
-
-model Message {
-  id               String         @id @default(auto()) @map("_id") @db.ObjectId
-  content          String
-  senderId         String         @db.ObjectId
-  conversationId   String         @db.ObjectId
-  likeCount        Int            @default(0)
-  isRead           Boolean        @default(false)
-  type             MessageType    @default(TEXT)
-  mediaAttachments MessageMedia[]
-
-  isDeleted Boolean   @default(false)
-  isEdited  Boolean   @default(false)
-  deletedAt DateTime?
-  editedAt  DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-
-  replyToId String?   @db.ObjectId
-  replies   Message[] @relation("MessageReplies")
-  replyTo   Message?  @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  sender       User           @relation(fields: [senderId], references: [id])
-  conversation Conversation   @relation(fields: [conversationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  lastMessage  Conversation[] @relation("LastMessage")
-
-  @@index([conversationId, createdAt])
-  @@index([senderId, createdAt])
-}
-
-enum MessageType {
-  TEXT
-  MEDIA
-  FILE
-  SYSTEM // Cho system messages như "X đã rời nhóm"
-}
-
-model MessageMedia {
-  id           String  @id @default(auto()) @map("_id") @db.ObjectId
-  messageId    String  @db.ObjectId
-  url          String
-  thumbnailUrl String?
-  fileName     String?
-  fileType     String?
-  fileSize     Int?
-  width        Int? // cho ảnh/video
-  height       Int? // cho ảnh/video
-  duration     Int? // cho audio/video (tính bằng giây)
-  message      Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
 }
