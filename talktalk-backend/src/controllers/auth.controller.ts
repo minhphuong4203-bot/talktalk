@@ -1,19 +1,34 @@
 import { Request, Response } from 'express'
+import {
+  sendUnauthorizedResponse,
+  sendForbiddenResponse,
+  sendSuccessResponse,
+} from '@/utils/apiResponse'
 
 export const register = async (req: Request, res: Response) => {
   try {
-    res.status(200).json({ message: 'Register success' })
+    const data = {
+      accessToken: '123123123',
+      refreshToken: 'zxczxczcx',
+    }
+
+    sendSuccessResponse(res, data)
   } catch (error) {
     console.error('Register error:', error)
-    res.status(500).json({ error: 'Failed to register user' })
+    sendForbiddenResponse(res, 'Registration failed')
   }
 }
 
 export const login = async (req: Request, res: Response) => {
   try {
-    res.status(200).json({ message: 'Login success' })
+    const data = {
+      accessToken: '123123123',
+      refreshToken: 'zxczxczcx',
+    }
+
+    sendSuccessResponse(res, data)
   } catch (error) {
     console.error('Login error:', error)
-    res.status(500).json({ error: 'Failed to login' })
+    sendUnauthorizedResponse(res, 'Invalid credentials')
   }
 }
