@@ -1,6 +1,6 @@
 import jwt, { SignOptions } from 'jsonwebtoken'
 
-type TPayload = { id: string }
+type TPayload = { id: number }
 
 export const generateToken = (payload: TPayload, expiresIn: SignOptions['expiresIn']): string => {
   return jwt.sign(payload, process.env.JWT_SECRET as string, { expiresIn })
