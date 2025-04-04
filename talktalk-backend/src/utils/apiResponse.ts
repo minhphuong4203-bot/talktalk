@@ -52,8 +52,8 @@ export const sendNotFoundResponse = <T>(
 // Validation Error response
 export const sendValidationError = <T>(
   res: Response,
-  message: T,
-  errors: string[],
+  message: string,
+  errors: T[],
   status = HttpStatusCode.BAD_REQUEST
 ): Response<ErrorResponse<T>> => {
   return res.status(status).json({

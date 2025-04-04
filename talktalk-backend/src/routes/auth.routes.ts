@@ -23,13 +23,15 @@ const router = express.Router()
  *               - password
  *             properties:
  *               phoneNumber:
- *                 type: number
+ *                 type: string
  *               name:
  *                 type: string
  *               email:
  *                 type: string
  *               password:
  *                 type: string
+ *               confirmPassword:
+ *                type: string
  *     responses:
  *       200:
  *         description: Registration successful
