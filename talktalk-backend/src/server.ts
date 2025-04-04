@@ -41,7 +41,7 @@ app.use('/api/users', userRoutes)
 setupSocketHandlers(io, db)
 
 // Health check endpoint
-app.get('/health', (req, res) =>   res.status(200).json({  message: 'Server is running' }))
+app.get('/health', (req, res) => res.status(200).json({ message: 'Server is running' }))
 
 const HOST = process.env.HOST || 'localhost'
 const PORT = process.env.PORT || 5000

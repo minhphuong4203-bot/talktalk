@@ -1,12 +1,14 @@
 # TalkTalk - Chat application
 
 ## Techs
+
 - Nodejs(Express.js)
 - Prisma
 - Mongodb
 - Cloudinary
 
 ## Getting started
+
 #### Install dependencies:
 
 ```bash
