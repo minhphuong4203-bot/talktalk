@@ -69,7 +69,7 @@ router.post('/register', register)
  *               - password
  *             properties:
  *               phoneNumber:
- *                 type: number
+ *                 type: string
  *               password:
  *                 type: string
  *     responses:

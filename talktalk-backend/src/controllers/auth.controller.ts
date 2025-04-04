@@ -5,9 +5,9 @@ import {
   sendSuccessResponse,
   sendValidationError,
 } from '@/utils/apiResponse'
-import { registerSchema } from '@/schemas/auth.schema'
+import { loginSchema, registerSchema } from '@/schemas/auth.schema'
 import { db } from '@/lib/db'
-import { hashPassword } from '@/lib/bcrypt'
+import { comparePasswords, hashPassword } from '@/lib/bcrypt'
 import { generateToken } from '@/lib/jwt'
 
 export const register = async (req: Request, res: Response) => {
@@ -49,12 +49,28 @@ export const register = async (req: Request, res: Response) => {
 
 export const login = async (req: Request, res: Response) => {
   try {
-    const data = {
-      accessToken: '123123123',
-      refreshToken: 'zxczxczcx',
+    const validatedRequest = loginSchema.safeParse(req.body)
+    if (!validatedRequest.success) {
+      return sendValidationError(res, 'Invalid credentials', validatedRequest.error.errors)
     }
 
-    sendSuccessResponse(res, data)
+    const { phoneNumber, password } = validatedRequest.data
+
+    const user = await db.user.findUnique({
+      where: { phoneNumber },
+    })
+    if (!user) return sendUnauthorizedResponse(res, 'Invalid credentials')
+
+    const isPasswordValid = await comparePasswords(password, user.password)
+    if (!isPasswordValid) return sendUnauthorizedResponse(res, 'Invalid credentials')
+
+    const accessToken = await generateToken({ id: user.id }, '15m')
+    const refreshToken = await generateToken({ id: user.id }, '30d')
+
+    sendSuccessResponse(res, {
+      accessToken,
+      refreshToken,
+    })
   } catch (error) {
     console.error('Login error:', error)
     sendUnauthorizedResponse(res, 'Invalid credentials')
