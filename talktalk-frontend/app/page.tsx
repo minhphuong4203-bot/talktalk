@@ -23,9 +23,7 @@ export default function Home() {
           </Button>
         </Link>
 
-        <p className='text-sm text-gray-500 mt-8'>
-          Join millions of people already using TalkTalk
-        </p>
+        <p className='text-sm text-gray-500 mt-8'>Join millions of people already using TalkTalk</p>
       </div>
     </div>
   )

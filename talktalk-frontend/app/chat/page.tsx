@@ -93,7 +93,11 @@ export default function ChatPage() {
           {files.length > 0 && (
             <div className='mb-2 flex flex-wrap gap-2'>
               {files.map((file, index) => (
-                <ImagePreview file={file} key={file.name + index} onRemove={() => removeFile(index)} />
+                <ImagePreview
+                  file={file}
+                  key={file.name + index}
+                  onRemove={() => removeFile(index)}
+                />
               ))}
             </div>
           )}
