@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 
+import { register } from '@/actions/auth/register'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { FormError } from '@/components/form/form-error'
@@ -19,8 +20,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { RegisterSchema, RegisterSchemaType } from '@/schemas/auth/register'
-import { register } from '@/actions/auth/register'
+import { RegisterSchema, RegisterSchemaType } from '@/schemas/auth'
+import { TypographyH3 } from '@/components/typography'
+import { Logo } from '@/components/common/logo'
 
 export function FormRegister() {
   const router = useRouter()
@@ -33,8 +35,9 @@ export function FormRegister() {
     defaultValues: {
       name: '',
       email: '',
-      username: '',
+      phoneNumber: '',
       password: '',
+      confirmPassword: '',
     },
   })
 
@@ -43,16 +46,21 @@ export function FormRegister() {
       try {
         await register(data)
         setSuccess('Đăng ký thành công')
-        router.push('/account')
+        router.push('/chat')
       } catch (error) {
-        console.error(error)
         setError('Đăng ký thất bại')
       }
     })
   }
 
   return (
-    <div className='p-4 rounded-md min-w-[480px]'>
+    <div className='p-6 rounded-lg min-w-[480px] max-w-[600px] bg-background space-y-4 shadow border'>
+      <div className='w-fit'>
+        <Logo size={20} />
+      </div>
+
+      <TypographyH3>Đăng ký</TypographyH3>
+
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-6'>
           <div className='space-y-4 w-full'>
@@ -61,7 +69,7 @@ export function FormRegister() {
               name='name'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>Họ tên</FormLabel>
                   <FormControl>
                     <Input {...field} disabled={isSpending} placeholder='Nhập tên' />
                   </FormControl>
@@ -84,12 +92,12 @@ export function FormRegister() {
             />
             <FormField
               control={form.control}
-              name='username'
+              name='phoneNumber'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Username</FormLabel>
+                  <FormLabel>Số điện thoại</FormLabel>
                   <FormControl>
-                    <Input {...field} disabled={isSpending} placeholder='Nhập username' />
+                    <Input {...field} disabled={isSpending} placeholder='Nhập số điện thoại' />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -100,9 +108,26 @@ export function FormRegister() {
               name='password'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Password</FormLabel>
+                  <FormLabel>Mật khẩu</FormLabel>
                   <FormControl>
-                    <PasswordInput {...field} disabled={isSpending} placeholder='Nhập password' />
+                    <PasswordInput {...field} disabled={isSpending} placeholder='Nhập mật khẩu' />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='confirmPassword'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Nhập lại mật khẩu</FormLabel>
+                  <FormControl>
+                    <PasswordInput
+                      {...field}
+                      disabled={isSpending}
+                      placeholder='Nhập lại mật khẩu'
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

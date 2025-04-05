@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { format, isToday, isYesterday } from 'date-fns'
+import { Conversation } from '@/types'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -16,8 +17,8 @@ export const formatMessageTime = (time: Date) => {
   }
 }
 
-export const countUnreadMessages = (conversation: any, currentUserId: number) => {
+export const countUnreadMessages = (conversation: Conversation, currentUserId: number) => {
   return conversation.messages.filter(
-    (message: any) => message.receiverId === currentUserId && !message.isRead
+    message => message.receiverId === currentUserId && !message.isRead
   ).length
 }
