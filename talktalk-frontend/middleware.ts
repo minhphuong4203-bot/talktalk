@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { RoleEnum } from '@/types/user'
 import { jwtDecode, JwtPayload } from 'jwt-decode'
 import { refreshAccessToken } from './actions/auth/refresh'
 
 // Route configurations
 const ROUTES = {
-  protected: ['/account'],
-  admin: ['/admin'],
+  protected: ['/chat'],
   auth: ['/login', '/register']
 }
 
@@ -35,19 +33,12 @@ export async function middleware(request: NextRequest) {
   if (accessToken) {
     // Redirect authenticated users away from auth pages
     if (isMatchingRoute(pathname, ROUTES.auth)) {
-      return NextResponse.redirect(new URL('/account', request.url))
+      return NextResponse.redirect(new URL('/chat', request.url))
     }
-    
-    // Restrict admin routes to admin users
-    if (isMatchingRoute(pathname, ROUTES.admin)) {
-      const decoded = decodeToken(accessToken)
-      if (!decoded?.scope.includes(RoleEnum.ADMIN)) {
-        return NextResponse.redirect(new URL('/', request.url))
-      }
-    }
+
   } else {
     // Redirect unauthenticated users away from protected routes
-    if (isMatchingRoute(pathname, [...ROUTES.protected, ...ROUTES.admin])) {
+    if (isMatchingRoute(pathname, [...ROUTES.protected])) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
   }
