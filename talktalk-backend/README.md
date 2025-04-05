@@ -4,8 +4,8 @@
 
 - Nodejs(Express.js)
 - Prisma
-- Mongodb
-- Cloudinary
+- Postgres
+- AWS S3
 
 ## Getting started
 
