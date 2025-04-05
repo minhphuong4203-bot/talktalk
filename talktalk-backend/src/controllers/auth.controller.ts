@@ -25,17 +25,20 @@ export const register = async (req: Request, res: Response) => {
     if (existingUser) return sendForbiddenResponse(res, 'User already exists')
 
     const hashedPassword = await hashPassword(password)
+    const defaultAvatar = `https://ui-avatars.com/api/?name=${name.replace(/\s+/g, '+')}`
+
     const newUser = await db.user.create({
       data: {
         phoneNumber,
         name,
         email,
         password: hashedPassword,
+        avatar: defaultAvatar,
       },
     })
 
-    const accessToken = await generateToken({ id: newUser.id }, '15m')
-    const refreshToken = await generateToken({ id: newUser.id }, '30d')
+    const accessToken = generateToken({ id: newUser.id }, '15m')
+    const refreshToken = generateToken({ id: newUser.id }, '30d')
 
     sendSuccessResponse(res, {
       accessToken,

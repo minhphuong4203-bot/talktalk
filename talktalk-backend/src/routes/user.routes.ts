@@ -1,10 +1,60 @@
 import express from 'express'
-import { updateUser } from '@/controllers/user.controller'
+import { getMyInfo, updateUser } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
 
-// PUT /api/users/profile - Cập nhật thông tin người dùng
+/**
+ * @swagger
+ * /api/users/me:
+ *   get:
+ *     summary: Get user information
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: User information retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: string
+ *                     name:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     phoneNumber:
+ *                       type: string
+ *                     boi:
+ *                       type: string
+ *                     avatar:
+ *                       type: string
+ *                     createdAt:
+ *                       type: string
+ *                       format: date-time
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *       401:
+ *         description: Unauthorized
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 error:
+ *                   type: string
+ */
+router.get('/me', protectAuth, getMyInfo)
+
 router.put('/profile', protectAuth, updateUser)
 
 export default router

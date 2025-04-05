@@ -1,21 +1,16 @@
+import { NextFunction, Response } from 'express'
+
 import { db } from '@/lib/db'
 import { verifyToken } from '@/lib/jwt'
-import { sendBadRequestResponse } from '@/utils/apiResponse'
-import { NextFunction, Request, Response } from 'express'
+import { sendBadRequestResponse, sendUnauthorizedResponse } from '@/utils/apiResponse'
+import { CustomRequest } from '@/types/auth.type'
 
-export interface AuthRequest extends Request {
-  user?: {
-    id: string
-  }
-}
-
-const protectAuth = async (req: Request, res: Response, next: NextFunction) => {
+const protectAuth = async (req: CustomRequest, res: Response, next: NextFunction) => {
   try {
-    // Get access token from header
     const accessToken = req.header('Authorization')?.replace('Bearer ', '')
 
     if (!accessToken) {
-      return sendBadRequestResponse(res, 'Unauthorized - you need to login')
+      return sendBadRequestResponse(res, 'Access token is missing')
     }
 
     const decoded = verifyToken(accessToken)
@@ -27,10 +22,10 @@ const protectAuth = async (req: Request, res: Response, next: NextFunction) => {
     })
 
     if (!user) {
-      return sendBadRequestResponse(res, 'Unauthorized - you need to login')
+      return sendUnauthorizedResponse(res)
     }
 
-    // req.user = { id: user.id }
+    req.userId = user.id
 
     next()
   } catch (error: unknown) {
