@@ -56,8 +56,7 @@ export function ChatPanel() {
     setFiles(prev => prev.filter((_, i) => i !== index))
   }
   return (
-    <div className='flex flex-1 flex-col'>
-      {/* Chat header */}
+    <div className='flex flex-col h-dvh'>
       <div className='flex items-center justify-between border-b border-gray-200 p-4'>
         <div></div>
         <Button variant='ghost' size='icon' className='text-purple-600'>
@@ -66,7 +65,9 @@ export function ChatPanel() {
       </div>
 
       {/* Messages */}
-      <ScrollArea className='flex-1 p-4'></ScrollArea>
+      <ScrollArea className='flex-1 p-4'>
+        <div>chat</div>
+      </ScrollArea>
 
       {/* Chat input with react-dropzone */}
       <div
