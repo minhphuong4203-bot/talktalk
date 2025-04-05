@@ -17,7 +17,7 @@ export default function Home() {
           The modern way to stay connected with friends, family, and colleagues.
         </p>
 
-        <Link href='/login' className='w-full'>
+        <Link href='/chat' className='w-full'>
           <Button size='lg' variant='primary' className='w-full text-lg'>
             Getting Started!
           </Button>
