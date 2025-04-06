@@ -21,6 +21,16 @@ bun i
 cp .env.example .env
 ```
 
+#### Generate Prisma client:
+
+```bash
+bun prisma:generate
+```
+
+```bash
+bun prisma:push
+```
+
 ## Running Locally
 
 ```bash
