@@ -1,5 +1,5 @@
 import express from 'express'
-import { getMyInfo, updateUser, addFriend } from '@/controllers/user.controller'
+import { getMyInfo, updateUser, sendFriendRequest, changeFriendRequestStatus } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
@@ -85,6 +85,40 @@ router.put('/profile', protectAuth, updateUser)
  *       401:
  *         description: Unauthorized
  */
-router.post('/addFriend', protectAuth, addFriend)
+router.post('/sendFriendRequest', protectAuth, sendFriendRequest)
+
+/**
+ * @swagger
+ * /api/users/changeFriendRequestStatus:
+ *   post:
+ *     summary: Change status of a friend request
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               requestId:
+ *                 type: integer
+ *                 description: ID of the friend request
+ *               status:
+ *                 type: string
+ *                 enum: [ACCEPTED, REJECTED]
+ *                 description: New status of the friend request
+ *     responses:
+ *       200:
+ *         description: Friend request status updated successfully
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+router.post('/changeFriendRequestStatus', protectAuth, changeFriendRequestStatus)
+
+
 export default router
 
