@@ -71,69 +71,54 @@ export const updateUser = async (req: CustomRequest, res: Response) => {
 
 export const addFriend = async (req: CustomRequest, res: Response) => {
   try {
-    const userId = req.userId
-    const { friendId } = req.body
+    const userId = req.userId;
+    const { friendId } = req.body;
 
     if (!userId) {
-      return sendErrorResponse(res, 'User not authenticated', 401)
+      return sendErrorResponse(res, 'User not authenticated', 401);
     }
 
     if (!friendId) {
-      return sendBadRequestResponse(res, 'Friend ID is required')
+      return sendBadRequestResponse(res, 'Friend ID is required');
     }
 
     if (userId === friendId) {
-      return sendBadRequestResponse(res, 'Cannot add yourself as a friend')
+      return sendBadRequestResponse(res, 'Cannot add yourself as a friend');
     }
 
-    // Optional: Kiểm tra xem conversation đã tồn tại chưa
-    const existingConversation = await db.conversation.findFirst({
+    // Kiểm tra xem đã gửi yêu cầu kết bạn chưa
+    const existingRequest = await db.friendRequest.findFirst({
       where: {
-        isGroup: false,
-        participants: {
-          every: {
-            id: { in: [userId, friendId] },
-          },
-        },
+        OR: [
+          { senderId: userId, receiverId: friendId },
+          { senderId: friendId, receiverId: userId }
+        ],
+        status: 'PENDING',
       },
-      include: {
-        participants: true,
-      },
-    })
+    });
 
-    if (existingConversation) {
-      return sendBadRequestResponse(res, 'Conversation already exists')
+    if (existingRequest) {
+      return sendBadRequestResponse(res, 'Friend request already sent');
     }
 
-    // Tạo conversation mới
-    const newConversation = await db.conversation.create({
+    // Tạo mới yêu cầu kết bạn
+    const friendRequest = await db.friendRequest.create({
       data: {
-        isGroup: false,
-        participants: {
-          connect: [
-            { id: userId },
-            { id: friendId },
-          ],
-        },
+        senderId: userId,
+        receiverId: friendId,
       },
       select: {
         id: true,
-        isGroup: true,
+        senderId: true,
+        receiverId: true,
+        status: true,
         createdAt: true,
-        updatedAt: true,
-        participants: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true,
-          },
-        },
       },
-    })
+    });
 
-    sendSuccessResponse(res, { conversation: newConversation })
+    sendSuccessResponse(res, { friendRequest });
   } catch (error) {
-    console.error('Add friend error:', error)
-    sendErrorResponse(res, 'Failed to add friend')
+    console.error('Add friend error:', error);
+    sendErrorResponse(res, 'Failed to send friend request');
   }
 }
