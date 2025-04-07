@@ -9,7 +9,7 @@ const router = express.Router()
  * /api/users/conversation:
  *   post:
  *     summary: Add a conversation with a friend
- *     tags: [User]
+ *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
  *     requestBody:
