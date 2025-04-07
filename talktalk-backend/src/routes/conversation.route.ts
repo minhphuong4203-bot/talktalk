@@ -6,7 +6,7 @@ const router = express.Router()
 
 /**
  * @swagger
- * /api/users/conversation:
+ * /api/conversations/new:
  *   post:
  *     summary: Add a conversation with a friend
  *     tags: [Conversation]
@@ -30,6 +30,6 @@ const router = express.Router()
  *       401:
  *         description: Unauthorized
  */
-router.post('/conversation', protectAuth, addConversation)
+router.post('/new', protectAuth, addConversation)
 
 export default router
