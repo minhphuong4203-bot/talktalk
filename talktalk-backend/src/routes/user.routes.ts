@@ -1,5 +1,5 @@
 import express from 'express'
-import { getMyInfo, updateUser } from '@/controllers/user.controller'
+import { getMyInfo, updateUser, addFriend } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
@@ -55,6 +55,36 @@ const router = express.Router()
  */
 router.get('/me', protectAuth, getMyInfo)
 
+
+
 router.put('/profile', protectAuth, updateUser)
 
+/**
+ * @swagger
+ * /api/users/addfriend:
+ *   post:
+ *     summary: Add a friend and create a conversation
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               friendId:
+ *                 type: integer
+ *                 description: ID of the friend to add
+ *     responses:
+ *       200:
+ *         description: Friend added and conversation created successfully
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+router.post('/addFriend', protectAuth, addFriend)
 export default router
+
