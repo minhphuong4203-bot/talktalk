@@ -1,4 +1,4 @@
-import { Request, Response } from 'express'
+import { Response } from 'express'
 
 import { db } from '@/lib/db'
 import { CustomRequest } from '@/types/auth.type'
@@ -7,7 +7,13 @@ import {
   sendErrorResponse,
   sendSuccessResponse,
   sendUnauthorizedResponse,
+  sendValidationError,
 } from '@/utils/apiResponse'
+import {
+  friendRequestStatusSchema,
+  phoneNumberSchema,
+  sendFriendRequestSchema,
+} from '@/schemas/user.schema'
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
   try {
@@ -41,7 +47,7 @@ export const getMyInfo = async (req: CustomRequest, res: Response) => {
 export const updateUser = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { name, email, phoneNumber, bio } = req.body
+    const { name, email, phoneNumber, bio, avatar } = req.body
 
     if (!userId) {
       return sendUnauthorizedResponse(res)
@@ -53,6 +59,7 @@ export const updateUser = async (req: CustomRequest, res: Response) => {
         name,
         email,
         phoneNumber,
+        avatar,
         bio,
       },
       select: {
@@ -77,6 +84,11 @@ export const updateUser = async (req: CustomRequest, res: Response) => {
 export const getByPhone = async (req: CustomRequest, res: Response) => {
   try {
     const { phoneNumber } = req.params
+
+    const safeParse = phoneNumberSchema.safeParse(phoneNumber)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid phone number', safeParse.error.errors)
+    }
 
     const user = await db.user.findUnique({
       where: { phoneNumber },
@@ -108,12 +120,25 @@ export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
     const userId = req.userId
     const { friendId } = req.body
 
+    const safeParse = sendFriendRequestSchema.safeParse(friendId)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid friend request', safeParse.error.errors)
+    }
+
     if (!userId) {
       return sendUnauthorizedResponse(res)
     }
 
     if (userId === friendId) {
       return sendBadRequestResponse(res, 'Cannot add yourself as a friend')
+    }
+
+    const friend = await db.user.findUnique({
+      where: { id: friendId },
+    })
+
+    if (!friend) {
+      return sendBadRequestResponse(res, 'Friend not found')
     }
 
     const existingRequest = await db.friendRequest.findFirst({
@@ -149,6 +174,11 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
     const userId = req.userId
     const { requestId, status } = req.body
 
+    const safeParse = friendRequestStatusSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid friend status', safeParse.error.errors)
+    }
+
     if (!userId) {
       return sendUnauthorizedResponse(res)
     }
@@ -170,7 +200,7 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
       data: { status },
     })
 
-    sendSuccessResponse(res, { friendRequest: updatedRequest })
+    sendSuccessResponse(res, updatedRequest)
   } catch (error) {
     console.error('Change friend request status error:', error)
     sendErrorResponse(res, 'Failed to change friend request status [PENDING, ACCEPTED, REJECTED]')
