@@ -22,7 +22,7 @@ export async function ConversationsHeader() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Avatar className='cursor-pointer'>
-              <AvatarImage src={user.avatar || './profile-default.svg'} alt='User Avatar' />
+              <AvatarImage src={user?.avatar || './profile-default.svg'} alt='User Avatar' />
             </Avatar>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='start'>
