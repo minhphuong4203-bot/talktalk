@@ -69,6 +69,40 @@ export const updateUser = async (req: CustomRequest, res: Response) => {
   }
 }
 
+export const getByPhone = async (req: CustomRequest, res: Response) => {
+  try {
+    const { phoneNumber } = req.query;
+
+    if (!phoneNumber) {
+      return sendBadRequestResponse(res, 'Phone number is required');
+    }
+
+    // Tìm người dùng theo số điện thoại
+    const user = await db.user.findUnique({
+      where: { phoneNumber: String(phoneNumber) },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        avatar: true,
+        bio: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!user) {
+      return sendBadRequestResponse(res, 'User not found');
+    }
+
+    sendSuccessResponse(res, { user });
+  } catch (error) {
+    console.error('Get user by phone error:', error);
+    sendErrorResponse(res, 'Failed to get user by phone number');
+  }
+};
+
 export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId;
@@ -162,76 +196,5 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
   } catch (error) {
     console.error('Change friend request status error:', error);
     sendErrorResponse(res, 'Failed to change friend request status');
-  }
-};
-
-export const addConversation = async (req: CustomRequest, res: Response) => {
-  try {
-    const userId = req.userId;  // userId đã có sẵn từ middleware
-    const { receiveId } = req.body;
-
-    if (!userId) {
-      return sendErrorResponse(res, 'User not authenticated', 401);
-    }
-
-    if (!receiveId) {
-      return sendBadRequestResponse(res, 'Receiver ID is required');
-    }
-
-    // Kiểm tra nếu người dùng gửi lời mời trò chuyện với chính mình
-    if (userId === receiveId) {
-      return sendBadRequestResponse(res, 'Cannot start a conversation with yourself');
-    }
-
-    // Tạo một cuộc trò chuyện mới
-    const conversation = await db.conversation.create({
-      data: {
-        participants: {
-          connect: [
-            { id: userId },
-            { id: receiveId },
-          ],
-        },
-      },
-    });
-
-    sendSuccessResponse(res, { conversation });
-  } catch (error) {
-    console.error('Add conversation error:', error);
-    sendErrorResponse(res, 'Failed to create conversation');
-  }
-};
-
-export const getByPhone = async (req: CustomRequest, res: Response) => {
-  try {
-    const { phoneNumber } = req.query;
-
-    if (!phoneNumber) {
-      return sendBadRequestResponse(res, 'Phone number is required');
-    }
-
-    // Tìm người dùng theo số điện thoại
-    const user = await db.user.findUnique({
-      where: { phoneNumber: String(phoneNumber) },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phoneNumber: true,
-        avatar: true,
-        bio: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
-
-    if (!user) {
-      return sendBadRequestResponse(res, 'User not found');
-    }
-
-    sendSuccessResponse(res, { user });
-  } catch (error) {
-    console.error('Get user by phone error:', error);
-    sendErrorResponse(res, 'Failed to get user by phone number');
   }
 };
