@@ -6,8 +6,8 @@ const configSchema = z.object({
 })
 
 const configProject = configSchema.safeParse({
-  NEXT_PUBLIC_API_ENDPOINT: process.env.NEXT_PUBLIC_API_ENDPOINT,
-  NEXT_PUBLIC_LOCAL_URL: process.env.NEXT_PUBLIC_LOCAL_URL,
+  NEXT_PUBLIC_API_ENDPOINT: " http://localhost:5000/api",
+  NEXT_PUBLIC_LOCAL_URL: " http://localhost:3000",
 })
 
 if (!configProject.success) {

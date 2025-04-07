@@ -68,3 +68,133 @@ export const updateUser = async (req: CustomRequest, res: Response) => {
     sendErrorResponse(res, 'Failed to update profile')
   }
 }
+
+export const getByPhone = async (req: CustomRequest, res: Response) => {
+  try {
+    const { phoneNumber } = req.query;
+
+    if (!phoneNumber) {
+      return sendBadRequestResponse(res, 'Phone number is required');
+    }
+
+    // Tìm người dùng theo số điện thoại
+    const user = await db.user.findUnique({
+      where: { phoneNumber: String(phoneNumber) },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        avatar: true,
+        bio: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!user) {
+      return sendBadRequestResponse(res, 'User not found');
+    }
+
+    sendSuccessResponse(res, { user });
+  } catch (error) {
+    console.error('Get user by phone error:', error);
+    sendErrorResponse(res, 'Failed to get user by phone number');
+  }
+};
+
+export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId;
+    const { friendId } = req.body;
+
+    if (!userId) {
+      return sendErrorResponse(res, 'User not authenticated', 401);
+    }
+
+    if (!friendId) {
+      return sendBadRequestResponse(res, 'Friend ID is required');
+    }
+
+    if (userId === friendId) {
+      return sendBadRequestResponse(res, 'Cannot add yourself as a friend');
+    }
+
+    // Kiểm tra đã gửi lời mời chưa
+    const existingRequest = await db.friendRequest.findFirst({
+      where: {
+        OR: [
+          { senderId: userId, receiverId: friendId },
+          { senderId: friendId, receiverId: userId },
+        ],
+        status: 'PENDING',
+      },
+    });
+
+    if (existingRequest) {
+      return sendBadRequestResponse(res, 'Friend request already sent');
+    }
+
+    // Gửi lời mời kết bạn (status = PENDING)
+    const friendRequest = await db.friendRequest.create({
+      data: {
+        senderId: userId,
+        receiverId: friendId,
+        status: 'PENDING',
+      },
+    });
+
+    sendSuccessResponse(res, { friendRequest });
+  } catch (error) {
+    console.error('Send friend request error:', error);
+    sendErrorResponse(res, 'Failed to send friend request');
+  }
+};
+
+export const changeFriendRequestStatus = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId;
+    const { requestId, status } = req.body; // status: ACCEPTED hoặc REJECTED
+
+    if (!userId) {
+      return sendErrorResponse(res, 'User not authenticated', 401);
+    }
+
+    if (!requestId || !status) {
+      return sendBadRequestResponse(res, 'Request ID and status are required');
+    }
+
+    if (!['ACCEPTED', 'REJECTED'].includes(status)) {
+      return sendBadRequestResponse(res, 'Invalid status value');
+    }
+
+    // Tìm friend request
+    const friendRequest = await db.friendRequest.findUnique({
+      where: { id: requestId },
+    });
+
+    if (!friendRequest) {
+      return sendBadRequestResponse(res, 'Friend request not found');
+    }
+
+    // Chỉ receiver mới có quyền thay đổi trạng thái
+    if (friendRequest.receiverId !== userId) {
+      return sendErrorResponse(res, 'Unauthorized', 403);
+    }
+
+    if (friendRequest.status !== 'PENDING') {
+      return sendBadRequestResponse(res, 'Friend request already handled');
+    }
+
+    // Cập nhật status
+    const updatedRequest = await db.friendRequest.update({
+      where: { id: requestId },
+      data: { status },
+    });
+
+    sendSuccessResponse(res, { friendRequest: updatedRequest });
+  } catch (error) {
+    console.error('Change friend request status error:', error);
+    sendErrorResponse(res, 'Failed to change friend request status');
+  }
+};
