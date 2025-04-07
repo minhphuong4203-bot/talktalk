@@ -5,8 +5,8 @@ export interface User {
   name: string
   avatar: string | null
   bio: string | null
-  createdAt: Date
-  updatedAt: Date
+  createdAt: string
+  updatedAt: string
 }
 
 export interface UserResponse {

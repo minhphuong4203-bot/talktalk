@@ -1,13 +1,19 @@
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { ConversationsHeader } from '@/app/chat/_components/conversations-header'
+import { FindFriendsDialog } from '@/app/chat/_components/find-friends-dialog'
 
 export async function ConversationsPanel() {
   return (
-    <div className='flex w-full flex-col'>
+    <div className='flex h-screen flex-col'>
       <ConversationsHeader />
       <Separator />
-      <ScrollArea className='flex-1'></ScrollArea>
+      <ScrollArea className='flex-1 relative'>
+        {/*Add friend button*/}
+        <div className='absolute right-6 bottom-10 z-10'>
+          <FindFriendsDialog />
+        </div>
+      </ScrollArea>
     </div>
   )
 }
