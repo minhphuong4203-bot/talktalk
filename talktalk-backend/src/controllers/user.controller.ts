@@ -201,3 +201,37 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
     sendErrorResponse(res, 'Failed to create conversation');
   }
 };
+
+export const getByPhone = async (req: CustomRequest, res: Response) => {
+  try {
+    const { phoneNumber } = req.query;
+
+    if (!phoneNumber) {
+      return sendBadRequestResponse(res, 'Phone number is required');
+    }
+
+    // Tìm người dùng theo số điện thoại
+    const user = await db.user.findUnique({
+      where: { phoneNumber: String(phoneNumber) },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        avatar: true,
+        bio: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!user) {
+      return sendBadRequestResponse(res, 'User not found');
+    }
+
+    sendSuccessResponse(res, { user });
+  } catch (error) {
+    console.error('Get user by phone error:', error);
+    sendErrorResponse(res, 'Failed to get user by phone number');
+  }
+};

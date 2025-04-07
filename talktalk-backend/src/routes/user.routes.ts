@@ -1,5 +1,5 @@
 import express from 'express'
-import { getMyInfo, updateUser, sendFriendRequest, changeFriendRequestStatus, addConversation } from '@/controllers/user.controller'
+import { getMyInfo, updateUser, sendFriendRequest, changeFriendRequestStatus, addConversation, getByPhone } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
@@ -117,7 +117,7 @@ router.post('/sendFriendRequest', protectAuth, sendFriendRequest)
  *       401:
  *         description: Unauthorized
  */
-router.post('/changeFriendRequestStatus', protectAuth, changeFriendRequestStatus)
+router.patch('/changeFriendRequestStatus', protectAuth, changeFriendRequestStatus)
 
 /**
  * @swagger
@@ -146,6 +146,59 @@ router.post('/changeFriendRequestStatus', protectAuth, changeFriendRequestStatus
  *         description: Unauthorized
  */
 router.post('/conversation', protectAuth, addConversation)
+
+/**
+ * @swagger
+ * /api/users/getByPhone:
+ *   get:
+ *     summary: Get user information by phone number
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: phoneNumber
+ *         required: true
+ *         schema:
+ *           type: string
+ *           description: Phone number of the user to fetch
+ *     responses:
+ *       200:
+ *         description: User information retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     name:
+ *                       type: string
+ *                     phoneNumber:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     avatar:
+ *                       type: string
+ *                     bio:
+ *                       type: string
+ *                     createdAt:
+ *                       type: string
+ *                       format: date-time
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+router.get('/getByPhone', protectAuth, getByPhone)
 
 
 export default router
