@@ -1,5 +1,11 @@
 import express from 'express'
-import { getMyInfo, updateUser, sendFriendRequest, changeFriendRequestStatus, getByPhone } from '@/controllers/user.controller'
+import {
+  getMyInfo,
+  updateUser,
+  sendFriendRequest,
+  changeFriendRequestStatus,
+  getByPhone,
+} from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
@@ -45,23 +51,14 @@ const router = express.Router()
  *                       format: date-time
  *       401:
  *         description: Unauthorized
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 error:
- *                   type: string
  */
 router.get('/me', protectAuth, getMyInfo)
-
-
 
 router.put('/profile', protectAuth, updateUser)
 
 /**
  * @swagger
- * /api/users/addfriend:
+ * /api/users/friend/add:
  *   post:
  *     summary: Add a friend and create a conversation
  *     tags: [User]
@@ -85,12 +82,12 @@ router.put('/profile', protectAuth, updateUser)
  *       401:
  *         description: Unauthorized
  */
-router.post('/sendFriendRequest', protectAuth, sendFriendRequest)
+router.post('/friend/add', protectAuth, sendFriendRequest)
 
 /**
  * @swagger
- * /api/users/changeFriendRequestStatus:
- *   post:
+ * /api/users/friend/status:
+ *   patch:
  *     summary: Change status of a friend request
  *     tags: [User]
  *     security:
@@ -107,7 +104,7 @@ router.post('/sendFriendRequest', protectAuth, sendFriendRequest)
  *                 description: ID of the friend request
  *               status:
  *                 type: string
- *                 enum: [ACCEPTED, REJECTED]
+ *                 enum: [PENDING, ACCEPTED, REJECTED]
  *                 description: New status of the friend request
  *     responses:
  *       200:
@@ -117,18 +114,18 @@ router.post('/sendFriendRequest', protectAuth, sendFriendRequest)
  *       401:
  *         description: Unauthorized
  */
-router.patch('/changeFriendRequestStatus', protectAuth, changeFriendRequestStatus)
+router.patch('/friend/status', protectAuth, changeFriendRequestStatus)
 
 /**
  * @swagger
- * /api/users/getByPhone:
+ * /api/users/phone/{phoneNumber}:
  *   get:
  *     summary: Get user information by phone number
  *     tags: [User]
  *     security:
  *       - bearerAuth: []
  *     parameters:
- *       - in: query
+ *       - in: path
  *         name: phoneNumber
  *         required: true
  *         schema:
@@ -170,8 +167,6 @@ router.patch('/changeFriendRequestStatus', protectAuth, changeFriendRequestStatu
  *       401:
  *         description: Unauthorized
  */
-router.get('/getByPhone', protectAuth, getByPhone)
-
+router.get('/phone/:phoneNumber', protectAuth, getByPhone)
 
 export default router
-
