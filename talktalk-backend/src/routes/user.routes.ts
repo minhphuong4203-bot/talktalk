@@ -4,7 +4,7 @@ import {
   updateUser,
   sendFriendRequest,
   changeFriendRequestStatus,
-  getByPhone,updateProfilePicture,changePassword
+  getByPhone,updateProfilePicture,changePassword,forgotPassword
 } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from "@/middlewares/upload.middleware";
@@ -335,5 +335,42 @@ router.put('/profile/picture', upload.single('file'), protectAuth, updateProfile
  *         description: Internal server error
  */
 router.put('/profile/password', protectAuth, changePassword)
+
+/**
+ * @swagger
+ * /api/users/profile/forgot-password:
+ *   post:
+ *     summary: Request OTP for password reset
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 description: The email address to send the OTP to
+ *     responses:
+ *       200:
+ *         description: OTP sent successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: OTP sent to your email
+ *       400:
+ *         description: User not found or bad request
+ *       500:
+ *         description: Internal server error
+ */
+
+router.post('/profile/forgot-password', forgotPassword)
 
 export default router

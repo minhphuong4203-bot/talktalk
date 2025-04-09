@@ -2,7 +2,7 @@ import { User } from './../../../talktalk-frontend/types/user';
 import { NextFunction, Response } from 'express'
 
 import { db } from '@/lib/db'
-import { CustomRequest } from '@/types/auth.type'
+import { CustomRequest,CustomEmailRequest } from '@/types/auth.type'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
@@ -18,6 +18,9 @@ import {
 
 import { uploadFileToS3,getPresignedUrl } from "@/services/s3.service";
 import { comparePasswords, hashPassword } from '@/lib/bcrypt'
+
+import { saveOtp,generateOtp } from '@/services/otpStore'
+import { sendEmail } from '@/services/mailer'
 
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
@@ -286,3 +289,31 @@ export const changePassword = async (req: CustomRequest, res: Response) => {
   }
 }
 
+export const forgotPassword = async (req: CustomEmailRequest, res: Response) => {
+  const { email } = req.body;
+
+  const user = await db.user.findUnique({ where: { email } });
+  if (!user) {
+    return res.status(400).json({ message: 'User not found' });
+  }
+
+  const otp = generateOtp();
+  saveOtp(email, otp);
+
+  await sendEmail({
+    to: email,
+    subject: 'Talktalk - Your OTP Code',
+    html: `
+      <div style="font-family: Arial, sans-serif; font-size: 16px;">
+        <p>Xin chào,</p>
+        <p>Mã OTP của bạn là: <b>${otp}</b></p>
+        <p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
+        <br>
+        <p>Trân trọng,</p>
+        <p><b>Đội ngũ Talktalk</b></p>
+      </div>
+    `,
+  });
+  
+  res.json({ message: 'OTP sent to your email' });
+};
