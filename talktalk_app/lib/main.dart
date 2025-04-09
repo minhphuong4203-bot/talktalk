@@ -31,7 +31,10 @@ class TalkTalkApp extends StatelessWidget {
           ),
           filled: true,
           fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
@@ -50,10 +53,10 @@ class TalkTalkApp extends StatelessWidget {
         '/register': (context) => const RegisterScreen(),
       },
       onGenerateRoute: (settings) {
-        if (settings.name == '/chat') {
-          final args = settings.arguments as Map<String, dynamic>;
+        if (settings.name == '/home') {
+          final args = settings.arguments as Map<String, dynamic>?;
           return MaterialPageRoute(
-            builder: (context) => HomeScreen(accessToken: args['accessToken']),
+            builder: (context) => HomeScreen(accessToken: args?['accessToken']),
           );
         }
         return null;
