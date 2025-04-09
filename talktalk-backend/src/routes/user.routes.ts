@@ -7,12 +7,12 @@ import {
   getByPhone,
   updateProfilePicture,
   changePassword,
-  forgotPassword,
+  sendEmailVerify,
   verifyOtpApi,
+  resetPassword,
 } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
-import { verifyOtp } from '@/services/otpStore.service'
 
 const router = express.Router()
 
@@ -238,7 +238,7 @@ router.get('/phone/:phoneNumber', protectAuth, getByPhone)
 /**
  * @swagger
  * /api/users/profile/picture:
- *   put:
+ *   patch:
  *     summary: Update user's profile picture
  *     tags: [User]
  *     security:
@@ -292,12 +292,12 @@ router.get('/phone/:phoneNumber', protectAuth, getByPhone)
  */
 
 // router.put("/profile/picture", upload.single('file'), updateProfilePicture);
-router.put('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture)
+router.patch('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture)
 
 /**
  * @swagger
  * /api/users/profile/password:
- *   put:
+ *   patch:
  *     summary: Change user's password
  *     tags: [User]
  *     security:
@@ -338,11 +338,11 @@ router.put('/profile/picture', upload.single('file'), protectAuth, updateProfile
  *       500:
  *         description: Internal server error
  */
-router.put('/profile/password', protectAuth, changePassword)
+router.patch('/profile/password', protectAuth, changePassword)
 
 /**
  * @swagger
- * /api/users/profile/forgot-password:
+ * /api/users/profile/send-email-verify:
  *   post:
  *     summary: Request OTP for password reset
  *     tags: [User]
@@ -375,7 +375,7 @@ router.put('/profile/password', protectAuth, changePassword)
  *         description: Internal server error
  */
 
-router.post('/profile/forgot-password', forgotPassword)
+router.post('/profile/send-email-verify', sendEmailVerify)
 
 /**
  * @swagger
@@ -390,9 +390,15 @@ router.post('/profile/forgot-password', forgotPassword)
  *           schema:
  *             type: object
  *             properties:
+ *               email:
+ *                 type: string
+ *                 example: "user@example.com"
  *               otp:
  *                 type: string
  *                 example: "123456"
+ *             required:
+ *               - email
+ *               - otp
  *     responses:
  *       200:
  *         description: OTP verified successfully
@@ -412,5 +418,44 @@ router.post('/profile/forgot-password', forgotPassword)
  */
 
 router.post('/profile/verify-otp', verifyOtpApi)
+
+/**
+ * @swagger
+ * /api/users/profile/reset-password:
+ *   patch:
+ *     summary: Reset password after verifying OTP
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 example: "user@example.com"
+ *               newPassword:
+ *                 type: string
+ *                 example: "newStrongPassword123"
+ *             required:
+ *               - email
+ *               - newPassword
+ *     responses:
+ *       200:
+ *         description: Password reset successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *       400:
+ *         description: User not found, not verified or invalid input
+ *       500:
+ *         description: Internal server error
+ */
+router.patch('/profile/reset-password', resetPassword)
 
 export default router

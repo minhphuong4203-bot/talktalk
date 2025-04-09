@@ -17,10 +17,7 @@ export const saveOtp = (email: string, otp: string, ttlMinutes = 15) => {
 export const verifyOtp = (email: string, otp: string) => {
   const entry = otpStore.get(email)
   if (!entry) return false
-  if (new Date() > entry.expiresAt) {
-    otpStore.delete(email)
-    return false
-  }
+
   if (entry.otp !== otp) return false
 
   otpStore.delete(email) // Xác thực xong thì xóa

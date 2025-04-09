@@ -2,7 +2,12 @@ import { generateToken } from '@/lib/jwt'
 import { NextFunction, Response } from 'express'
 
 import { db } from '@/lib/db'
-import { CustomRequest, CustomEmailRequest, CustomOTPRequest } from '@/types/auth.type'
+import {
+  CustomRequest,
+  CustomEmailRequest,
+  CustomOTPRequest,
+  CustomResetPasswordRequest,
+} from '@/types/auth.type'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
@@ -282,7 +287,7 @@ export const changePassword = async (req: CustomRequest, res: Response) => {
   }
 }
 
-export const forgotPassword = async (req: CustomEmailRequest, res: Response) => {
+export const sendEmailVerify = async (req: CustomEmailRequest, res: Response) => {
   const { email } = req.body
 
   const user = await db.user.findUnique({ where: { email } })
@@ -312,10 +317,10 @@ export const forgotPassword = async (req: CustomEmailRequest, res: Response) => 
 }
 
 export const verifyOtpApi = async (req: CustomOTPRequest, res: Response) => {
-  const { OTP } = req.body // ⬅️ Không cần email nữa!
+  const { email, otp } = req.body
 
-  const email = verifyOtp(OTP) // ⬅️ verifyOtp trả về email
-  if (!email) {
+  const isValid = verifyOtp(email, otp)
+  if (!isValid) {
     return res.status(400).json({ message: 'Invalid or expired OTP' })
   }
 
@@ -324,10 +329,37 @@ export const verifyOtpApi = async (req: CustomOTPRequest, res: Response) => {
     return res.status(400).json({ message: 'User not found' })
   }
 
+  // ✅ Cập nhật user đã verify
+  await db.user.update({
+    where: { email },
+    data: { isVerified: true },
+  })
+
   const accessToken = generateToken({ id: user.id }, '15m')
 
   res.json({
     message: 'OTP verified successfully',
     accessToken,
   })
+}
+
+export const resetPassword = async (req: CustomResetPasswordRequest, res: Response) => {
+  const { email, newPassword } = req.body
+
+  const user = await db.user.findUnique({ where: { email } })
+  if (!user) {
+    return res.status(400).json({ message: 'User not found' })
+  }
+
+  if (!user.isVerified) {
+    return res.status(400).json({ message: 'User is not verified' })
+  }
+
+  const hashedPassword = await hashPassword(newPassword) // bcrypt hoặc tương tự
+  await db.user.update({
+    where: { email },
+    data: { password: hashedPassword },
+  })
+
+  res.json({ message: 'Password reset successfully' })
 }

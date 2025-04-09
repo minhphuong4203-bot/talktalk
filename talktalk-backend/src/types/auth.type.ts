@@ -12,6 +12,13 @@ export interface CustomEmailRequest extends Request {
 
 export interface CustomOTPRequest extends Request {
   body: {
-    OTP: string
+    email: string
+    otp: string
+  }
+}
+export interface CustomResetPasswordRequest extends Request {
+  body: {
+    email: string
+    newPassword: string
   }
 }
