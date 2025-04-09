@@ -4,10 +4,15 @@ import {
   updateUser,
   sendFriendRequest,
   changeFriendRequestStatus,
-  getByPhone,updateProfilePicture,changePassword,forgotPassword
+  getByPhone,
+  updateProfilePicture,
+  changePassword,
+  forgotPassword,
+  verifyOtpApi,
 } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
-import { upload } from "@/middlewares/upload.middleware";
+import { upload } from '@/middlewares/upload.middleware'
+import { verifyOtp } from '@/services/otpStore.service'
 
 const router = express.Router()
 
@@ -230,7 +235,6 @@ router.patch('/friend/status', protectAuth, changeFriendRequestStatus)
  */
 router.get('/phone/:phoneNumber', protectAuth, getByPhone)
 
-
 /**
  * @swagger
  * /api/users/profile/picture:
@@ -288,7 +292,7 @@ router.get('/phone/:phoneNumber', protectAuth, getByPhone)
  */
 
 // router.put("/profile/picture", upload.single('file'), updateProfilePicture);
-router.put('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture);
+router.put('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture)
 
 /**
  * @swagger
@@ -372,5 +376,41 @@ router.put('/profile/password', protectAuth, changePassword)
  */
 
 router.post('/profile/forgot-password', forgotPassword)
+
+/**
+ * @swagger
+ * /api/users/profile/verify-otp:
+ *   post:
+ *     summary: Verify OTP for password reset
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               otp:
+ *                 type: string
+ *                 example: "123456"
+ *     responses:
+ *       200:
+ *         description: OTP verified successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 accessToken:
+ *                   type: string
+ *                 message:
+ *                   type: string
+ *       400:
+ *         description: Invalid OTP or expired
+ *       500:
+ *         description: Internal server error
+ */
+
+router.post('/profile/verify-otp', verifyOtpApi)
 
 export default router

@@ -6,6 +6,12 @@ export interface CustomRequest extends Request {
 
 export interface CustomEmailRequest extends Request {
   body: {
-    email: string;
-  };
+    email: string
+  }
+}
+
+export interface CustomOTPRequest extends Request {
+  body: {
+    OTP: string
+  }
 }
