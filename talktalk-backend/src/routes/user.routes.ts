@@ -1,6 +1,13 @@
 import express from 'express'
-import { getMyInfo, updateUser } from '@/controllers/user.controller'
+import {
+  getMyInfo,
+  updateUser,
+  sendFriendRequest,
+  changeFriendRequestStatus,
+  getByPhone,updateProfilePicture,changePassword
+} from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
+import { upload } from "@/middlewares/upload.middleware";
 
 const router = express.Router()
 
@@ -45,16 +52,288 @@ const router = express.Router()
  *                       format: date-time
  *       401:
  *         description: Unauthorized
+ */
+router.get('/me', protectAuth, getMyInfo)
+
+/**
+ * @swagger
+ * /api/users/update:
+ *   put:
+ *     summary: Update user profile (name and bio)
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name:
+ *                 type: string
+ *                 example: John Doe
+ *               bio:
+ *                 type: string
+ *                 example: Software Developer
+ *     responses:
+ *       200:
+ *         description: Profile updated successfully
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                 error:
- *                   type: string
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     name:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     phoneNumber:
+ *                       type: string
+ *                     bio:
+ *                       type: string
+ *                     avatar:
+ *                       type: string
+ *                     createdAt:
+ *                       type: string
+ *                       format: date-time
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *       401:
+ *         description: Unauthorized
+ *       400:
+ *         description: Bad Request
+ *       500:
+ *         description: Internal Server Error
  */
-router.get('/me', protectAuth, getMyInfo)
 
-router.put('/profile', protectAuth, updateUser)
+router.put('/update', protectAuth, updateUser)
+
+/**
+ * @swagger
+ * /api/users/friend/add:
+ *   post:
+ *     summary: Add a friend and create a conversation
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               friendId:
+ *                 type: integer
+ *                 description: ID of the friend to add
+ *     responses:
+ *       200:
+ *         description: Friend added and conversation created successfully
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+router.post('/friend/add', protectAuth, sendFriendRequest)
+
+/**
+ * @swagger
+ * /api/users/friend/status:
+ *   patch:
+ *     summary: Change status of a friend request
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               requestId:
+ *                 type: integer
+ *                 description: ID of the friend request
+ *               status:
+ *                 type: string
+ *                 enum: [PENDING, ACCEPTED, REJECTED]
+ *                 description: New status of the friend request
+ *     responses:
+ *       200:
+ *         description: Friend request status updated successfully
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+router.patch('/friend/status', protectAuth, changeFriendRequestStatus)
+
+/**
+ * @swagger
+ * /api/users/phone/{phoneNumber}:
+ *   get:
+ *     summary: Get user information by phone number
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: phoneNumber
+ *         required: true
+ *         schema:
+ *           type: string
+ *           description: Phone number of the user to fetch
+ *     responses:
+ *       200:
+ *         description: User information retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     name:
+ *                       type: string
+ *                     phoneNumber:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     avatar:
+ *                       type: string
+ *                     bio:
+ *                       type: string
+ *                     createdAt:
+ *                       type: string
+ *                       format: date-time
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+router.get('/phone/:phoneNumber', protectAuth, getByPhone)
+
+
+/**
+ * @swagger
+ * /api/users/profile/picture:
+ *   put:
+ *     summary: Update user's profile picture
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               file:
+ *                 type: string
+ *                 format: binary
+ *                 description: The image file to upload (JPEG/PNG)
+ *     responses:
+ *       200:
+ *         description: Profile picture updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     name:
+ *                       type: string
+ *                     phoneNumber:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     avatar:
+ *                       type: string
+ *                     bio:
+ *                       type: string
+ *                     createdAt:
+ *                       type: string
+ *                       format: date-time
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ */
+
+// router.put("/profile/picture", upload.single('file'), updateProfilePicture);
+router.put('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture);
+
+/**
+ * @swagger
+ * /api/users/profile/password:
+ *   put:
+ *     summary: Change user's password
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - currentPassword
+ *               - newPassword
+ *             properties:
+ *               currentPassword:
+ *                 type: string
+ *                 description: The user's current password
+ *               newPassword:
+ *                 type: string
+ *                 description: The new password to set
+ *     responses:
+ *       200:
+ *         description: Password changed successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 message:
+ *                   type: string
+ *                   example: Password changed successfully
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+router.put('/profile/password', protectAuth, changePassword)
 
 export default router

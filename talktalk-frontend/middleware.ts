@@ -6,7 +6,7 @@ import { refreshAccessToken } from './actions/auth/refresh'
 // Route configurations
 const ROUTES = {
   protected: ['/chat'],
-  auth: ['/login', '/register']
+  auth: ['/login', '/register'],
 }
 
 // Extended JWT payload type
@@ -18,7 +18,7 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const accessToken = request.cookies.get('accessToken')?.value
   const refreshToken = request.cookies.get('refreshToken')?.value
-  
+
   // Set up response with path header
   const headers = new Headers(request.headers)
   headers.set('x-current-path', pathname)
@@ -35,7 +35,6 @@ export async function middleware(request: NextRequest) {
     if (isMatchingRoute(pathname, ROUTES.auth)) {
       return NextResponse.redirect(new URL('/chat', request.url))
     }
-
   } else {
     // Redirect unauthenticated users away from protected routes
     if (isMatchingRoute(pathname, [...ROUTES.protected])) {
@@ -49,13 +48,17 @@ export async function middleware(request: NextRequest) {
 /**
  * Checks if token needs refresh and handles the refresh process
  */
-async function handleTokenRefresh(accessToken: string, refreshToken: string, response: NextResponse) {
+async function handleTokenRefresh(
+  accessToken: string,
+  refreshToken: string,
+  response: NextResponse
+) {
   try {
     const decoded = decodeToken(accessToken)
-    
+
     if (decoded?.exp && decoded.exp < Date.now() / 1000) {
       const payload = await refreshAccessToken(refreshToken)
-      
+
       if (payload?.data?.accessToken && payload?.data?.refreshToken) {
         response.cookies.set('accessToken', payload.data.accessToken, {
           httpOnly: true,

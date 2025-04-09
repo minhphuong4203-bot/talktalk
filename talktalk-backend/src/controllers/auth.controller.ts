@@ -12,12 +12,12 @@ import { generateToken } from '@/lib/jwt'
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const validatedRequest = registerSchema.safeParse(req.body)
-    if (!validatedRequest.success) {
-      return sendValidationError(res, 'Invalid registration data', validatedRequest.error.errors)
+    const safeParse = registerSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid registration data', safeParse.error.errors)
     }
 
-    const { phoneNumber, name, email, password } = validatedRequest.data
+    const { phoneNumber, name, email, password } = safeParse.data
 
     const existingUser = await db.user.findUnique({
       where: { phoneNumber },
@@ -52,12 +52,12 @@ export const register = async (req: Request, res: Response) => {
 
 export const login = async (req: Request, res: Response) => {
   try {
-    const validatedRequest = loginSchema.safeParse(req.body)
-    if (!validatedRequest.success) {
-      return sendValidationError(res, 'Invalid credentials', validatedRequest.error.errors)
+    const safeParse = loginSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid credentials', safeParse.error.errors)
     }
 
-    const { phoneNumber, password } = validatedRequest.data
+    const { phoneNumber, password } = safeParse.data
 
     const user = await db.user.findUnique({
       where: { phoneNumber },
@@ -67,8 +67,8 @@ export const login = async (req: Request, res: Response) => {
     const isPasswordValid = await comparePasswords(password, user.password)
     if (!isPasswordValid) return sendUnauthorizedResponse(res, 'Invalid credentials')
 
-    const accessToken = await generateToken({ id: user.id }, '15m')
-    const refreshToken = await generateToken({ id: user.id }, '30d')
+    const accessToken = generateToken({ id: user.id }, '15m')
+    const refreshToken = generateToken({ id: user.id }, '30d')
 
     sendSuccessResponse(res, {
       accessToken,
