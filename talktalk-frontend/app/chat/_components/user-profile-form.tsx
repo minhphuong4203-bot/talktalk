@@ -1,13 +1,10 @@
 'use client'
 
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
-import { z } from 'zod'
+import { updateMyInfo } from '@/actions/user'
 import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -16,7 +13,12 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { User } from '@/types'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { redirect } from 'next/navigation'
 import { useTransition } from 'react'
+import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import { z } from 'zod'
 
 // Define form schema using zod
 const profileSchema = z.object({
@@ -31,6 +33,8 @@ const profileSchema = z.object({
     .optional(),
 })
 
+export type ProfileSchemaType = z.infer<typeof profileSchema>
+
 interface UserProfileFormProps {
   user: User
 }
@@ -39,7 +43,7 @@ export function UserProfileForm({ user }: UserProfileFormProps) {
   const [isPending, startTransition] = useTransition()
 
   // Initialize form with react-hook-form
-  const form = useForm<z.infer<typeof profileSchema>>({
+  const form = useForm<ProfileSchemaType>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       name: user?.name || '',
@@ -48,8 +52,14 @@ export function UserProfileForm({ user }: UserProfileFormProps) {
   })
 
   // Form submission handler
-  async function onSubmit(values: z.infer<typeof profileSchema>) {
-    console.log('Form submitted with values:', values)
+  async function onSubmit(values: ProfileSchemaType) {
+    startTransition(async () => {
+      const { success } = await updateMyInfo(values)
+
+      if (!success) toast.error('Cập nhật thông tin thất bại. Vui lòng thử lại!')
+
+      toast.success('Cập nhật thông tin thành công!')
+    })
   }
 
   return (
