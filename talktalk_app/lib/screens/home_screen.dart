@@ -1,72 +1,119 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/auth_service.dart';
+import '../models/user.model.dart';
+import 'profile.screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  final String accessToken;
-  const HomeScreen({super.key, required this.accessToken});
+  final String? accessToken;
+  const HomeScreen({Key? key, this.accessToken}) : super(key: key);
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _authService = AuthService();
+  UserModel? _currentUser;
+  bool _loading = true;
   int _selectedIndex = 0;
 
-  final List<Widget> _screens = const [
-    Center(child: Text("Danh sách tin nhắn")),
-    Center(child: Text("Danh bạ")),
-    Center(child: Text("Hồ sơ người dùng")),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    print("AccessToken nhận được: ${widget.accessToken}");
 
-  final List<String> _titles = [
-    'Tin nhắn',
-    'Danh bạ',
-    'Hồ sơ',
-  ];
+    if (widget.accessToken == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushReplacementNamed(context, '/login');
+      });
+      return;
+    }
+
+    fetchCurrentUser();
+  }
+
+  void _onTabTapped(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
+  Future<void> fetchCurrentUser() async {
+    try {
+      String? token = widget.accessToken;
+
+      if (token == null) {
+        final prefs = await SharedPreferences.getInstance();
+        token = prefs.getString('token');
+      }
+
+      if (token == null) {
+        print("Không có token, quay về login");
+        if (mounted) {
+          Navigator.pushReplacementNamed(context, '/login');
+        }
+        return;
+      }
+
+      final data = await _authService.getCurrentUser(token);
+      print("Thông tin user từ API: $data");
+
+      if (mounted) {
+        setState(() {
+          _currentUser = UserModel.fromJson(data);
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      print("Lỗi lấy thông tin người dùng: $e");
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Widget _getTabContent() {
+    switch (_selectedIndex) {
+      case 0:
+        return const Center(child: Text("Tin nhắn"));
+      case 1:
+        return const Center(child: Text("Danh bạ"));
+      case 2:
+        if (_loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (_currentUser == null) {
+          return const Center(
+            child: Text("Không thể tải thông tin người dùng"),
+          );
+        }
+
+        return const ProfileScreen();
+      default:
+        return const Center(child: Text("Tab không tồn tại"));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final userName = _currentUser?.name ?? "";
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_titles[_selectedIndex]),
-        actions: [
-          if (_selectedIndex != 2) // Không cần search ở tab Hồ sơ
-            IconButton(
-              icon: const Icon(Icons.search),
-              onPressed: () {
-                // xử lý tìm kiếm sau
-              },
-            ),
-        ],
-      ),
-      body: _screens[_selectedIndex],
+      body: _getTabContent(),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
-        onTap: (index) => setState(() => _selectedIndex = index),
+        onTap: _onTabTapped,
+        selectedItemColor: Theme.of(context).colorScheme.primary,
         items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat),
-            label: 'Tin nhắn',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.contacts),
-            label: 'Danh bạ',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'Hồ sơ',
-          ),
+          BottomNavigationBarItem(icon: Icon(Icons.message), label: 'Tin nhắn'),
+          BottomNavigationBarItem(icon: Icon(Icons.contacts), label: 'Danh bạ'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Hồ sơ'),
         ],
       ),
-      floatingActionButton: _selectedIndex != 2
-          ? FloatingActionButton(
-              onPressed: () {
-                // Tùy vào tab, xử lý khác nhau
-              },
-              child: Icon(
-                _selectedIndex == 0 ? Icons.chat_bubble_outline : Icons.person_add,
-              ),
-            )
-          : null,
     );
   }
 }
