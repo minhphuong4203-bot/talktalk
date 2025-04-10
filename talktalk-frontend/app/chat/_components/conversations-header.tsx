@@ -1,4 +1,4 @@
-import { getMyInfo } from '@/actions/user'
+import { getMyInfo } from '@/actions/user/user'
 import { TypographyLarge } from '@/components/typography'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import {

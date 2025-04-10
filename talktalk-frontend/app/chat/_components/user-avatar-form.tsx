@@ -5,7 +5,7 @@ import { Camera } from 'lucide-react'
 import { User } from '@/types'
 import { useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { updateAvatar } from '@/actions/user'
+import { updateAvatar } from '@/actions/user/user'
 
 interface UserProfileFormProps {
   user: User

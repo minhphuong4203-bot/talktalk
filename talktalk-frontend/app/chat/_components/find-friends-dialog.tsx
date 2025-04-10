@@ -63,18 +63,7 @@ export function FindFriendsDialog() {
       await new Promise(resolve => setTimeout(resolve, 1000))
 
       // Example search results
-      setSearchResults([
-        {
-          id: 1,
-          name: 'Anh Tuan',
-          phoneNumber: phone,
-          avatar: '',
-          bio: '',
-          email: 'atuandev@gmail.com',
-          createdAt: '',
-          updatedAt: '',
-        },
-      ])
+      setSearchResults([])
     } catch (error) {
       console.error('Error searching for friends:', error)
     }
