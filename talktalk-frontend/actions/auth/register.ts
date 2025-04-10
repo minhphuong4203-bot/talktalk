@@ -1,18 +1,16 @@
 'use server'
 
 import http from '@/lib/http'
-import { TokenResponse } from '@/types'
+import { UserResponse } from '@/types'
 import { RegisterSchemaType } from '@/schemas/auth'
-import { setTokenToCookies } from '@/lib/cookies'
+import { sendEmailOTP } from '@/actions/auth/verify-otp'
 
 export const register = async (data: RegisterSchemaType) => {
-  const { payload } = await http.post<TokenResponse>(`/auth/register`, JSON.stringify(data), {
+  const { payload } = await http.post<UserResponse>(`/auth/register`, JSON.stringify(data), {
     noAuth: true,
   })
 
-  if (payload.success) {
-    await setTokenToCookies(payload.data.accessToken, payload.data.refreshToken)
-  }
+  await sendEmailOTP(data.email)
 
   return payload
 }

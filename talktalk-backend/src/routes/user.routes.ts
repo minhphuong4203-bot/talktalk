@@ -4,10 +4,17 @@ import {
   updateUser,
   sendFriendRequest,
   changeFriendRequestStatus,
-  getByPhone,updateProfilePicture,changePassword
+  getByPhone,
+  updateProfilePicture,
+  changePassword,
+  // sendEmailVerify,
+  verifyEmailOtp,
+  resetPassword,
 } from '@/controllers/user.controller'
+
+import { sendEmailVerify } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
-import { upload } from "@/middlewares/upload.middleware";
+import { upload } from '@/middlewares/upload.middleware'
 
 const router = express.Router()
 
@@ -230,11 +237,10 @@ router.patch('/friend/status', protectAuth, changeFriendRequestStatus)
  */
 router.get('/phone/:phoneNumber', protectAuth, getByPhone)
 
-
 /**
  * @swagger
  * /api/users/profile/picture:
- *   put:
+ *   patch:
  *     summary: Update user's profile picture
  *     tags: [User]
  *     security:
@@ -288,12 +294,12 @@ router.get('/phone/:phoneNumber', protectAuth, getByPhone)
  */
 
 // router.put("/profile/picture", upload.single('file'), updateProfilePicture);
-router.put('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture);
+router.patch('/profile/picture', upload.single('file'), protectAuth, updateProfilePicture)
 
 /**
  * @swagger
  * /api/users/profile/password:
- *   put:
+ *   patch:
  *     summary: Change user's password
  *     tags: [User]
  *     security:
@@ -334,6 +340,124 @@ router.put('/profile/picture', upload.single('file'), protectAuth, updateProfile
  *       500:
  *         description: Internal server error
  */
-router.put('/profile/password', protectAuth, changePassword)
+router.patch('/profile/password', protectAuth, changePassword)
+
+/**
+ * @swagger
+ * /api/users/profile/send-email-verify:
+ *   post:
+ *     summary: Request OTP for password reset
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 description: The email address to send the OTP to
+ *     responses:
+ *       200:
+ *         description: OTP sent successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: OTP sent to your email
+ *       400:
+ *         description: User not found or bad request
+ *       500:
+ *         description: Internal server error
+ */
+
+router.post('/profile/send-email-verify', sendEmailVerify)
+
+/**
+ * @swagger
+ * /api/users/profile/verify-otp:
+ *   post:
+ *     summary: Verify OTP for password reset
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 example: "user@example.com"
+ *               otp:
+ *                 type: string
+ *                 example: "123456"
+ *             required:
+ *               - email
+ *               - otp
+ *     responses:
+ *       200:
+ *         description: OTP verified successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 accessToken:
+ *                   type: string
+ *                 message:
+ *                   type: string
+ *       400:
+ *         description: Invalid OTP or expired
+ *       500:
+ *         description: Internal server error
+ */
+
+router.post('/profile/verify-otp', verifyEmailOtp)
+
+/**
+ * @swagger
+ * /api/users/profile/reset-password:
+ *   patch:
+ *     summary: Reset password after verifying OTP
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 example: "user@example.com"
+ *               newPassword:
+ *                 type: string
+ *                 example: "newStrongPassword123"
+ *             required:
+ *               - email
+ *               - newPassword
+ *     responses:
+ *       200:
+ *         description: Password reset successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *       400:
+ *         description: User not found, not verified or invalid input
+ *       500:
+ *         description: Internal server error
+ */
+router.patch('/profile/reset-password', resetPassword)
 
 export default router

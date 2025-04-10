@@ -13,11 +13,39 @@ export const RegisterSchema = z
     path: ['confirmPassword'],
   })
 
-export type RegisterSchemaType = z.infer<typeof RegisterSchema>
-
 export const LoginSchema = z.object({
   phoneNumber: z.string().regex(/^\d{10}$/, { message: 'Phone number must be 10 digits.' }),
   password: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
 })
 
+export const VerifyEmailSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+  otp: z.string(),
+})
+
+export const ForgetPasswordSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+})
+
+export const ChangePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(6, { message: 'Current password must be at least 6 characters.' }),
+    newPassword: z.string().min(6, { message: 'New password must be at least 6 characters.' }),
+  })
+  .refine(data => data.currentPassword !== data.newPassword, {
+    message: "Passwords don't match",
+  })
+
+export const ResetPasswordSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+  newPassword: z.string().min(6, { message: 'New password must be at least 6 characters.' }),
+})
+
+export type RegisterSchemaType = z.infer<typeof RegisterSchema>
 export type LoginSchemaType = z.infer<typeof LoginSchema>
+export type VerifyEmailSchemaType = z.infer<typeof VerifyEmailSchema>
+export type ForgetPasswordSchemaType = z.infer<typeof ForgetPasswordSchema>
+export type ChangePasswordSchemaType = z.infer<typeof ChangePasswordSchema>
+export type ResetPasswordSchemaType = z.infer<typeof ResetPasswordSchema>

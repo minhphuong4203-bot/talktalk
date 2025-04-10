@@ -3,11 +3,13 @@ import HttpStatusCode from './HttpStatusCode'
 
 interface SuccessResponse<T> {
   success: true
+  message?: string
   data: T
 }
 
 interface ErrorResponse<T> {
   success: false
+  message?: string
   error: {
     message: T
   }
@@ -17,9 +19,10 @@ interface ErrorResponse<T> {
 export const sendSuccessResponse = <T>(
   res: Response,
   data: T,
+  message = 'Operation successful',
   status = HttpStatusCode.OK
 ): Response<SuccessResponse<T>> => {
-  return res.status(status).json({ success: true, data })
+  return res.status(status).json({ success: true, message, data })
 }
 
 // Success response without data (e.g., for delete operations)
@@ -34,19 +37,19 @@ export const sendSuccessNoDataResponse = (
 // Error response
 export const sendErrorResponse = <T>(
   res: Response,
-  message: T,
+  message = 'Internal Server Error',
   status = HttpStatusCode.INTERNAL_SERVER_ERROR
 ): Response<ErrorResponse<T>> => {
-  return res.status(status).json({ success: false, error: { message } })
+  return res.status(status).json({ success: false, message })
 }
 
 // Not Found response
 export const sendNotFoundResponse = <T>(
   res: Response,
-  message: T,
+  message = 'Not Found',
   status = HttpStatusCode.NOT_FOUND
 ): Response<ErrorResponse<T>> => {
-  return res.status(status).json({ success: false, error: { message } })
+  return res.status(status).json({ success: false, message })
 }
 
 // Validation Error response
@@ -71,7 +74,7 @@ export const sendUnauthorizedResponse = <T>(
   message = 'Unauthorized',
   status = HttpStatusCode.UNAUTHORIZED
 ): Response<ErrorResponse<T>> => {
-  return res.status(status).json({ success: false, error: { message } })
+  return res.status(status).json({ success: false, message })
 }
 
 // Forbidden response
@@ -80,14 +83,14 @@ export const sendForbiddenResponse = <T>(
   message = 'Forbidden',
   status = HttpStatusCode.FORBIDDEN
 ): Response<ErrorResponse<T>> => {
-  return res.status(status).json({ success: false, error: { message } })
+  return res.status(status).json({ success: false, message })
 }
 
 // Bad Request response
 export const sendBadRequestResponse = <T>(
   res: Response,
-  message: T,
+  message = 'Bad Request',
   status = HttpStatusCode.BAD_REQUEST
 ): Response<ErrorResponse<T>> => {
-  return res.status(status).json({ success: false, error: { message } })
+  return res.status(status).json({ success: false, message })
 }

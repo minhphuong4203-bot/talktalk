@@ -40,14 +40,14 @@ export function FormLogin() {
     },
   })
 
-  const onSubmit = (data: LoginSchemaType) => {
+  const onSubmit = (values: LoginSchemaType) => {
     setError('')
     setSuccess('')
     startTransition(async () => {
-      const { success } = await login(data)
+      const { success, message } = await login(values)
 
       if (!success) {
-        setError('Tài khoản hoặc mật khẩu không chính xác')
+        setError(message)
         return
       }
 
@@ -99,7 +99,7 @@ export function FormLogin() {
               asChild
               className='px-0 font-normal justify-end w-full text-gray-700'
             >
-              <Link href='/login'>Quên mật khẩu?</Link>
+              <Link href='/forget-password'>Quên mật khẩu?</Link>
             </Button>
           </div>
           <FormError message={error} />

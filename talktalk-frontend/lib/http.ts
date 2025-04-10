@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 type CustomOptions = Omit<RequestInit, 'method'> & {
   baseUrl?: string
   noAuth?: boolean
+  isFileUpload?: boolean
 }
 
 type CustomBody = FormData | string | undefined
@@ -46,6 +47,10 @@ const request = async <Response>(
 
   if (options?.noAuth) {
     delete baseHeaders.Authorization
+  }
+
+  if (options?.isFileUpload) {
+    delete baseHeaders['Content-Type']
   }
 
   const baseUrl = options?.baseUrl ?? envConfig.NEXT_PUBLIC_API_ENDPOINT
