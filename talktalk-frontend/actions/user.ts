@@ -16,11 +16,8 @@ export async function updateMyInfo(data: ProfileSchemaType) {
   return payload
 }
 
-export async function updateAvatar(data: File) {
-  const formData = new FormData()
-  formData.append('file', data)
-
-  const { payload } = await http.put<UserResponse>('/users/profile/picture', formData, {
+export async function updateAvatar(data: FormData) {
+  const { payload } = await http.patch<UserResponse>('/users/profile/picture', data, {
     isFileUpload: true,
   })
   return payload
