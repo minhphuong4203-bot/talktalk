@@ -1,8 +1,13 @@
-import { User } from './../../../talktalk-frontend/types/user';
+import { generateToken } from '@/lib/jwt'
 import { NextFunction, Response } from 'express'
 
 import { db } from '@/lib/db'
-import { CustomRequest } from '@/types/auth.type'
+import {
+  CustomRequest,
+  CustomEmailRequest,
+  CustomOTPRequest,
+  CustomResetPasswordRequest,
+} from '@/types/auth.type'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
@@ -16,9 +21,11 @@ import {
   sendFriendRequestSchema,
 } from '@/schemas/user.schema'
 
-import { uploadFileToS3,getPresignedUrl } from "@/services/s3.service";
-import { comparePasswords, hashPassword } from '@/lib/bcrypt'
+import { uploadFileToS3, getPresignedUrl } from '@/services/s3.service'
+import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
+import { sendEmail } from '@/services/mailer.service'
 
+import { comparePasswords, hashPassword } from '@/lib/bcrypt'
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
   try {
@@ -52,7 +59,7 @@ export const getMyInfo = async (req: CustomRequest, res: Response) => {
 export const updateUser = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { name, bio} = req.body
+    const { name, bio } = req.body
 
     if (!userId) {
       return sendUnauthorizedResponse(res)
@@ -209,21 +216,18 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
   }
 }
 
-export const updateProfilePicture = async (
-  req: CustomRequest,
-  res: Response,
-) => {
+export const updateProfilePicture = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
     if (!req.file) {
-      return sendBadRequestResponse(res, 'No file uploaded');
+      return sendBadRequestResponse(res, 'No file uploaded')
     }
 
-    const key = await uploadFileToS3(req.file);
+    const key = await uploadFileToS3(req.file)
 
     // Cập nhật avatar cho user trong database
     const updatedUser = await db.user.update({
-      where: { id: userId},
+      where: { id: userId },
       data: { avatar: key },
       select: {
         id: true,
@@ -235,16 +239,13 @@ export const updateProfilePicture = async (
         createdAt: true,
         updatedAt: true,
       },
-    });
+    })
 
-    sendSuccessResponse(res, updatedUser);
-
+    sendSuccessResponse(res, updatedUser)
   } catch (error) {
-    return sendBadRequestResponse(res, 'Error');
+    return sendBadRequestResponse(res, 'Error')
   }
-};
-
-
+}
 
 export const changePassword = async (req: CustomRequest, res: Response) => {
   try {
@@ -286,3 +287,79 @@ export const changePassword = async (req: CustomRequest, res: Response) => {
   }
 }
 
+export const sendEmailVerify = async (req: CustomEmailRequest, res: Response) => {
+  const { email } = req.body
+
+  const user = await db.user.findUnique({ where: { email } })
+  if (!user) {
+    return res.status(400).json({ message: 'User not found' })
+  }
+
+  const otp = generateOtp()
+  saveOtp(email, otp)
+
+  await sendEmail({
+    to: email,
+    subject: 'Talktalk - Your OTP Code',
+    html: `
+    <div style="font-family: Arial, sans-serif; font-size: 16px;">
+      <p>Xin chào,</p>
+      <p>Mã OTP của bạn là: <b>${otp}</b></p>
+      <p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
+      <br>
+      <p>Trân trọng,</p>
+      <p><b>Đội ngũ Talktalk</b></p>
+    </div>
+  `,
+  })
+
+  res.json({ message: 'OTP sent to your email', otp })
+}
+
+export const verifyOtpApi = async (req: CustomOTPRequest, res: Response) => {
+  const { email, otp } = req.body
+
+  const isValid = verifyOtp(email, otp)
+  if (!isValid) {
+    return res.status(400).json({ message: 'Invalid or expired OTP' })
+  }
+
+  const user = await db.user.findUnique({ where: { email } })
+  if (!user) {
+    return res.status(400).json({ message: 'User not found' })
+  }
+
+  // ✅ Cập nhật user đã verify
+  await db.user.update({
+    where: { email },
+    data: { isVerified: true },
+  })
+
+  const accessToken = generateToken({ id: user.id }, '15m')
+
+  res.json({
+    message: 'OTP verified successfully',
+    accessToken,
+  })
+}
+
+export const resetPassword = async (req: CustomResetPasswordRequest, res: Response) => {
+  const { email, newPassword } = req.body
+
+  const user = await db.user.findUnique({ where: { email } })
+  if (!user) {
+    return res.status(400).json({ message: 'User not found' })
+  }
+
+  if (!user.isVerified) {
+    return res.status(400).json({ message: 'User is not verified' })
+  }
+
+  const hashedPassword = await hashPassword(newPassword) // bcrypt hoặc tương tự
+  await db.user.update({
+    where: { email },
+    data: { password: hashedPassword },
+  })
+
+  res.json({ message: 'Password reset successfully' })
+}
