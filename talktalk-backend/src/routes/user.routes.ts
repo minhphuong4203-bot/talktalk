@@ -7,9 +7,8 @@ import {
   getByPhone,
   updateProfilePicture,
   changePassword,
-  // sendEmailVerify,
   verifyEmailOtp,
-  resetPassword,
+  resetPassword, getReceivedFriendRequests, deleteFriendRequest,
 } from '@/controllers/user.controller'
 
 import { sendEmailVerify } from '@/controllers/user.controller'
@@ -183,6 +182,53 @@ router.post('/friend/add', protectAuth, sendFriendRequest)
  *         description: Unauthorized
  */
 router.patch('/friend/status', protectAuth, changeFriendRequestStatus)
+
+/**
+ * @swagger
+ * /api/users/friend/requests:
+ *   get:
+ *     summary: Get pending friend requests received by the user
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Pending friend requests retrieved successfully
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/friend/requests', protectAuth, getReceivedFriendRequests)
+
+/**
+ * @swagger
+ * /api/users/friend/delete/{requestId}:
+ *   delete:
+ *     summary: Delete a friend request
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: requestId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID of the friend request to delete
+ *     responses:
+ *       200:
+ *         description: Friend request deleted successfully
+ *       400:
+ *         description: Bad request or friend request not found
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - not authorized to delete this request
+ *       500:
+ *         description: Internal server error
+ */
+router.delete('/friend/delete/:requestId', protectAuth, deleteFriendRequest)
 
 /**
  * @swagger

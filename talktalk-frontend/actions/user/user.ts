@@ -8,7 +8,6 @@ import { ChangePasswordSchemaType, ResetPasswordSchemaType } from '@/schemas/aut
 
 export async function getMyInfo() {
   const { payload } = await http.get<UserResponse>('/users/me')
-  console.log(payload)
   return payload
 }
 
@@ -22,15 +21,27 @@ export async function updateAvatar(data: FormData) {
   const { payload } = await http.patch<UserResponse>('/users/profile/picture', data, {
     isFileUpload: true,
   })
+  revalidateTag('/chat')
   return payload
 }
 
 export async function updatePassword(data: ChangePasswordSchemaType) {
-  const { payload } = await http.patch<MessageResponse>('/users/profile/password', JSON.stringify(data))
+  const { payload } = await http.patch<MessageResponse>(
+    '/users/profile/password',
+    JSON.stringify(data)
+  )
   return payload
 }
 
 export async function resetPassword(data: ResetPasswordSchemaType) {
-  const { payload } = await http.patch<MessageResponse>('/users/profile/reset-password', JSON.stringify(data))
+  const { payload } = await http.patch<MessageResponse>(
+    '/users/profile/reset-password',
+    JSON.stringify(data)
+  )
+  return payload
+}
+
+export async function getUserByPhone(phone: string) {
+  const { payload } = await http.get<UserResponse>(`/users/phone/${phone}`)
   return payload
 }
