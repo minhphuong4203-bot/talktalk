@@ -20,40 +20,36 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { RegisterSchema, RegisterSchemaType } from '@/schemas/auth'
+import { ForgetPasswordSchema, ForgetPasswordSchemaType } from '@/schemas/auth'
 import { TypographyH3 } from '@/components/typography'
 import { Logo } from '@/components/common/logo'
 import { useOtpStore } from '@/stores/otpStore'
+import { sendEmailOTP } from '@/actions/auth/verify-otp'
 
-export function FormRegister() {
+export function FormForgetPassword() {
   const router = useRouter()
   const [error, setError] = useState<string | undefined>('')
   const [success, setSuccess] = useState<string | undefined>('')
   const [isSpending, startTransition] = useTransition()
   const { setEmail } = useOtpStore()
 
-  const form = useForm<RegisterSchemaType>({
-    resolver: zodResolver(RegisterSchema),
+  const form = useForm<ForgetPasswordSchemaType>({
+    resolver: zodResolver(ForgetPasswordSchema),
     defaultValues: {
-      name: '',
       email: '',
-      phoneNumber: '',
-      password: '',
-      confirmPassword: '',
     },
   })
 
-  const onSubmit = (values: RegisterSchemaType) => {
+  const onSubmit = (values: ForgetPasswordSchemaType) => {
     startTransition(async () => {
       try {
-        const { success, data, message } = await register(values)
-        if (!success) {
-          setError(message)
-          return
-        }
+        await sendEmailOTP(values.email)
+        setEmail(values.email)
 
-        setEmail(data.email)
-        setSuccess('Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản')
+        // Set a session flag to indicate we're in the password reset flow
+        sessionStorage.setItem('flowType', 'password-reset')
+
+        setSuccess('Gửi mã xác thực thành công. Vui lòng kiểm tra email của bạn.')
         router.push('/verify-email')
       } catch (error) {
         setError('Đăng ký thất bại')
@@ -67,24 +63,11 @@ export function FormRegister() {
         <Logo size={20} />
       </div>
 
-      <TypographyH3>Đăng ký</TypographyH3>
+      <TypographyH3>Quên mật khẩu</TypographyH3>
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-6'>
           <div className='space-y-4 w-full'>
-            <FormField
-              control={form.control}
-              name='name'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Họ tên</FormLabel>
-                  <FormControl>
-                    <Input {...field} disabled={isSpending} placeholder='Nhập tên' />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
             <FormField
               control={form.control}
               name='email'
@@ -98,62 +81,11 @@ export function FormRegister() {
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name='phoneNumber'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Số điện thoại</FormLabel>
-                  <FormControl>
-                    <Input {...field} disabled={isSpending} placeholder='Nhập số điện thoại' />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name='password'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Mật khẩu</FormLabel>
-                  <FormControl>
-                    <PasswordInput {...field} disabled={isSpending} placeholder='Nhập mật khẩu' />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name='confirmPassword'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Nhập lại mật khẩu</FormLabel>
-                  <FormControl>
-                    <PasswordInput
-                      {...field}
-                      disabled={isSpending}
-                      placeholder='Nhập lại mật khẩu'
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
           </div>
           <FormError message={error} />
           <FormSuccess message={success} />
           <Button loading={isSpending} disabled={isSpending} type='submit' className='w-full'>
-            Đăng ký
-          </Button>
-          <Button
-            size='sm'
-            variant='link'
-            asChild
-            className='px-0 font-normal w-full text-gray-800'
-          >
-            <Link href='/login'>Đã có tài khoản? Đăng nhập ngay</Link>
+            Gửi mã xác thực
           </Button>
         </form>
       </Form>

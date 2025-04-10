@@ -1,12 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-
-import { register } from '@/actions/auth/register'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { FormError } from '@/components/form/form-error'
@@ -20,35 +17,36 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { ForgetPasswordSchema, ForgetPasswordSchemaType } from '@/schemas/auth'
+import { ResetPasswordSchema, ResetPasswordSchemaType } from '@/schemas/auth'
 import { TypographyH3 } from '@/components/typography'
 import { Logo } from '@/components/common/logo'
+import { resetPassword } from '@/actions/user'
 import { useOtpStore } from '@/stores/otpStore'
-import { sendEmailOTP } from '@/actions/auth/verify-otp'
 
-export function FormForgetPassword() {
+export function FormNewPassword() {
   const router = useRouter()
   const [error, setError] = useState<string | undefined>('')
   const [success, setSuccess] = useState<string | undefined>('')
   const [isSpending, startTransition] = useTransition()
-  const { setEmail } = useOtpStore()
+  const { email } = useOtpStore()
 
-  const form = useForm<ForgetPasswordSchemaType>({
-    resolver: zodResolver(ForgetPasswordSchema),
+  const form = useForm<ResetPasswordSchemaType>({
+    resolver: zodResolver(ResetPasswordSchema),
     defaultValues: {
-      email: '',
+      email: email || '',
+      newPassword: '',
     },
   })
 
-  const onSubmit = (values: ForgetPasswordSchemaType) => {
+  const onSubmit = (values: ResetPasswordSchemaType) => {
     startTransition(async () => {
       try {
-        await sendEmailOTP(values.email)
-        setEmail(values.email)
-        setSuccess('Gửi mã xác thực thành công. Vui lòng kiểm tra email của bạn.')
-        router.push('/verify-email')
+        await resetPassword(values)
+        setSuccess('Thay đổi mật khẩu thành công.')
+
+        router.push('/login')
       } catch (error) {
-        setError('Đăng ký thất bại')
+        setError('Thay đổi mật khẩu thất bại')
       }
     })
   }
@@ -71,7 +69,24 @@ export function FormForgetPassword() {
                 <FormItem>
                   <FormLabel>Email</FormLabel>
                   <FormControl>
-                    <Input {...field} disabled={isSpending} placeholder='Nhập email' type='email' />
+                    <Input {...field} disabled placeholder='Nhập email' type='email' />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='newPassword'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Mật khẩu mới</FormLabel>
+                  <FormControl>
+                    <PasswordInput
+                      {...field}
+                      disabled={isSpending}
+                      placeholder='Nhập mật khẩu mới'
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -81,7 +96,7 @@ export function FormForgetPassword() {
           <FormError message={error} />
           <FormSuccess message={success} />
           <Button loading={isSpending} disabled={isSpending} type='submit' className='w-full'>
-            Gửi mã xác thực
+            Xác nhận
           </Button>
         </form>
       </Form>

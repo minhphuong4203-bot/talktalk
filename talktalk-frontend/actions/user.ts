@@ -2,8 +2,9 @@
 
 import { ProfileSchemaType } from '@/app/chat/_components/user-profile-form'
 import http from '@/lib/http'
-import { UserResponse } from '@/types'
+import { MessageResponse, UserResponse } from '@/types'
 import { revalidateTag } from 'next/cache'
+import { ChangePasswordSchemaType, ResetPasswordSchemaType } from '@/schemas/auth'
 
 export async function getMyInfo() {
   const { payload } = await http.get<UserResponse>('/users/me')
@@ -21,5 +22,15 @@ export async function updateAvatar(data: FormData) {
   const { payload } = await http.patch<UserResponse>('/users/profile/picture', data, {
     isFileUpload: true,
   })
+  return payload
+}
+
+export async function updatePassword(data: ChangePasswordSchemaType) {
+  const { payload } = await http.patch<MessageResponse>('/users/profile/password', JSON.stringify(data))
+  return payload
+}
+
+export async function resetPassword(data: ResetPasswordSchemaType) {
+  const { payload } = await http.patch<MessageResponse>('/users/profile/reset-password', JSON.stringify(data))
   return payload
 }

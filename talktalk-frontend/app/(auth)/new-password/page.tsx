@@ -1,5 +1,5 @@
-import { FormForgetPassword } from '@/app/(auth)/_components/form-forget-password'
+import { FormNewPassword } from '@/app/(auth)/_components/form-new-password'
 
 export default function RegisterPage() {
-  return <FormForgetPassword />
+  return <FormNewPassword />
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useForm } from 'react-hook-form'
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,7 @@ export function FormVerifyEmail() {
   const [error, setError] = useState<string | undefined>('')
   const [success, setSuccess] = useState<string | undefined>('')
   const [isSpending, startTransition] = useTransition()
+  const [isPasswordReset, setIsPasswordReset] = useState(false)
   const { email } = useOtpStore()
 
   const form = useForm<VerifyEmailSchemaType>({
@@ -37,6 +38,20 @@ export function FormVerifyEmail() {
       otp: '',
     },
   })
+
+  useEffect(() => {
+    // Check if we came from the forget-password flow
+    const referrer = document.referrer
+    const isFromForgetPassword =
+      referrer.includes('/forget-password') ||
+      sessionStorage.getItem('flowType') === 'password-reset'
+
+    if (isFromForgetPassword) {
+      setIsPasswordReset(true)
+      // Store the flow type in case page refreshes
+      sessionStorage.setItem('flowType', 'password-reset')
+    }
+  }, [])
 
   const onSubmit = (data: VerifyEmailSchemaType) => {
     startTransition(async () => {
@@ -49,7 +64,15 @@ export function FormVerifyEmail() {
         }
 
         setSuccess('Xác thực thành công.')
-        router.push('/login')
+
+        // Redirect based on the flow type
+        if (isPasswordReset) {
+          // Clear the flow type from session storage
+          sessionStorage.removeItem('flowType')
+          router.push('/new-password')
+        } else {
+          router.push('/login')
+        }
       } catch (error) {
         setError('OTP không chính xác hoặc đã hết hạn.')
       }
@@ -97,15 +120,7 @@ export function FormVerifyEmail() {
           <FormError message={error} />
           <FormSuccess message={success} />
           <Button loading={isSpending} disabled={isSpending} type='submit' className='w-full'>
-            Đăng ký
-          </Button>
-          <Button
-            size='sm'
-            variant='link'
-            asChild
-            className='px-0 font-normal w-full text-gray-800'
-          >
-            <Link href='/login'>Đã có tài khoản? Đăng nhập ngay</Link>
+            Xác thực
           </Button>
         </form>
       </Form>

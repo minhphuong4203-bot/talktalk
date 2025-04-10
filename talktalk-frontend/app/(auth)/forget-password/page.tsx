@@ -1,5 +1,5 @@
-import { FormVerifyEmail } from '@/app/(auth)/_components/form-verify-email'
+import { FormForgetPassword } from '@/app/(auth)/_components/form-forget-password'
 
 export default function RegisterPage() {
-  return <FormVerifyEmail />
+  return <FormForgetPassword />
 }
