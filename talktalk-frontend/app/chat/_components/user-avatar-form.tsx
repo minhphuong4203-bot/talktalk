@@ -6,14 +6,12 @@ import { User } from '@/types'
 import { useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { updateAvatar } from '@/actions/user'
-import { useRouter } from 'next/navigation'
 
 interface UserProfileFormProps {
   user: User
 }
 
 export function UserAvatarForm({ user }: UserProfileFormProps) {
-  const router = useRouter()
   const [avatarUrl, setAvatarUrl] = useState<string>(user?.avatar || './profile-default.svg')
   const [isPending, startTransition] = useTransition()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -45,7 +43,6 @@ export function UserAvatarForm({ user }: UserProfileFormProps) {
 
       toast.success('Cập nhật ảnh đại diện thành công!')
       setAvatarUrl(data.avatar || './profile-default.svg')
-      router.refresh()
     })
   }
 
