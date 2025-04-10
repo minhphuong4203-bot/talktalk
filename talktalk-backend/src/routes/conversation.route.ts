@@ -39,18 +39,19 @@ router.post('/new', protectAuth, addConversation)
 
 /**
  * @swagger
- * /api/conversations/get-conversations:
+ * /api/conversations/get-conversations/{userId}:
  *   get:
  *     summary: Get all conversations of a user
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
  *     parameters:
- *       - in: query
+ *       - in: path
  *         name: userId
+ *         required: true
  *         schema:
  *           type: integer
- *         description: Optional. ID of the user to get conversations for. If not provided, uses the current logged-in user.
+ *         description: ID of the user to get conversations for.
  *     responses:
  *       200:
  *         description: List of conversations retrieved successfully
@@ -59,22 +60,22 @@ router.post('/new', protectAuth, addConversation)
  *       500:
  *         description: Internal server error
  */
-router.get('/get-conversations', protectAuth, getConversationByUser)
+router.get('/get-conversations/:userId', protectAuth, getConversationByUser)
 
 /**
  * @swagger
- * /api/conversations/get-messages:
+ * /api/conversations/get-messages/{conversationId}:
  *   get:
  *     summary: Get all messages by conversationId
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
  *     parameters:
- *       - in: body
+ *       - in: path
  *         name: conversationId
+ *         required: true
  *         schema:
  *           type: integer
- *         required: true
  *         description: ID of the conversation to get messages for.
  *     responses:
  *       200:
@@ -86,7 +87,7 @@ router.get('/get-conversations', protectAuth, getConversationByUser)
  *       500:
  *         description: Internal server error
  */
-router.get('/get-messages', protectAuth, getMessagesByConversationId)
+router.get('/get-messages/:conversationId', protectAuth, getMessagesByConversationId)
 
 /**
  * @swagger

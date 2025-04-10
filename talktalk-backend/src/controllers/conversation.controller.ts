@@ -43,7 +43,7 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
 export const getConversationByUser = async (req: CustomRequest, res: Response) => {
   try {
     const currentUserId = req.userId
-    const userIdParam = req.query.userId // <-- lấy userId từ query
+    const userIdParam = req.params.userId
 
     const targetUserId = userIdParam ? parseInt(userIdParam as string, 10) : currentUserId
 
@@ -77,12 +77,11 @@ export const getConversationByUser = async (req: CustomRequest, res: Response) =
 
 export const getMessagesByConversationId = async (req: Request, res: Response) => {
   try {
-    const safeParse = customConversationRequestSchema.safeParse(req.query)
-    if (!safeParse.success) {
-      return sendValidationError(res, 'Invalid registration data', safeParse.error.errors)
-    }
+    const { conversationId } = req.params // Lấy conversationId từ params
 
-    const { conversationId } = safeParse.data
+    if (!conversationId) {
+      return sendBadRequestResponse(res, 'Missing conversationId parameter')
+    }
 
     const messages = await db.message.findMany({
       where: {
