@@ -13,11 +13,16 @@ export const RegisterSchema = z
     path: ['confirmPassword'],
   })
 
-export type RegisterSchemaType = z.infer<typeof RegisterSchema>
-
 export const LoginSchema = z.object({
   phoneNumber: z.string().regex(/^\d{10}$/, { message: 'Phone number must be 10 digits.' }),
   password: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
 })
 
+export const VerifyEmailSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+  otp: z.string(),
+})
+
+export type RegisterSchemaType = z.infer<typeof RegisterSchema>
 export type LoginSchemaType = z.infer<typeof LoginSchema>
+export type VerifyEmailSchemaType = z.infer<typeof VerifyEmailSchema>

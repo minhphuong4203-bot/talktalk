@@ -40,14 +40,14 @@ export function FormLogin() {
     },
   })
 
-  const onSubmit = (data: LoginSchemaType) => {
+  const onSubmit = (values: LoginSchemaType) => {
     setError('')
     setSuccess('')
     startTransition(async () => {
-      const { success } = await login(data)
+      const { success, message } = await login(values)
 
       if (!success) {
-        setError('Tài khoản hoặc mật khẩu không chính xác')
+        setError(message)
         return
       }
 

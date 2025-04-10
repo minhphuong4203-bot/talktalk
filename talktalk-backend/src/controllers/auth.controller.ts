@@ -1,10 +1,9 @@
 import { Request, Response } from 'express'
 import {
-  sendUnauthorizedResponse,
   sendForbiddenResponse,
   sendSuccessResponse,
+  sendUnauthorizedResponse,
   sendValidationError,
-  sendSuccessNoDataResponse,
 } from '@/utils/apiResponse'
 import { loginSchema, registerSchema } from '@/schemas/auth.schema'
 import { db } from '@/lib/db'
@@ -30,7 +29,7 @@ export const register = async (req: Request, res: Response) => {
     const hashedPassword = await hashPassword(password)
     const defaultAvatar = `https://ui-avatars.com/api/?name=${name.replace(/\s+/g, '+')}`
 
-    await db.user.create({
+    const newUser = await db.user.create({
       data: {
         phoneNumber,
         name,
@@ -40,7 +39,7 @@ export const register = async (req: Request, res: Response) => {
       },
     })
 
-    sendSuccessNoDataResponse(res, 'Please verify your email')
+    sendSuccessResponse(res, newUser, 'Register succesfully. Please verify your email.')
   } catch (error) {
     console.error('Register error:', error)
     sendForbiddenResponse(res, 'Registration failed')
@@ -70,11 +69,12 @@ export const login = async (req: Request, res: Response) => {
 
     const accessToken = generateToken({ id: user.id }, '15m')
     const refreshToken = generateToken({ id: user.id }, '30d')
-
-    sendSuccessResponse(res, {
+    const data = {
       accessToken,
       refreshToken,
-    })
+    }
+
+    sendSuccessResponse(res, data, 'Login successfully')
   } catch (error) {
     console.error('Login error:', error)
     sendUnauthorizedResponse(res, 'Invalid credentials')
