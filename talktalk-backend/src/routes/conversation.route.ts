@@ -59,7 +59,7 @@ router.post('/new', protectAuth, addConversation)
  *       500:
  *         description: Internal server error
  */
-router.get('/get-Conversations', protectAuth, getConversationByUser)
+router.get('/get-conversations', protectAuth, getConversationByUser)
 
 /**
  * @swagger
@@ -86,7 +86,7 @@ router.get('/get-Conversations', protectAuth, getConversationByUser)
  *       500:
  *         description: Internal server error
  */
-router.get('/get-Messages', protectAuth, getMessagesByConversationId)
+router.get('/get-messages', protectAuth, getMessagesByConversationId)
 
 /**
  * @swagger
