@@ -1,4 +1,4 @@
-import { User } from '@/types'
+import { Message, User } from '@/types'
 
 interface ApiResponse<T> {
   success: boolean
@@ -15,7 +15,7 @@ export interface Conversation {
   updatedAt: Date
   participants: User[]
   lastMessageId: number | null
-  lastMessage: string | null
+  lastMessage: Message | null
 }
 
 export interface ConversationResponse extends ApiResponse<Conversation> {}

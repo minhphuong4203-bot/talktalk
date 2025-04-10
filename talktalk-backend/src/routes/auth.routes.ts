@@ -1,5 +1,5 @@
 import express from 'express'
-import { login } from '@/controllers/auth.controller'
+import { login, refreshToken } from '@/controllers/auth.controller'
 import { register } from '@/controllers/auth.controller'
 
 const router = express.Router()
@@ -93,5 +93,48 @@ router.post('/register', register)
  *         description: Invalid credentials
  */
 router.post('/login', login)
+
+/**
+ * @swagger
+ * /api/auth/refresh:
+ *   post:
+ *     summary: Refresh access token using refresh token
+ *     tags: [Authentication]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - refreshToken
+ *             properties:
+ *               refreshToken:
+ *                 type: string
+ *                 description: The refresh token provided during login
+ *     responses:
+ *       200:
+ *         description: Tokens refreshed successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     accessToken:
+ *                       type: string
+ *                     refreshToken:
+ *                       type: string
+ *       401:
+ *         description: Invalid refresh token
+ *       500:
+ *         description: Server error
+ */
+router.post('/refresh', refreshToken)
 
 export default router

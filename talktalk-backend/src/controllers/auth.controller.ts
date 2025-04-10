@@ -5,10 +5,10 @@ import {
   sendUnauthorizedResponse,
   sendValidationError,
 } from '@/utils/apiResponse'
-import { loginSchema, registerSchema } from '@/schemas/auth.schema'
+import { loginSchema, refreshTokenSchema, registerSchema } from '@/schemas/auth.schema'
 import { db } from '@/lib/db'
 import { comparePasswords, hashPassword } from '@/lib/bcrypt'
-import { generateToken } from '@/lib/jwt'
+import { generateToken, verifyToken } from '@/lib/jwt'
 
 export const register = async (req: Request, res: Response) => {
   try {
@@ -78,5 +78,47 @@ export const login = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Login error:', error)
     sendUnauthorizedResponse(res, 'Invalid credentials')
+  }
+}
+
+export const refreshToken = async (req: Request, res: Response) => {
+  try {
+    const safeParse = refreshTokenSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid refresh token', safeParse.error.errors)
+    }
+
+    const { refreshToken } = safeParse.data
+
+    // Verify the refresh token
+    const decodedToken = verifyToken(refreshToken)
+    if (!decodedToken || !decodedToken.id) {
+      return sendUnauthorizedResponse(res, 'Invalid refresh token')
+    }
+
+    // Get the user associated with the token
+    const user = await db.user.findUnique({
+      where: { id: decodedToken.id },
+    })
+
+    if (!user || !user.isVerified) {
+      return sendUnauthorizedResponse(res, 'Invalid refresh token')
+    }
+
+    // Generate new tokens
+    const accessToken = generateToken({ id: user.id }, '15m')
+    const newRefreshToken = generateToken({ id: user.id }, '30d')
+
+    sendSuccessResponse(
+      res,
+      {
+        accessToken,
+        refreshToken: newRefreshToken,
+      },
+      'Token refreshed successfully'
+    )
+  } catch (error) {
+    console.error('Refresh token error:', error)
+    sendUnauthorizedResponse(res, 'Invalid refresh token')
   }
 }
