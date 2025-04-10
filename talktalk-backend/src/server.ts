@@ -10,6 +10,7 @@ import { setupSocketHandlers } from '@/configs/socket'
 import authRoutes from '@/routes/auth.routes'
 import userRoutes from '@/routes/user.routes'
 import conversationRoutes from '@/routes/conversation.route'
+import messageRoutes from '@/routes/message.route'
 
 dotenv.config()
 
@@ -43,6 +44,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(specs))
 app.use('/api/auth', authRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/conversations', conversationRoutes)
+app.use('/api/messages', messageRoutes)
 
 // Setup Socket.io
 setupSocketHandlers(io, db)
