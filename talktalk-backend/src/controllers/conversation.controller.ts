@@ -36,3 +36,38 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
     sendErrorResponse(res, 'Failed to create conversation')
   }
 }
+
+export const getConversationByUser = async (req: CustomRequest, res: Response) => {
+  try {
+    const currentUserId = req.userId
+    const userIdParam = req.query.userId // <-- lấy userId từ query
+
+    const targetUserId = userIdParam ? parseInt(userIdParam as string, 10) : currentUserId
+
+    if (!targetUserId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    const conversations = await db.conversation.findMany({
+      where: {
+        participants: {
+          some: {
+            id: targetUserId,
+          },
+        },
+      },
+      include: {
+        participants: true,
+        lastMessage: true,
+      },
+      orderBy: {
+        updatedAt: 'desc',
+      },
+    })
+
+    sendSuccessResponse(res, conversations)
+  } catch (error) {
+    console.error('Get conversations error:', error)
+    sendErrorResponse(res, 'Failed to fetch conversations')
+  }
+}

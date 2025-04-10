@@ -1,5 +1,5 @@
 import express from 'express'
-import { addConversation } from '@/controllers/conversation.controller'
+import { addConversation, getConversationByUser } from '@/controllers/conversation.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
@@ -31,5 +31,29 @@ const router = express.Router()
  *         description: Unauthorized
  */
 router.post('/new', protectAuth, addConversation)
+
+/**
+ * @swagger
+ * /api/conversations/get-Conversations:
+ *   get:
+ *     summary: Get all conversations of a user
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: userId
+ *         schema:
+ *           type: integer
+ *         description: Optional. ID of the user to get conversations for. If not provided, uses the current logged-in user.
+ *     responses:
+ *       200:
+ *         description: List of conversations retrieved successfully
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/get-Conversations', protectAuth, getConversationByUser)
 
 export default router
