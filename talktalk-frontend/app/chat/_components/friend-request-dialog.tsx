@@ -5,14 +5,16 @@ import { Friend } from '@/types'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { changeFriendStatus, deleteFriendRequest } from '@/actions/user/friend'
+import { createConversation } from '@/actions/conversation'
 
 interface FriendRequestDialogProps {
   friendRequests: Friend[]
 }
 
 export function FriendRequestDialog({ friendRequests }: FriendRequestDialogProps) {
-  const handleAccept = async (requestId: number) => {
+  const handleAccept = async (requestId: number, receiveId: number) => {
     await changeFriendStatus(requestId, 'ACCEPTED')
+    await createConversation(receiveId)
   }
 
   const handleReject = async (requestId: number) => {
@@ -42,7 +44,7 @@ export function FriendRequestDialog({ friendRequests }: FriendRequestDialogProps
               </div>
             </div>
             <div className='flex items-center gap-2'>
-              <Button onClick={() => handleAccept(request.id)}>Chấp nhận</Button>
+              <Button onClick={() => handleAccept(request.id, request.sender.id)}>Chấp nhận</Button>
               <Button variant='secondary' onClick={() => handleReject(request.id)}>
                 Từ chối
               </Button>

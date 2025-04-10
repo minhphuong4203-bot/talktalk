@@ -7,10 +7,9 @@ import {
   sendErrorResponse,
   sendSuccessResponse,
   sendUnauthorizedResponse,
-  sendValidationError,
 } from '@/utils/apiResponse'
 
-import { customConversationRequestSchema, sendMessageSchema } from '@/schemas/conversation.schema'
+import { sendMessageSchema } from '@/schemas/conversation.schema'
 
 export const addConversation = async (req: CustomRequest, res: Response) => {
   try {
@@ -37,6 +36,38 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
   } catch (error) {
     console.error('Add conversation error:', error)
     sendErrorResponse(res, 'Failed to create conversation')
+  }
+}
+
+export const getMyConversations = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    const conversations = await db.conversation.findMany({
+      where: {
+        participants: {
+          some: {
+            id: userId,
+          },
+        },
+      },
+      include: {
+        participants: true,
+        lastMessage: true,
+      },
+      orderBy: {
+        updatedAt: 'desc',
+      },
+    })
+
+    sendSuccessResponse(res, conversations)
+  } catch (error) {
+    console.error('Get conversations error:', error)
+    sendErrorResponse(res, 'Failed to fetch conversations')
   }
 }
 
