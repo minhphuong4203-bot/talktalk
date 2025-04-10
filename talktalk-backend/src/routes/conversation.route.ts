@@ -1,5 +1,9 @@
 import express from 'express'
-import { addConversation, getConversationByUser } from '@/controllers/conversation.controller'
+import {
+  addConversation,
+  getConversationByUser,
+  getMessagesByConversationId,
+} from '@/controllers/conversation.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
@@ -55,5 +59,32 @@ router.post('/new', protectAuth, addConversation)
  *         description: Internal server error
  */
 router.get('/get-Conversations', protectAuth, getConversationByUser)
+
+/**
+ * @swagger
+ * /api/conversations/get-Messages:
+ *   get:
+ *     summary: Get all messages by conversationId
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: conversationId
+ *         schema:
+ *           type: integer
+ *         required: true
+ *         description: ID of the conversation to get messages for.
+ *     responses:
+ *       200:
+ *         description: List of messages retrieved successfully
+ *       400:
+ *         description: Missing conversationId parameter
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/get-Messages', protectAuth, getMessagesByConversationId)
 
 export default router
