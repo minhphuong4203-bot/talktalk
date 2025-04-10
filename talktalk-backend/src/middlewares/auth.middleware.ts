@@ -15,6 +15,10 @@ const protectAuth = async (req: CustomRequest, res: Response, next: NextFunction
 
     const decoded = verifyToken(accessToken)
 
+    if (!decoded) {
+      return sendUnauthorizedResponse(res)
+    }
+
     const user = await db.user.findUnique({
       where: {
         id: decoded.id,
