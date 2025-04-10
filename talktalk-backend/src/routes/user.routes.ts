@@ -8,7 +8,7 @@ import {
   updateProfilePicture,
   changePassword,
   // sendEmailVerify,
-  verifyOtpApi,
+  verifyEmailOtp,
   resetPassword,
 } from '@/controllers/user.controller'
 
@@ -419,7 +419,7 @@ router.post('/profile/send-email-verify', sendEmailVerify)
  *         description: Internal server error
  */
 
-router.post('/profile/verify-otp', verifyOtpApi)
+router.post('/profile/verify-otp', verifyEmailOtp)
 
 /**
  * @swagger

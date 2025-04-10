@@ -23,12 +23,14 @@ import {
 import { RegisterSchema, RegisterSchemaType } from '@/schemas/auth'
 import { TypographyH3 } from '@/components/typography'
 import { Logo } from '@/components/common/logo'
+import { useOtpStore } from '@/stores/otpStore'
 
 export function FormRegister() {
   const router = useRouter()
   const [error, setError] = useState<string | undefined>('')
   const [success, setSuccess] = useState<string | undefined>('')
   const [isSpending, startTransition] = useTransition()
+  const { setEmail } = useOtpStore()
 
   const form = useForm<RegisterSchemaType>({
     resolver: zodResolver(RegisterSchema),
@@ -41,12 +43,18 @@ export function FormRegister() {
     },
   })
 
-  const onSubmit = (data: RegisterSchemaType) => {
+  const onSubmit = (values: RegisterSchemaType) => {
     startTransition(async () => {
       try {
-        await register(data)
-        setSuccess('Đăng ký thành công')
-        router.push('/chat')
+        const { success, data, message } = await register(values)
+        if (!success) {
+          setError(message)
+          return
+        }
+
+        setEmail(data.email)
+        setSuccess('Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản')
+        router.push('/verify-email')
       } catch (error) {
         setError('Đăng ký thất bại')
       }

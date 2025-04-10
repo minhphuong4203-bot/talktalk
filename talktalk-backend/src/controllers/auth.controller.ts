@@ -1,8 +1,8 @@
 import { Request, Response } from 'express'
 import {
-  sendUnauthorizedResponse,
   sendForbiddenResponse,
   sendSuccessResponse,
+  sendUnauthorizedResponse,
   sendValidationError,
 } from '@/utils/apiResponse'
 import { loginSchema, registerSchema } from '@/schemas/auth.schema'
@@ -19,8 +19,10 @@ export const register = async (req: Request, res: Response) => {
 
     const { phoneNumber, name, email, password } = safeParse.data
 
-    const existingUser = await db.user.findUnique({
-      where: { phoneNumber },
+    const existingUser = await db.user.findFirst({
+      where: {
+        OR: [{ phoneNumber }, { email }],
+      },
     })
     if (existingUser) return sendForbiddenResponse(res, 'User already exists')
 
@@ -37,13 +39,7 @@ export const register = async (req: Request, res: Response) => {
       },
     })
 
-    const accessToken = generateToken({ id: newUser.id }, '15m')
-    const refreshToken = generateToken({ id: newUser.id }, '30d')
-
-    sendSuccessResponse(res, {
-      accessToken,
-      refreshToken,
-    })
+    sendSuccessResponse(res, newUser, 'Register succesfully. Please verify your email.')
   } catch (error) {
     console.error('Register error:', error)
     sendForbiddenResponse(res, 'Registration failed')
@@ -67,13 +63,18 @@ export const login = async (req: Request, res: Response) => {
     const isPasswordValid = await comparePasswords(password, user.password)
     if (!isPasswordValid) return sendUnauthorizedResponse(res, 'Invalid credentials')
 
+    if (!user.isVerified) {
+      return sendForbiddenResponse(res, 'Please verify your email')
+    }
+
     const accessToken = generateToken({ id: user.id }, '15m')
     const refreshToken = generateToken({ id: user.id }, '30d')
-
-    sendSuccessResponse(res, {
+    const data = {
       accessToken,
       refreshToken,
-    })
+    }
+
+    sendSuccessResponse(res, data, 'Login successfully')
   } catch (error) {
     console.error('Login error:', error)
     sendUnauthorizedResponse(res, 'Invalid credentials')
