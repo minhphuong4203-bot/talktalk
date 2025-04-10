@@ -130,14 +130,11 @@ export const sendMessage = async (req: CustomRequest, res: Response) => {
   const validationResult = sendMessageSchema.safeParse({ receiverId, content })
 
   if (!validationResult.success) {
-    return res.status(400).json({
-      error: 'Invalid data',
-      issues: validationResult.error.format(),
-    })
+    return sendBadRequestResponse(res)
   }
 
   if (!req.userId) {
-    return res.status(401).json({ error: 'Unauthorized' })
+    return sendUnauthorizedResponse(res)
   }
 
   try {
@@ -156,7 +153,7 @@ export const sendMessage = async (req: CustomRequest, res: Response) => {
     })
 
     if (!conversation) {
-      return res.status(404).json({ error: 'Conversation not found' })
+      return sendBadRequestResponse(res)
     }
 
     // Create the new message in the conversation
@@ -171,7 +168,6 @@ export const sendMessage = async (req: CustomRequest, res: Response) => {
 
     res.json(newMessage)
   } catch (error) {
-    console.error('Error sending message:', error)
-    res.status(500).json({ error: 'Failed to send message' })
+    return sendErrorResponse(res)
   }
 }

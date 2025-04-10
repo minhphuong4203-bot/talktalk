@@ -39,7 +39,7 @@ router.post('/new', protectAuth, addConversation)
 
 /**
  * @swagger
- * /api/conversations/get-Conversations:
+ * /api/conversations/get-conversations:
  *   get:
  *     summary: Get all conversations of a user
  *     tags: [Conversation]
@@ -63,7 +63,7 @@ router.get('/get-conversations', protectAuth, getConversationByUser)
 
 /**
  * @swagger
- * /api/conversations/get-Messages:
+ * /api/conversations/get-messages:
  *   get:
  *     summary: Get all messages by conversationId
  *     tags: [Conversation]
