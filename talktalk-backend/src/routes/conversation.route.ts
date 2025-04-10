@@ -3,6 +3,7 @@ import {
   addConversation,
   getConversationByUser,
   getMessagesByConversationId,
+  sendMessage,
 } from '@/controllers/conversation.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
@@ -69,7 +70,7 @@ router.get('/get-Conversations', protectAuth, getConversationByUser)
  *     security:
  *       - bearerAuth: []
  *     parameters:
- *       - in: query
+ *       - in: body
  *         name: conversationId
  *         schema:
  *           type: integer
@@ -87,4 +88,75 @@ router.get('/get-Conversations', protectAuth, getConversationByUser)
  */
 router.get('/get-Messages', protectAuth, getMessagesByConversationId)
 
+/**
+ * @swagger
+ * /api/conversations/send-messages:
+ *   post:
+ *     summary: Send a message to a receiver in a conversation
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               receiverId:
+ *                 type: integer
+ *                 description: The ID of the receiver in the conversation
+ *                 example: 2
+ *               content:
+ *                 type: string
+ *                 description: The content of the message to send
+ *                 example: "Hello, how are you?"
+ *     responses:
+ *       200:
+ *         description: Message sent successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 id:
+ *                   type: integer
+ *                   description: The ID of the newly created message
+ *                 senderId:
+ *                   type: integer
+ *                   description: The ID of the sender
+ *                 receiverId:
+ *                   type: integer
+ *                   description: The ID of the receiver
+ *                 conversationId:
+ *                   type: integer
+ *                   description: The ID of the conversation
+ *                 content:
+ *                   type: string
+ *                   description: The content of the message
+ *                 sender:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     name:
+ *                       type: string
+ *                 receiver:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     name:
+ *                       type: string
+ *       400:
+ *         description: Invalid data or missing parameters
+ *       401:
+ *         description: Unauthorized access
+ *       404:
+ *         description: Conversation not found
+ *       500:
+ *         description: Internal server error
+ */
+
+router.post('/send-messages', protectAuth, sendMessage)
 export default router
