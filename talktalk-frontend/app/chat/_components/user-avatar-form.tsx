@@ -3,7 +3,9 @@
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Camera } from 'lucide-react'
 import { User } from '@/types'
-import { useRef, useState } from 'react'
+import { useRef, useState, useTransition } from 'react'
+import { toast } from 'sonner'
+import { updateAvatar } from '@/actions/user'
 
 interface UserProfileFormProps {
   user: User
@@ -11,7 +13,7 @@ interface UserProfileFormProps {
 
 export function UserAvatarForm({ user }: UserProfileFormProps) {
   const [avatarUrl, setAvatarUrl] = useState<string>(user?.avatar || './profile-default.svg')
-  const [isUploading, setIsUploading] = useState(false)
+  const [isPending, startTransition] = useTransition()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const handleCameraClick = () => {
@@ -26,21 +28,22 @@ export function UserAvatarForm({ user }: UserProfileFormProps) {
     // Show preview immediately
     const localUrl = URL.createObjectURL(file)
     setAvatarUrl(localUrl)
-    setIsUploading(true)
 
-    try {
-      // Create a FormData object to send the file
+    startTransition(async () => {
       const formData = new FormData()
-      formData.append('avatar', file)
+      formData.append('file', file)
 
-      console.log(formData)
+      const { data, success } = await updateAvatar(formData)
 
-    } catch (error) {
-      console.error('Error uploading avatar:', error)
-      setAvatarUrl(user?.avatar || './profile-default.svg') // Revert on error
-    } finally {
-      setIsUploading(false)
-    }
+      if (!success) {
+        toast.error('Cập nhật ảnh đại diện thất bại!')
+        setAvatarUrl(user?.avatar || './profile-default.svg')
+        return
+      }
+
+      toast.success('Cập nhật ảnh đại diện thành công!')
+      setAvatarUrl(data.avatar || './profile-default.svg')
+    })
   }
 
   return (
@@ -51,9 +54,9 @@ export function UserAvatarForm({ user }: UserProfileFormProps) {
           alt='User Avatar'
           width={500}
           height={500}
-          className={isUploading ? 'opacity-50' : ''}
+          className={isPending ? 'opacity-50' : ''}
         />
-        {isUploading && (
+        {isPending && (
           <div className='absolute inset-0 flex items-center justify-center'>
             <div className='animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full'></div>
           </div>

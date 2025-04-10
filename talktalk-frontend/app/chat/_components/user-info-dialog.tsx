@@ -5,9 +5,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Camera, UserIcon } from 'lucide-react'
+import { UserIcon } from 'lucide-react'
 import { User } from '@/types'
-import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { TypographySmall } from '@/components/typography'
 import { UserProfileForm } from '@/app/chat/_components/user-profile-form'
 import { UserAvatarForm } from '@/app/chat/_components/user-avatar-form'
