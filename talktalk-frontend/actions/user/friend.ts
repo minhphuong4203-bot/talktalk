@@ -12,3 +12,11 @@ export async function changeFriendStatus(requestId: number, status: FriendStatus
   )
   return payload
 }
+
+export async function addFriend(friendId: number) {
+  const { payload } = await http.post<FriendResponse>(
+    `/users/friend/add`,
+    JSON.stringify({ friendId })
+  )
+  return payload
+}

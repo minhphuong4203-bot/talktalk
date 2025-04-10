@@ -27,7 +27,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
-import { TypographyLarge } from '@/components/typography'
+import { TypographyLarge, TypographySmall } from '@/components/typography'
+import { getUserByPhone } from '@/actions/user/user'
+import { addFriend } from '@/actions/user/friend'
+import { toast } from 'sonner'
 
 const phoneSearchSchema = z.object({
   phoneNumber: z
@@ -40,8 +43,9 @@ const phoneSearchSchema = z.object({
 type PhoneSearchFormValues = z.infer<typeof phoneSearchSchema>
 
 export function FindFriendsDialog() {
-  const [searchResults, setSearchResults] = useState<User[]>([])
+  const [searchResult, setSearchResult] = useState<User>()
   const [isPending, startTransition] = useTransition()
+  const [addFriendStatus, setAddFriendStatus] = useState<boolean>(false)
 
   const form = useForm<PhoneSearchFormValues>({
     resolver: zodResolver(phoneSearchSchema),
@@ -56,16 +60,19 @@ export function FindFriendsDialog() {
       return
     }
 
-    console.log('Searching for:', phone)
-
     try {
-      // Simulate API response
-      await new Promise(resolve => setTimeout(resolve, 1000))
-
-      // Example search results
-      setSearchResults([])
+      const { data } = await getUserByPhone(phone)
+      setSearchResult(data)
     } catch (error) {
       console.error('Error searching for friends:', error)
+    }
+  }
+
+  const handleAddFriends = async (userId: number) => {
+    const { success, message } = await addFriend(userId)
+    if (!success) {
+      toast.error(message)
+      setAddFriendStatus(true)
     }
   }
 
@@ -120,32 +127,38 @@ export function FindFriendsDialog() {
           </div>
         </Form>
 
-        {searchResults.length > 0 && (
+        {searchResult ? (
           <div className='mt-4'>
             <TypographyLarge>Kết quả tìm kiếm</TypographyLarge>
             <div className='mt-2 space-y-2'>
-              {searchResults.map(result => (
-                <div
-                  key={result.id}
-                  className='flex items-center justify-between rounded-md border p-3'
-                >
-                  <div className='flex items-center gap-3'>
-                    <Avatar>
-                      <AvatarImage
-                        src={result?.avatar || './profile-default.svg'}
-                        alt='User Avatar'
-                      />
-                    </Avatar>
-                    <div>
-                      <p className='font-medium'>{result.name}</p>
-                      <p className='text-sm text-gray-500'>{result.phoneNumber}</p>
-                    </div>
+              <div
+                key={searchResult.id}
+                className='flex items-center justify-between rounded-md border p-3'
+              >
+                <div className='flex items-center gap-3'>
+                  <Avatar>
+                    <AvatarImage
+                      src={searchResult?.avatar || './profile-default.svg'}
+                      alt='User Avatar'
+                    />
+                  </Avatar>
+                  <div>
+                    <p className='font-medium'>{searchResult.name}</p>
+                    <p className='text-sm text-gray-500'>{searchResult.phoneNumber}</p>
                   </div>
-                  <Button size='sm'>Gửi yêu cầu kết bạn</Button>
                 </div>
-              ))}
+                <Button
+                  size='sm'
+                  onClick={() => handleAddFriends(searchResult.id)}
+                  disabled={addFriendStatus}
+                >
+                  Gửi yêu cầu kết bạn
+                </Button>
+              </div>
             </div>
           </div>
+        ) : (
+          <TypographySmall>Không tìm thấy kết quả</TypographySmall>
         )}
       </DialogContent>
     </Dialog>
