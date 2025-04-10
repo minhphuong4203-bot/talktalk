@@ -1,0 +1,44 @@
+'use server'
+
+import http from '@/lib/http'
+import { revalidateTag } from 'next/cache'
+import { AttachmentResponse, MessageAttachment, MessageResponse, MessagesResponse } from '@/types'
+
+export async function getMessagesByConversationId(
+  conversationId: number,
+  page: number = 1,
+  limit: number = 50
+) {
+  const { payload } = await http.get<MessagesResponse>(
+    `/messages/conversation/${conversationId}?page=${page}&limit=${limit}`,
+    { next: { tags: ['messages'] } }
+  )
+  return payload
+}
+
+export async function uploadMultipleMessageAttachments(files: File[]) {
+  const formData = new FormData()
+  files.forEach(file => formData.append('files', file))
+
+  const { payload } = await http.post<AttachmentResponse>(
+    '/messages/upload-attachments',
+    formData,
+    {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    }
+  )
+  return payload
+}
+
+export async function sendMessage(data: {
+  receiverId: number
+  content: string
+  replyToId?: number
+  mediaAttachments?: MessageAttachment[]
+}) {
+  const { payload } = await http.post<MessageResponse>('/messages/send', JSON.stringify(data))
+  revalidateTag('messages')
+  return payload
+}

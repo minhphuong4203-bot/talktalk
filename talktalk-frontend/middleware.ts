@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { jwtDecode, JwtPayload } from 'jwt-decode'
 import { refreshAccessToken } from './actions/auth/refresh'
+import { setTokenToCookies } from '@/lib/cookies'
 
 // Route configurations
 const ROUTES = {
@@ -57,22 +58,8 @@ async function handleTokenRefresh(
     const decoded = decodeToken(accessToken)
 
     if (decoded?.exp && decoded.exp < Date.now() / 1000) {
-      const payload = await refreshAccessToken(refreshToken)
-
-      if (payload?.data?.accessToken && payload?.data?.refreshToken) {
-        response.cookies.set('accessToken', payload.data.accessToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          path: '/',
-          sameSite: 'lax',
-        })
-        response.cookies.set('refreshToken', payload.data.refreshToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          path: '/',
-          sameSite: 'lax',
-        })
-      }
+      const { data } = await refreshAccessToken(refreshToken)
+      await setTokenToCookies(data.accessToken, data.refreshToken)
     }
   } catch (error) {
     console.error('Token decode error:', error)
