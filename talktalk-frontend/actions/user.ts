@@ -7,6 +7,7 @@ import { revalidateTag } from 'next/cache'
 
 export async function getMyInfo() {
   const { payload } = await http.get<UserResponse>('/users/me')
+  console.log(payload)
   return payload
 }
 

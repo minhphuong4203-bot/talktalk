@@ -1,25 +1,25 @@
-import { generateToken } from '@/lib/jwt'
-import { NextFunction, Response, Request } from 'express'
+import { Request, Response } from 'express'
 
 import { db } from '@/lib/db'
 import { CustomRequest } from '@/types/auth.type'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
+  sendSuccessNoDataResponse,
   sendSuccessResponse,
   sendUnauthorizedResponse,
   sendValidationError,
 } from '@/utils/apiResponse'
 import {
-  friendRequestStatusSchema,
-  phoneNumberSchema,
-  sendFriendRequestSchema,
   customEmailRequestSchema,
   customOTPRequestSchema,
   customResetPasswordRequestSchema,
+  friendRequestStatusSchema,
+  phoneNumberSchema,
+  sendFriendRequestSchema,
 } from '@/schemas/user.schema'
 
-import { uploadFileToS3, getPresignedUrl } from '@/services/s3.service'
+import { uploadFileToS3 } from '@/services/s3.service'
 import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
 import { sendEmail } from '@/services/mailer.service'
 
@@ -223,7 +223,6 @@ export const updateProfilePicture = async (req: CustomRequest, res: Response) =>
 
     const key = await uploadFileToS3(req.file)
 
-    // Cập nhật avatar cho user trong database
     const updatedUser = await db.user.update({
       where: { id: userId },
       data: { avatar: key },
@@ -241,6 +240,7 @@ export const updateProfilePicture = async (req: CustomRequest, res: Response) =>
 
     sendSuccessResponse(res, updatedUser)
   } catch (error) {
+    console.error('Update profile picture error:', error)
     return sendBadRequestResponse(res, 'Error')
   }
 }
@@ -296,7 +296,7 @@ export const sendEmailVerify = async (req: Request, res: Response) => {
 
     const user = await db.user.findUnique({ where: { email } })
     if (!user) {
-      return res.status(400).json({ message: 'User not found' })
+      return sendBadRequestResponse(res, 'User not found')
     }
 
     const otp = generateOtp()
@@ -317,14 +317,14 @@ export const sendEmailVerify = async (req: Request, res: Response) => {
       `,
     })
 
-    sendSuccessResponse(res, { message: 'OTP sent to your email', otp })
+    sendSuccessNoDataResponse(res, 'OTP sent to your email')
   } catch (error) {
-    console.error('Send email verify error:', error)
-    sendUnauthorizedResponse(res, 'Something went wrong')
+    console.log('Send OTP error:', error)
+    sendErrorResponse(res, 'Failed to send OTP')
   }
 }
 
-export const verifyOtpApi = async (req: Request, res: Response) => {
+export const verifyEmailOtp = async (req: Request, res: Response) => {
   try {
     const safeParse = customOTPRequestSchema.safeParse(req.body)
     if (!safeParse.success) {
@@ -335,12 +335,12 @@ export const verifyOtpApi = async (req: Request, res: Response) => {
 
     const isValid = verifyOtp(email, otp)
     if (!isValid) {
-      return sendUnauthorizedResponse(res, 'Invalid or expired OTP')
+      return sendBadRequestResponse(res, 'Invalid or expired OTP')
     }
 
     const user = await db.user.findUnique({ where: { email } })
     if (!user) {
-      return sendUnauthorizedResponse(res, 'User not found')
+      return sendBadRequestResponse(res, 'User not found')
     }
 
     await db.user.update({
@@ -348,15 +348,10 @@ export const verifyOtpApi = async (req: Request, res: Response) => {
       data: { isVerified: true },
     })
 
-    const accessToken = generateToken({ id: user.id }, '15m')
-
-    sendSuccessResponse(res, {
-      message: 'OTP verified successfully',
-      accessToken,
-    })
+    sendSuccessNoDataResponse(res, 'OTP verified successfully')
   } catch (error) {
     console.error('Verify OTP error:', error)
-    sendUnauthorizedResponse(res, 'Invalid or expired OTP')
+    sendErrorResponse(res, 'Invalid or expired OTP')
   }
 }
 
