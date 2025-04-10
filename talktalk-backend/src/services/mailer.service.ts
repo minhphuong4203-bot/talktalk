@@ -1,6 +1,5 @@
 import nodemailer from 'nodemailer'
 import dotenv from 'dotenv'
-import { error, log } from 'node:console'
 
 dotenv.config()
 
@@ -32,8 +31,8 @@ export const sendEmail = async ({
 transporter.verify((error, success) => {
   if (error) {
     console.log(error)
-  } else {
-    console.log('read for message')
-    console.log(success)
+    console.log('Email service is not ready to send messages. Check your configuration.')
+  } else if (success) {
+    console.log('Email service is ready to send messages')
   }
 })

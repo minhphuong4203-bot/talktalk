@@ -4,6 +4,7 @@ import {
   sendForbiddenResponse,
   sendSuccessResponse,
   sendValidationError,
+  sendSuccessNoDataResponse,
 } from '@/utils/apiResponse'
 import { loginSchema, registerSchema } from '@/schemas/auth.schema'
 import { db } from '@/lib/db'
@@ -19,15 +20,17 @@ export const register = async (req: Request, res: Response) => {
 
     const { phoneNumber, name, email, password } = safeParse.data
 
-    const existingUser = await db.user.findUnique({
-      where: { phoneNumber },
+    const existingUser = await db.user.findFirst({
+      where: {
+        OR: [{ phoneNumber }, { email }],
+      },
     })
     if (existingUser) return sendForbiddenResponse(res, 'User already exists')
 
     const hashedPassword = await hashPassword(password)
     const defaultAvatar = `https://ui-avatars.com/api/?name=${name.replace(/\s+/g, '+')}`
 
-    const newUser = await db.user.create({
+    await db.user.create({
       data: {
         phoneNumber,
         name,
@@ -37,13 +40,7 @@ export const register = async (req: Request, res: Response) => {
       },
     })
 
-    const accessToken = generateToken({ id: newUser.id }, '15m')
-    const refreshToken = generateToken({ id: newUser.id }, '30d')
-
-    sendSuccessResponse(res, {
-      accessToken,
-      refreshToken,
-    })
+    sendSuccessNoDataResponse(res, 'Please verify your email')
   } catch (error) {
     console.error('Register error:', error)
     sendForbiddenResponse(res, 'Registration failed')
@@ -66,6 +63,10 @@ export const login = async (req: Request, res: Response) => {
 
     const isPasswordValid = await comparePasswords(password, user.password)
     if (!isPasswordValid) return sendUnauthorizedResponse(res, 'Invalid credentials')
+
+    if (!user.isVerified) {
+      return sendForbiddenResponse(res, 'Please verify your email')
+    }
 
     const accessToken = generateToken({ id: user.id }, '15m')
     const refreshToken = generateToken({ id: user.id }, '30d')
