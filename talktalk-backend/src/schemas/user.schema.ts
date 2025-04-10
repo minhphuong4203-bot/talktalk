@@ -11,4 +11,24 @@ const friendRequestStatusSchema = z.object({
   status: z.enum(['PENDING', 'ACCEPTED', 'REJECTED']),
 })
 
-export { phoneNumberSchema, friendRequestStatusSchema, sendFriendRequestSchema }
+const customEmailRequestSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+})
+
+const customOTPRequestSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+  otp: z.string().length(6, { message: 'OTP must be 6 digits.' }),
+})
+// Reset password request validation
+const customResetPasswordRequestSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+  newPassword: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
+})
+export {
+  phoneNumberSchema,
+  friendRequestStatusSchema,
+  sendFriendRequestSchema,
+  customEmailRequestSchema,
+  customOTPRequestSchema,
+  customResetPasswordRequestSchema,
+}
