@@ -10,9 +10,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { LogoutButton } from '@/app/chat/_components/logout-button'
 import { UserInfoDialog } from '@/app/chat/_components/user-info-dialog'
+import { Dialog, DialogTrigger } from '@/components/ui/dialog'
+import { UserIcon, UsersIcon } from 'lucide-react'
+import { getFriendRequests } from '@/actions/user/friend'
+import { FriendRequestDialog } from '@/app/chat/_components/friend-request-dialog'
 
 export async function ConversationsHeader() {
   const { data: user } = await getMyInfo()
+  const { data: friendRequests } = await getFriendRequests()
 
   return (
     <div className='p-4 flex items-center justify-between'>
@@ -25,9 +30,31 @@ export async function ConversationsHeader() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align='start'>
             <DropdownMenuItem asChild>
-              <UserInfoDialog user={user} />
+              <Dialog>
+                <DialogTrigger asChild>
+                  <div className='flex items-center cursor-pointer p-2'>
+                    <UserIcon className='mr-2 h-4 w-4' />
+                    <span>Thông tin cá nhân</span>
+                  </div>
+                </DialogTrigger>
+                <UserInfoDialog user={user} />
+              </Dialog>
             </DropdownMenuItem>
+
+            <DropdownMenuItem asChild>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <div className='flex items-center cursor-pointer p-2'>
+                    <UsersIcon className='mr-2 h-4 w-4' />
+                    <span>Yêu cầu kết bạn</span>
+                  </div>
+                </DialogTrigger>
+                <FriendRequestDialog friendRequests={friendRequests} />
+              </Dialog>
+            </DropdownMenuItem>
+
             <DropdownMenuSeparator />
+
             <LogoutButton />
           </DropdownMenuContent>
         </DropdownMenu>
