@@ -1,13 +1,8 @@
 import { generateToken } from '@/lib/jwt'
-import { NextFunction, Response } from 'express'
+import { NextFunction, Response, Request } from 'express'
 
 import { db } from '@/lib/db'
-import {
-  CustomRequest,
-  CustomEmailRequest,
-  CustomOTPRequest,
-  CustomResetPasswordRequest,
-} from '@/types/auth.type'
+import { CustomRequest } from '@/types/auth.type'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
@@ -19,6 +14,9 @@ import {
   friendRequestStatusSchema,
   phoneNumberSchema,
   sendFriendRequestSchema,
+  customEmailRequestSchema,
+  customOTPRequestSchema,
+  customResetPasswordRequestSchema,
 } from '@/schemas/user.schema'
 
 import { uploadFileToS3, getPresignedUrl } from '@/services/s3.service'
@@ -287,79 +285,108 @@ export const changePassword = async (req: CustomRequest, res: Response) => {
   }
 }
 
-export const sendEmailVerify = async (req: CustomEmailRequest, res: Response) => {
-  const { email } = req.body
+export const sendEmailVerify = async (req: Request, res: Response) => {
+  try {
+    const safeParse = customEmailRequestSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid email', safeParse.error.errors)
+    }
 
-  const user = await db.user.findUnique({ where: { email } })
-  if (!user) {
-    return res.status(400).json({ message: 'User not found' })
+    const { email } = safeParse.data
+
+    const user = await db.user.findUnique({ where: { email } })
+    if (!user) {
+      return res.status(400).json({ message: 'User not found' })
+    }
+
+    const otp = generateOtp()
+    saveOtp(email, otp)
+
+    await sendEmail({
+      to: email,
+      subject: 'Talktalk - Your OTP Code',
+      html: `
+        <div style="font-family: Arial, sans-serif; font-size: 16px;">
+          <p>Xin chào,</p>
+          <p>Mã OTP của bạn là: <b>${otp}</b></p>
+          <p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
+          <br>
+          <p>Trân trọng,</p>
+          <p><b>Đội ngũ Talktalk</b></p>
+        </div>
+      `,
+    })
+
+    sendSuccessResponse(res, { message: 'OTP sent to your email', otp })
+  } catch (error) {
+    console.error('Send email verify error:', error)
+    sendUnauthorizedResponse(res, 'Something went wrong')
   }
-
-  const otp = generateOtp()
-  saveOtp(email, otp)
-
-  await sendEmail({
-    to: email,
-    subject: 'Talktalk - Your OTP Code',
-    html: `
-    <div style="font-family: Arial, sans-serif; font-size: 16px;">
-      <p>Xin chào,</p>
-      <p>Mã OTP của bạn là: <b>${otp}</b></p>
-      <p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
-      <br>
-      <p>Trân trọng,</p>
-      <p><b>Đội ngũ Talktalk</b></p>
-    </div>
-  `,
-  })
-
-  res.json({ message: 'OTP sent to your email', otp })
 }
 
-export const verifyOtpApi = async (req: CustomOTPRequest, res: Response) => {
-  const { email, otp } = req.body
+export const verifyOtpApi = async (req: Request, res: Response) => {
+  try {
+    const safeParse = customOTPRequestSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid OTP request', safeParse.error.errors)
+    }
 
-  const isValid = verifyOtp(email, otp)
-  if (!isValid) {
-    return res.status(400).json({ message: 'Invalid or expired OTP' })
+    const { email, otp } = safeParse.data
+
+    const isValid = verifyOtp(email, otp)
+    if (!isValid) {
+      return sendUnauthorizedResponse(res, 'Invalid or expired OTP')
+    }
+
+    const user = await db.user.findUnique({ where: { email } })
+    if (!user) {
+      return sendUnauthorizedResponse(res, 'User not found')
+    }
+
+    await db.user.update({
+      where: { email },
+      data: { isVerified: true },
+    })
+
+    const accessToken = generateToken({ id: user.id }, '15m')
+
+    sendSuccessResponse(res, {
+      message: 'OTP verified successfully',
+      accessToken,
+    })
+  } catch (error) {
+    console.error('Verify OTP error:', error)
+    sendUnauthorizedResponse(res, 'Invalid or expired OTP')
   }
-
-  const user = await db.user.findUnique({ where: { email } })
-  if (!user) {
-    return res.status(400).json({ message: 'User not found' })
-  }
-
-  // ✅ Cập nhật user đã verify
-  await db.user.update({
-    where: { email },
-    data: { isVerified: true },
-  })
-
-  const accessToken = generateToken({ id: user.id }, '15m')
-
-  res.json({
-    message: 'OTP verified successfully',
-    accessToken,
-  })
 }
 
-export const resetPassword = async (req: CustomResetPasswordRequest, res: Response) => {
-  const { email, newPassword } = req.body
+export const resetPassword = async (req: Request, res: Response) => {
+  try {
+    const safeParse = customResetPasswordRequestSchema.safeParse(req.body)
+    if (!safeParse.success) {
+      return sendValidationError(res, 'Invalid reset password request', safeParse.error.errors)
+    }
 
-  const user = await db.user.findUnique({ where: { email } })
-  if (!user) {
-    return res.status(400).json({ message: 'User not found' })
+    const { email, newPassword } = safeParse.data
+
+    const user = await db.user.findUnique({ where: { email } })
+    if (!user) {
+      return sendUnauthorizedResponse(res, 'User not found')
+    }
+
+    if (!user.isVerified) {
+      return sendUnauthorizedResponse(res, 'User is not verified')
+    }
+
+    const hashedPassword = await hashPassword(newPassword)
+    await db.user.update({
+      where: { email },
+      data: { password: hashedPassword },
+    })
+
+    sendSuccessResponse(res, { message: 'Password reset successfully' })
+  } catch (error) {
+    console.error('Reset Password error:', error)
+    sendUnauthorizedResponse(res, 'Invalid reset password request')
   }
-
-  if (!user.isVerified) {
-    return res.status(400).json({ message: 'User is not verified' })
-  }
-
-  const hashedPassword = await hashPassword(newPassword) // bcrypt hoặc tương tự
-  await db.user.update({
-    where: { email },
-    data: { password: hashedPassword },
-  })
-
-  res.json({ message: 'Password reset successfully' })
 }

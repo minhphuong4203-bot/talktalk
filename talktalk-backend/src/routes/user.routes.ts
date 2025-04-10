@@ -7,10 +7,12 @@ import {
   getByPhone,
   updateProfilePicture,
   changePassword,
-  sendEmailVerify,
+  // sendEmailVerify,
   verifyOtpApi,
   resetPassword,
 } from '@/controllers/user.controller'
+
+import { sendEmailVerify } from '@/controllers/user.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
 
