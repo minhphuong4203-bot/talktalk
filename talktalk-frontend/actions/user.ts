@@ -15,3 +15,13 @@ export async function updateMyInfo(data: ProfileSchemaType) {
   revalidateTag('/chat')
   return payload
 }
+
+export async function updateAvatar(data: File) {
+  const formData = new FormData()
+  formData.append('file', data)
+
+  const { payload } = await http.put<UserResponse>('/users/profile/picture', formData, {
+    isFileUpload: true,
+  })
+  return payload
+}

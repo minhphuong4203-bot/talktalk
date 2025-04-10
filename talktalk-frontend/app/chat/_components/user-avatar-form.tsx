@@ -4,6 +4,8 @@ import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Camera } from 'lucide-react'
 import { User } from '@/types'
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { updateAvatar } from '@/actions/user'
 
 interface UserProfileFormProps {
   user: User
@@ -29,14 +31,16 @@ export function UserAvatarForm({ user }: UserProfileFormProps) {
     setIsUploading(true)
 
     try {
-      // Create a FormData object to send the file
-      const formData = new FormData()
-      formData.append('avatar', file)
+      const response = await updateAvatar(file)
 
-      console.log(formData)
-
+      if (response && response.data) {
+        toast.success('Cập nhật ảnh đại diện thành công!')
+        setAvatarUrl(response.data.avatar || './profile-default.svg')
+      } else {
+        throw new Error("Failed to update avatar")
+      }
     } catch (error) {
-      console.error('Error uploading avatar:', error)
+      toast.error('Cập nhật ảnh đại diện thất bại. Vui lòng thử lại!')
       setAvatarUrl(user?.avatar || './profile-default.svg') // Revert on error
     } finally {
       setIsUploading(false)
