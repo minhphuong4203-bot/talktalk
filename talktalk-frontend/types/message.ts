@@ -1,27 +1,56 @@
-export interface Message {
+export type MessageAttachment = {
+  url: string
+  fileName?: string
+  fileType?: string
+  fileSize?: number
+  thumbnailUrl?: string
+}
+
+export type Message = {
   id: number
   content: string
   senderId: number
   receiverId: number
   conversationId: number
-  likeCount: number
-  mediaAttachments: MediaAttachment[]
+  createdAt: string
+  updatedAt: string
   isRead: boolean
   isDeleted: boolean
   isEdited: boolean
-  deletedAt: Date | null
-  editedAt: Date | null
-  createdAt: Date
-  updatedAt: Date
-  replyToId: number | null
+  mediaAttachments: MessageAttachment[]
+  sender: {
+    id: number
+    name: string
+    avatar: string
+  }
+  replyTo?: {
+    id: number
+    content: string
+    senderId: number
+  }
 }
 
-export interface MediaAttachment {
-  id: number
-  messageId: number
-  url: string
-  thumbnailUrl: string | null
-  fileName: string
-  fileType: string
-  fileSize: number
+export type MessagesResponse = {
+  success: boolean
+  data: {
+    messages: Message[]
+    pagination: {
+      page: number
+      limit: number
+      hasMore: boolean
+    }
+  }
+  message?: string
+}
+
+export type MessageResponse = {
+  success: boolean
+  data: Message
+  message?: string
+}
+
+export type AttachmentResponse = {
+  success: boolean
+  data: MessageAttachment[]
+  message?: string
 }

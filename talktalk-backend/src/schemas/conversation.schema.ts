@@ -11,8 +11,4 @@ const customConversationRequestSchema = z.object({
     }),
 })
 
-const sendMessageSchema = z.object({
-  content: z.string().min(1, 'Message content cannot be empty'),
-})
-
-export { customConversationRequestSchema, sendMessageSchema }
+export { customConversationRequestSchema }

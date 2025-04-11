@@ -20,7 +20,7 @@ import {
 import { ResetPasswordSchema, ResetPasswordSchemaType } from '@/schemas/auth'
 import { TypographyH3 } from '@/components/typography'
 import { Logo } from '@/components/common/logo'
-import { resetPassword } from '@/actions/user'
+import { resetPassword } from '@/actions/user/user'
 import { useOtpStore } from '@/stores/otpStore'
 
 export function FormNewPassword() {

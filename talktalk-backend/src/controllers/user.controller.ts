@@ -214,6 +214,73 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
   }
 }
 
+export const getReceivedFriendRequests = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    const pendingRequests = await db.friendRequest.findMany({
+      where: {
+        receiverId: userId,
+        status: 'PENDING'
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          }
+        }
+      }
+    })
+
+    sendSuccessResponse(res, pendingRequests)
+  } catch (error) {
+    console.error('Failed to get received friend requests:', error)
+    sendErrorResponse(res, 'Failed to get received friend requests')
+  }
+}
+
+export const deleteFriendRequest = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { requestId } = req.params
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    const friendRequest = await db.friendRequest.findUnique({
+      where: { id: parseInt(requestId) },
+    })
+
+    if (!friendRequest) {
+      return sendBadRequestResponse(res, 'Friend request not found')
+    }
+
+    // Check if the user is either the sender or receiver of the request
+    if (friendRequest.senderId !== userId && friendRequest.receiverId !== userId) {
+      return sendBadRequestResponse(res, 'Unauthorized to delete this request', 403)
+    }
+
+    await db.friendRequest.delete({
+      where: { id: parseInt(requestId) },
+    })
+
+    sendSuccessNoDataResponse(res, 'Friend request deleted successfully')
+  } catch (error) {
+    console.error('Delete friend request error:', error)
+    sendErrorResponse(res, 'Failed to delete friend request')
+  }
+}
+
 export const updateProfilePicture = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId

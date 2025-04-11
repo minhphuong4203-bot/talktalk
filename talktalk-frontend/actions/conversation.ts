@@ -1,0 +1,16 @@
+'use server'
+
+import http from '@/lib/http'
+import { revalidateTag } from 'next/cache'
+import { ConversationResponse, ConversationsResponse } from '@/types'
+
+export const createConversation = async (receiveId: number) => {
+  const { payload } = await http.post<ConversationResponse>('/conversations/new', JSON.stringify({ receiveId }))
+  revalidateTag('/chat')
+  return payload
+}
+
+export const getConversations = async () => {
+  const { payload } = await http.get<ConversationsResponse>('/conversations/me')
+  return payload
+}

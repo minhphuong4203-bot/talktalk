@@ -1,6 +1,6 @@
 'use client'
 
-import { updateMyInfo } from '@/actions/user'
+import { updateMyInfo } from '@/actions/user/user'
 import { Button } from '@/components/ui/button'
 import {
   Form,
