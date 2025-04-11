@@ -26,7 +26,11 @@ interface Message {
   }[]
 }
 
-export function ChatPanel() {
+interface ChatPanelProps {
+  conversationId: string
+}
+
+export function ChatPanel({ conversationId }: ChatPanelProps) {
   const [files, setFiles] = useState<File[]>([])
   const [messages, setMessages] = useState<Message[]>([])
 
@@ -95,6 +99,7 @@ export function ChatPanel() {
 
       {/* Messages */}
       <ScrollArea className='flex-1 p-4'>
+        <div>conversationId: {conversationId}</div>
         <div className='space-y-4'>
           {messages.map(message => (
             <div key={message.id} className='flex flex-col'>
