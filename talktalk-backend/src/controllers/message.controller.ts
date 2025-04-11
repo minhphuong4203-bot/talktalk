@@ -205,3 +205,97 @@ export const uploadMultipleMessageAttachments = async (req: CustomRequest, res: 
     sendErrorResponse(res, 'Failed to upload files')
   }
 }
+
+export const deleteMessageById = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { messageId } = req.params // Giả sử messageId được truyền qua URL params
+
+    // Kiểm tra xem người dùng đã đăng nhập chưa
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Kiểm tra xem messageId hợp lệ
+    if (!messageId || isNaN(parseInt(messageId))) {
+      return sendBadRequestResponse(res, 'Invalid message ID')
+    }
+
+    // Tìm tin nhắn
+    const message = await db.message.findUnique({
+      where: {
+        id: parseInt(messageId),
+      },
+      include: {
+        conversation: {
+          select: {
+            lastMessageId: true,
+            participants: {
+              select: {
+                id: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Kiểm tra xem tin nhắn tồn tại
+    if (!message) {
+      return sendBadRequestResponse(res, 'Message not found')
+    }
+
+    // Kiểm tra xem người dùng có phải là người gửi tin nhắn
+    if (message.senderId !== userId) {
+      return sendUnauthorizedResponse(res, 'You are not authorized to delete this message')
+    }
+
+    // Kiểm tra xem người dùng có trong cuộc hội thoại
+    const isParticipant = message.conversation.participants.some(
+      participant => participant.id === userId
+    )
+    if (!isParticipant) {
+      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
+    }
+
+    // Nếu tin nhắn là lastMessage của cuộc hội thoại, tìm tin nhắn trước đó để cập nhật
+    if (message.conversation.lastMessageId === message.id) {
+      const previousMessage = await db.message.findFirst({
+        where: {
+          conversationId: message.conversationId,
+          id: {
+            not: message.id,
+          },
+          isDeleted: false, // Chỉ lấy tin nhắn chưa bị xóa
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+      })
+
+      // Cập nhật lastMessageId của cuộc hội thoại
+      await db.conversation.update({
+        where: {
+          id: message.conversationId,
+        },
+        data: {
+          lastMessageId: previousMessage ? previousMessage.id : null,
+          updatedAt: new Date(), // Cập nhật thời gian cuộc hội thoại
+        },
+      })
+    }
+
+    // Xóa tin nhắn
+    await db.message.delete({
+      where: {
+        id: parseInt(messageId),
+      },
+    })
+
+    // Trả về phản hồi thành công
+    sendSuccessResponse(res, null, 'Message deleted successfully')
+  } catch (error) {
+    console.error('Delete message error:', error)
+    sendErrorResponse(res, 'Failed to delete message')
+  }
+}

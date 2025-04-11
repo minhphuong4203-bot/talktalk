@@ -3,6 +3,7 @@ import {
   getMessagesByConversationId,
   sendMessage,
   uploadMultipleMessageAttachments,
+  deleteMessageById,
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -245,5 +246,79 @@ router.post(
   upload.array('files', 10),
   uploadMultipleMessageAttachments
 )
+
+/**
+ * @swagger
+ * /api/messages/delete/{messageId}:
+ *   delete:
+ *     summary: Delete a message by ID
+ *     description: Deletes a specific message if the authenticated user is the sender and a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to delete
+ *     responses:
+ *       200:
+ *         description: Message deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message deleted successfully
+ *                 data:
+ *                   type: null
+ *       400:
+ *         description: Invalid message ID or message not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Invalid message ID
+ *       401:
+ *         description: Unauthorized access (invalid token, not the sender, or not a participant)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: You are not authorized to delete this message
+ *       500:
+ *         description: Server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Failed to delete message
+ */
+router.delete('/delete-message/:messageId', protectAuth, deleteMessageById)
 
 export default router
