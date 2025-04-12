@@ -62,11 +62,10 @@ export function MessageForm({ conversationId, onSendMessage }: MessageFormProps)
   }
 
   return (
-    <div className='p-4 border-t border-gray-200'>
       <div
         {...getRootProps()}
         className={cn(
-          'transition-colors duration-200',
+          'transition-colors duration-200 p-4 border-t border-gray-200',
           isDragActive && 'border-purple-300 bg-purple-50 pt-4 rounded-md'
         )}
       >
@@ -125,6 +124,5 @@ export function MessageForm({ conversationId, onSendMessage }: MessageFormProps)
           </form>
         </Form>
       </div>
-    </div>
   )
 }
