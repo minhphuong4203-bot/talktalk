@@ -117,9 +117,11 @@ export function ChatPanel({ conversationId, user }: ChatPanelProps) {
             <p className='font-medium'>{conversationName}</p>
           </div>
         </div>
-        <Button variant='ghost' size='icon' className='text-purple-600'>
-          <Video size={20} />
-        </Button>
+        <div className='flex items-center gap-2'>
+          <Button variant='ghost' size='icon' className='text-purple-600'>
+            <Video size={20} />
+          </Button>
+        </div>
       </div>
 
       {/* Messages */}
@@ -141,8 +143,8 @@ export function ChatPanel({ conversationId, user }: ChatPanelProps) {
                   className={cn(
                     'flex max-w-[70%] rounded-lg p-3',
                     message.senderId === receiverId
-                      ? 'self-start bg-gray-100'
-                      : 'self-end bg-primary text-white'
+                      ? 'self-start bg-gray-100 dark:bg-gray-700'
+                      : 'self-end bg-primary text-primary-foreground'
                   )}
                 >
                   <div className='space-y-1'>
