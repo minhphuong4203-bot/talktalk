@@ -1,7 +1,11 @@
+'use client'
+
 import Link from 'next/link'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { formatDistanceToNow } from 'date-fns'
 import { Conversation, User } from '@/types'
+import { useParams } from 'next/navigation'
+import { cn } from '@/lib/utils'
 
 type ConversationItemProps = {
   conversation: Conversation
@@ -9,13 +13,16 @@ type ConversationItemProps = {
 }
 
 export function ConversationItem({ conversation, currentUser }: ConversationItemProps) {
+  const params = useParams()
+  const isSelected = params.conversationId === conversation.id.toString()
+  
   const otherParticipant =
     conversation.participants.find(participant => participant.id !== currentUser.id) ||
     conversation.participants[0]
 
   return (
     <Link href={`/chat/${conversation.id}`}>
-      <div className='p-4 hover:bg-gray-100 cursor-pointer'>
+      <div className={cn('p-4 hover:bg-gray-100 cursor-pointer', isSelected && 'bg-gray-100')}>
         <div className='flex items-center gap-3'>
           <Avatar>
             <AvatarImage
