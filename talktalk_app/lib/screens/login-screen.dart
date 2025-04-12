@@ -78,7 +78,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () {},
+                      onPressed: () {
+                        Navigator.pushNamed(context, '/forgot-password/email');
+                      },
                       child: const Text(
                         'Quên mật khẩu?',
                         style: TextStyle(color: Color(0xFF8A4DD0)),

@@ -134,4 +134,22 @@ class AuthService {
       throw Exception(data['error']['message'] ?? 'Xác minh OTP thất bại');
     }
   }
+
+  // Reset password
+  Future<void> resetPassword({
+    required String email,
+    required String newPassword,
+  }) async {
+    final url = Uri.parse('$_baseUrl/users/profile/reset-password');
+    final body = jsonEncode({'email': email, 'newPassword': newPassword});
+    final response = await http.patch(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: body,
+    );
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body);
+      throw Exception(data['error']['message'] ?? 'Đặt lại mật khẩu thất bại');
+    }
+  }
 }
