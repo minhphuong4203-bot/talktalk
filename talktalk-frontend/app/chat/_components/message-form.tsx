@@ -8,11 +8,13 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Paperclip, Send } from 'lucide-react'
 import { useState } from 'react'
+import { useDropzone } from 'react-dropzone'
+import { cn } from '@/lib/utils'
+import { ImagePreview } from './image-preview'
 
 // Schema aligned with Prisma Message model
 const formSchema = z.object({
-  content: z.string().min(1, 'Message cannot be empty'),
-  // Other fields like conversationId, senderId, receiverId will be provided by parent component
+  content: z.string(),
 })
 
 type MessageFormData = z.infer<typeof formSchema>
@@ -32,6 +34,21 @@ export function MessageForm({ conversationId, onSendMessage }: MessageFormProps)
     },
   })
 
+  // Setup react-dropzone
+  const onDrop = (acceptedFiles: File[]) => {
+    setFiles(prev => [...prev, ...acceptedFiles])
+  }
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    noClick: true,
+    noKeyboard: true,
+  })
+
+  const removeFile = (index: number) => {
+    setFiles(prev => prev.filter((_, i) => i !== index))
+  }
+
   const handleSubmit = (data: MessageFormData) => {
     onSendMessage({
       content: data.content,
@@ -44,47 +61,68 @@ export function MessageForm({ conversationId, onSendMessage }: MessageFormProps)
     setFiles([])
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.length) {
-      setFiles(prev => [...prev, ...Array.from(e.target.files || [])])
-    }
-  }
-
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className='flex items-center gap-2'>
-        <Button
-          variant='ghost'
-          size='icon'
-          className='text-gray-500'
-          onClick={() => document.getElementById('file-input')?.click()}
-        >
-          <Paperclip size={20} />
-          <Input
-            id='file-input'
-            type='file'
-            className='hidden'
-            onChange={handleFileChange}
-            multiple
-          />
-        </Button>
+      <div
+        {...getRootProps()}
+        className={cn(
+          'transition-colors duration-200 p-4 border-t border-gray-200',
+          isDragActive && 'border-purple-300 bg-purple-50 pt-4 rounded-md'
+        )}
+      >
+        <input {...getInputProps()} />
 
-        <FormField
-          control={form.control}
-          name='content'
-          render={({ field }) => (
-            <FormItem className='flex-1'>
-              <FormControl>
-                <Input placeholder='Type a message...' {...field} />
-              </FormControl>
-            </FormItem>
-          )}
-        />
+        {files.length > 0 && (
+          <div className='mb-2 flex flex-wrap gap-2'>
+            {files.map((file, index) => (
+              <ImagePreview
+                file={file}
+                key={file.name + index}
+                onRemove={() => removeFile(index)}
+              />
+            ))}
+          </div>
+        )}
 
-        <Button type='submit' size='icon' variant='primary'>
-          <Send size={18} />
-        </Button>
-      </form>
-    </Form>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(handleSubmit)} className='flex items-center gap-2'>
+            <Button
+              type="button"
+              variant='ghost'
+              size='icon'
+              className='text-gray-500'
+              onClick={() => document.getElementById('file-input')?.click()}
+            >
+              <Paperclip size={20} />
+              <Input
+                id='file-input'
+                type='file'
+                className='hidden'
+                multiple
+                onChange={(e) => {
+                  if (e.target.files) {
+                    setFiles(prev => [...prev, ...Array.from(e.target.files || [])])
+                  }
+                }}
+              />
+            </Button>
+
+            <FormField
+              control={form.control}
+              name='content'
+              render={({ field }) => (
+                <FormItem className='flex-1'>
+                  <FormControl>
+                    <Input placeholder='Type a message...' {...field} />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <Button type='submit' size='icon' variant='primary'>
+              <Send size={18} />
+            </Button>
+          </form>
+        </Form>
+      </div>
   )
 }

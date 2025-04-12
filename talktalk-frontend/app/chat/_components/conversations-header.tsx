@@ -11,9 +11,11 @@ import {
 import { LogoutButton } from '@/app/chat/_components/logout-button'
 import { UserInfoDialog } from '@/app/chat/_components/user-info-dialog'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
-import { UserIcon, UsersIcon } from 'lucide-react'
+import { Settings, UserIcon, UsersIcon } from 'lucide-react'
 import { getFriendRequests } from '@/actions/user/friend'
 import { FriendRequestDialog } from '@/app/chat/_components/friend-request-dialog'
+import { Button } from '@/components/ui/button'
+import { SettingsDialog } from './settings-dialog'
 
 export async function ConversationsHeader() {
   const { data: user } = await getMyInfo()
@@ -60,6 +62,15 @@ export async function ConversationsHeader() {
         </DropdownMenu>
         <TypographyLarge>{user.name}</TypographyLarge>
       </div>
+
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant='ghost' size='icon'>
+            <Settings size={20} />
+          </Button>
+        </DialogTrigger>
+        <SettingsDialog />
+      </Dialog>
     </div>
   )
 }

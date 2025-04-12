@@ -13,7 +13,7 @@ export function ImagePreview({ file, onRemove }: ImagePreviewProps) {
       <Image
         src={URL.createObjectURL(file)}
         alt='Preview'
-        className='max-h-[120px] rounded-lg object-contain'
+        className='max-h-[80px] w-[80px] rounded-lg object-contain'
         width={200}
         height={200}
       />

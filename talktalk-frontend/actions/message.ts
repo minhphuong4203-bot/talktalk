@@ -24,9 +24,7 @@ export async function uploadMultipleMessageAttachments(files: File[]) {
     '/messages/upload-attachments',
     formData,
     {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
+      isFileUpload: true // Add this flag to handle Content-Type properly
     }
   )
   return payload
