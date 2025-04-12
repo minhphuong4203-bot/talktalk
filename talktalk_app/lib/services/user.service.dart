@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/user.model.dart';
 import 'auth_service.dart';
+import 'package:http_parser/http_parser.dart';
+import 'package:mime/mime.dart';
 
 class UserService {
   final String _baseUrl = dotenv.env['API_BASE_URL']!;
@@ -43,7 +46,7 @@ class UserService {
         'Authorization': 'Bearer $token',
       },
       body: jsonEncode({
-        'currentPassword': currentPassword, 
+        'currentPassword': currentPassword,
         'newPassword': newPassword,
       }),
     );
@@ -65,24 +68,88 @@ class UserService {
     }
   }
 
-  // Future<void> updateProfilePicture(File imageFile) async {
-  //   final token = await _authService.getAccessToken();
-  //   final url = Uri.parse('$_baseUrl/users/profile-picture');
+  Future<void> updateProfile({
+    required String name,
+    required String bio,
+  }) async {
+    final token = await _authService.getAccessToken();
+    final url = Uri.parse('$_baseUrl/users/update');
 
-  //   var request =
-  //       http.MultipartRequest('PATCH', url)
-  //         ..headers['Authorization'] = 'Bearer $token'
-  //         ..files.add(
-  //           await http.MultipartFile.fromPath(
-  //             'file',
-  //             imageFile.path,
-  //             contentType: MediaType('image', 'jpeg'), // hoặc png
-  //           ),
-  //         );
+    final response = await http.put(
+      url,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'name': name, 'bio': bio}),
+    );
 
-  //   final response = await request.send();
-  //   if (response.statusCode != 200) {
-  //     throw 'Cập nhật ảnh đại diện thất bại';
-  //   }
-  // }
+    if (response.statusCode != 200) {
+      final json = jsonDecode(response.body);
+      throw Exception(json['message'] ?? 'Cập nhật hồ sơ thất bại');
+    }
+  }
+
+  Future<void> updateAvatar(File imageFile) async {
+    try {
+      final token = await _authService.getAccessToken();
+      final url = Uri.parse('$_baseUrl/users/profile/picture');
+
+      final mimeType = lookupMimeType(imageFile.path)?.split('/');
+      if (mimeType == null || mimeType.length != 2) {
+        throw Exception('Không xác định được định dạng ảnh');
+      }
+
+      final request =
+          http.MultipartRequest('PATCH', url)
+            ..headers['Authorization'] = 'Bearer $token'
+            ..files.add(
+              await http.MultipartFile.fromPath(
+                'file',
+                imageFile.path,
+                contentType: MediaType(mimeType[0], mimeType[1]),
+              ),
+            );
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode != 200) {
+        if (response.body.startsWith('<!DOCTYPE html>')) {
+          throw Exception(
+            'Server trả về HTML thay vì JSON. Kiểm tra endpoint hoặc trạng thái server: $url',
+          );
+        }
+
+        try {
+          final json = jsonDecode(response.body);
+          throw Exception(
+            json['message'] ??
+                'Cập nhật ảnh đại diện thất bại: ${response.statusCode}',
+          );
+        } catch (e) {
+          throw Exception(
+            'Lỗi khi parse phản hồi từ server: ${response.body} (Status: ${response.statusCode})',
+          );
+        }
+      }
+
+      if (response.body.isNotEmpty) {
+        try {
+          final json = jsonDecode(response.body);
+          if (json['success'] != true) {
+            throw Exception(
+              json['message'] ?? 'Cập nhật ảnh thành công nhưng server báo lỗi',
+            );
+          }
+        } catch (e) {
+          print(
+            'Phản hồi không phải JSON hoặc không cần parse: ${response.body}',
+          );
+        }
+      }
+    } catch (e) {
+      throw Exception('Lỗi khi cập nhật ảnh đại diện: $e');
+    }
+  }
 }
