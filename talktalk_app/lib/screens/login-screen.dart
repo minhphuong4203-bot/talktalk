@@ -122,9 +122,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           );
                         } catch (e) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text(
-                                'Tài khoản hoặc mật khẩu không chính xác',
+                                e.toString().replaceAll('Exception: ', ''),
                               ),
                             ),
                           );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:talktalk_app/screens/auth/verify-email/verifyOTP.screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login-screen.dart';
 import 'screens/register-screen.dart';
@@ -57,6 +58,12 @@ class TalkTalkApp extends StatelessWidget {
           final args = settings.arguments as Map<String, dynamic>?;
           return MaterialPageRoute(
             builder: (context) => HomeScreen(accessToken: args?['accessToken']),
+          );
+        }
+        if (settings.name == '/verify-otp') {
+          final args = settings.arguments as Map<String, dynamic>;
+          return MaterialPageRoute(
+            builder: (context) => VerifyOtpScreen(email: args['email']),
           );
         }
         return null;
