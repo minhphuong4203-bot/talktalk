@@ -4,6 +4,7 @@ import {
   sendMessage,
   uploadMultipleMessageAttachments,
   deleteMessageById,
+  likeMessage,
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -320,5 +321,80 @@ router.post(
  *                   example: Failed to delete message
  */
 router.delete('/delete-message/:messageId', protectAuth, deleteMessageById)
+
+/**
+ * @swagger
+ * /api/messages/{messageId}/like:
+ *   post:
+ *     summary: Like a message
+ *     description: Increments the likeCount of a message if the authenticated user is a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to like
+ *     responses:
+ *       200:
+ *         description: Message liked successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     likeCount:
+ *                       type: integer
+ *                       example: 5
+ *       400:
+ *         description: Invalid message ID or message not found/has been deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Invalid message ID
+ *       401:
+ *         description: Unauthorized access (invalid token or not a conversation participant)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: You are not authorized to like this message
+ *       500:
+ *         description: Server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Failed to like message
+ */
+router.post('/:messageId/like', protectAuth, likeMessage)
 
 export default router

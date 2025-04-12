@@ -299,3 +299,61 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
     sendErrorResponse(res, 'Failed to delete message')
   }
 }
+
+export const likeMessage = async (req: CustomRequest, res: Response) => {
+  try {
+    // Lấy messageId từ params và userId từ req (được thêm bởi protectAuth middleware)
+    const { messageId } = req.params
+    const userId = req.userId
+
+    // Kiểm tra xem các tham số cần thiết có tồn tại và hợp lệ không
+    if (!messageId || isNaN(Number(messageId))) {
+      return sendBadRequestResponse(res, 'Invalid message ID')
+    }
+    if (!userId) {
+      return sendUnauthorizedResponse(res, 'User not authenticated')
+    }
+
+    // Tìm tin nhắn với thông tin cuộc hội thoại và danh sách người tham gia
+    const message = await db.message.findUnique({
+      where: { id: Number(messageId) },
+      select: {
+        id: true,
+        isDeleted: true,
+        conversation: {
+          select: {
+            participants: {
+              select: { id: true },
+            },
+          },
+        },
+      },
+    })
+
+    // Kiểm tra xem tin nhắn có tồn tại và chưa bị xóa không
+    if (!message || message.isDeleted) {
+      return sendBadRequestResponse(res, 'Message not found or has been deleted')
+    }
+
+    // Kiểm tra xem người dùng có phải là thành viên của cuộc hội thoại không
+    const isParticipant = message.conversation.participants.some(
+      participant => participant.id === userId
+    )
+    if (!isParticipant) {
+      return sendUnauthorizedResponse(res, 'You are not authorized to like this message')
+    }
+
+    // Tăng likeCount một cách an toàn bằng cách sử dụng toán tử increment của Prisma
+    const updatedMessage = await db.message.update({
+      where: { id: Number(messageId) },
+      data: { likeCount: { increment: 1 } },
+      select: { likeCount: true },
+    })
+
+    // Trả về phản hồi thành công với likeCount mới
+    sendSuccessResponse(res, { likeCount: updatedMessage.likeCount })
+  } catch (error) {
+    console.error('Like message error:', error)
+    sendErrorResponse(res, 'Failed to like message')
+  }
+}
