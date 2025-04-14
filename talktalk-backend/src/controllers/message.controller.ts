@@ -300,6 +300,110 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
   }
 }
 
+export const removeMessageById = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { messageId } = req.params
+
+    // Check if user is authenticated
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Validate messageId
+    if (!messageId || isNaN(parseInt(messageId))) {
+      return sendBadRequestResponse(res, 'Invalid message ID')
+    }
+
+    // Find the message
+    const message = await db.message.findUnique({
+      where: {
+        id: parseInt(messageId),
+      },
+      include: {
+        conversation: {
+          select: {
+            id: true,
+            lastMessageId: true,
+            participants: {
+              select: {
+                id: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Check if message exists
+    if (!message) {
+      return sendBadRequestResponse(res, 'Message not found')
+    }
+
+    // Check if user is the sender of the message
+    if (message.senderId !== userId) {
+      return sendUnauthorizedResponse(res, 'You are not authorized to remove this message')
+    }
+
+    // Check if user is a participant in the conversation
+    const isParticipant = message.conversation.participants.some(
+      participant => participant.id === userId
+    )
+    if (!isParticipant) {
+      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
+    }
+
+    // If this message is the last message in the conversation, find the previous message to update
+    if (message.conversation.lastMessageId === message.id) {
+      const previousMessage = await db.message.findFirst({
+        where: {
+          conversationId: message.conversationId,
+          id: {
+            not: message.id,
+          },
+          isDeleted: false,
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+      })
+
+      // Update the conversation's lastMessageId
+      await db.conversation.update({
+        where: {
+          id: message.conversationId,
+        },
+        data: {
+          lastMessageId: previousMessage ? previousMessage.id : null,
+          updatedAt: new Date(),
+        },
+      })
+    }
+
+    // Get current timestamp
+    const now = new Date()
+
+    // Soft delete the message by marking it as deleted with timestamp
+    await db.message.update({
+      where: {
+        id: parseInt(messageId),
+      },
+      data: {
+        isDeleted: true,
+        deletedAt: now,
+        content: 'This message has been removed', // Replace the content
+        updatedAt: now, // Also update the updatedAt timestamp
+      },
+    })
+
+    // Return success response
+    sendSuccessResponse(res, null, 'Message removed successfully')
+  } catch (error) {
+    console.error('Remove message error:', error)
+    sendErrorResponse(res, 'Failed to remove message')
+  }
+}
+
 export const likeMessage = async (req: CustomRequest, res: Response) => {
   try {
     // Lấy messageId từ params và userId từ req (được thêm bởi protectAuth middleware)
