@@ -120,11 +120,6 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
                 resolve({ success: true })
               }
               setIsLoading(false)
-            }).catch(err => {
-              console.error('Failed to send message:', err)
-              toast.error('Something went wrong. Please try again.')
-              resolve({ success: false })
-              setIsLoading(false)
             })
           }, 5000) // 5 second timeout
         })

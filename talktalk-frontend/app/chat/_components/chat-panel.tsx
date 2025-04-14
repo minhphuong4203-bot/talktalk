@@ -7,7 +7,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { cn, formatMessageTime } from '@/lib/utils'
-import { Message, MessagesResponse, User } from '@/types'
+import { Conversation, Message, MessagesResponse, User } from '@/types'
 import { Video } from 'lucide-react'
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
@@ -15,20 +15,27 @@ import { useEffect, useRef, useState } from 'react'
 interface ChatPanelProps {
   conversationId: number
   user: User
+  conversation?: Conversation
   listMessages: MessagesResponse
   accessToken: string
 }
 
-export function ChatPanel({ conversationId, user, listMessages, accessToken }: ChatPanelProps) {
+export function ChatPanel({ 
+  conversationId, 
+  user, 
+  conversation, 
+  listMessages, 
+  accessToken 
+}: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>(listMessages?.data?.messages || [])
-  const [loading, setLoading] = useState(false) // Set to false since we already have messages
-  const [conversationName, setConversationName] = useState('Conversation')
-  const [conversationAvatar, setConversationAvatar] = useState('./profile-default.svg')
-  const [receiverId, setReceiverId] = useState<number>(0)
+  const [loading, setLoading] = useState(false)
   const [isTyping, setIsTyping] = useState(false)
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  
+  // Get the other participant (for direct messages)
+  const otherParticipant = conversation?.participants?.find(p => p.id !== user.id)
   
   // Initialize socket connection
   const { socket, isConnected } = useSocket({ 
@@ -96,44 +103,6 @@ export function ChatPanel({ conversationId, user, listMessages, accessToken }: C
     }
   }, [socket, isConnected, conversationId, user.id])
 
-  // Set up conversation details based on the messages
-  useEffect(() => {
-    if (!messages || messages.length === 0) return;
-    
-    // Set conversation name and avatar from the first message's sender/receiver
-    const firstMessage = messages[0];
-            
-    // Determine who the other person in conversation is
-    let otherUserId: number;
-    
-    // If sender is current user, other user is receiver
-    if (firstMessage.senderId === user.id) {
-      otherUserId = firstMessage.receiverId;
-      
-      // Find receiver info in messages data
-      const otherUserMessage = messages.find(msg => 
-        msg.senderId !== user.id && msg.sender
-      );
-      
-      if (otherUserMessage && otherUserMessage.sender) {
-        setConversationName(otherUserMessage.sender.name || 'User');
-        setConversationAvatar(otherUserMessage.sender.avatar || './profile-default.svg');
-      }
-    } 
-    // If receiver is current user, other user is sender
-    else {
-      otherUserId = firstMessage.senderId;
-      
-      if (firstMessage.sender) {
-        setConversationName(firstMessage.sender.name || 'User');
-        setConversationAvatar(firstMessage.sender.avatar || './profile-default.svg');
-      }
-    }
-    
-    // Set the receiver ID to the other person
-    setReceiverId(otherUserId);
-  }, [messages, user.id]);
-
   // Scroll to bottom when messages change
   useEffect(() => {
     if (scrollAreaRef.current) {
@@ -177,7 +146,11 @@ export function ChatPanel({ conversationId, user, listMessages, accessToken }: C
     files?: File[]
   }) => {
     try {
-      if (!receiverId) return
+      // Return early if otherParticipant is undefined
+      if (!otherParticipant) {
+        console.error('Cannot send message: recipient information is missing')
+        return
+      }
       
       // Clear typing indicator when sending message
       if (typingTimeoutRef.current) {
@@ -187,7 +160,7 @@ export function ChatPanel({ conversationId, user, listMessages, accessToken }: C
 
       await sendMessage({
         content,
-        receiverId,
+        receiverId: otherParticipant.id,
         files,
       })
       
@@ -196,21 +169,30 @@ export function ChatPanel({ conversationId, user, listMessages, accessToken }: C
     }
   }
 
+  // Determine conversation name and avatar for display with null checks
+  const displayName = conversation?.isGroup 
+    ? conversation.name 
+    : otherParticipant?.name || 'Conversation';
+    
+  const displayAvatar = conversation?.isGroup
+    ? (conversation.avatar || './profile-default.svg')
+    : (otherParticipant?.avatar || './profile-default.svg');
+
   return (
     <div className='flex flex-col h-screen'>
       <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>
         <div className='flex items-center gap-3'>
           <Avatar>
-            <AvatarImage src={conversationAvatar} alt='User Avatar' />
+            <AvatarImage src={displayAvatar} alt='Conversation Avatar' />
           </Avatar>
           <div>
-            <p className='font-medium'>{conversationName}</p>
+            <p className='font-medium'>{displayName}</p>
           </div>
         </div>
         <div className='flex items-center gap-2'>
           <Button variant='ghost' size='icon' className='text-purple-600'>
             <Video size={20} />
-          </Button>
+          </Button> 
         </div>
       </div>
 
@@ -232,17 +214,17 @@ export function ChatPanel({ conversationId, user, listMessages, accessToken }: C
                   key={message.id}
                   className={cn(
                     'flex max-w-[70%] rounded-lg p-3',
-                    message.senderId === receiverId
-                      ? 'self-start bg-gray-100 dark:bg-gray-700'
-                      : 'self-end bg-primary text-primary-foreground'
+                    message.senderId === user.id
+                      ? 'self-end bg-primary text-primary-foreground'
+                      : 'self-start bg-gray-100 dark:bg-gray-700'
                   )}
                 >
                   <div className='space-y-1 w-full'>
                     <div className='flex items-start gap-2'>
-                      {message.senderId === receiverId && (
+                      {message.senderId !== user.id && (
                         <Avatar className='h-6 w-6'>
                           <AvatarImage
-                            src={message.sender?.avatar || './profile-default.svg'}
+                            src={(message.sender?.avatar || './profile-default.svg')}
                             alt='Sender'
                           />
                         </Avatar>
