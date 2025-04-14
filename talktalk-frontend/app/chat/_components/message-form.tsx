@@ -22,9 +22,10 @@ type MessageFormData = z.infer<typeof formSchema>
 type MessageFormProps = {
   conversationId: number
   onSendMessage: (data: { content: string; conversationId: number; files?: File[] }) => void
+  onInputChange?: () => void
 }
 
-export function MessageForm({ conversationId, onSendMessage }: MessageFormProps) {
+export function MessageForm({ conversationId, onSendMessage, onInputChange }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
 
   const form = useForm<MessageFormData>({
@@ -112,7 +113,17 @@ export function MessageForm({ conversationId, onSendMessage }: MessageFormProps)
               render={({ field }) => (
                 <FormItem className='flex-1'>
                   <FormControl>
-                    <Input placeholder='Type a message...' {...field} />
+                    <Input 
+                      placeholder='Type a message...' 
+                      {...field} 
+                      onChange={(e) => {
+                        field.onChange(e)
+                        // Trigger the typing indicator when user types
+                        if (onInputChange) {
+                          onInputChange()
+                        }
+                      }}
+                    />
                   </FormControl>
                 </FormItem>
               )}
