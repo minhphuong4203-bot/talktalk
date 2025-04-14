@@ -72,7 +72,9 @@ class AuthService {
       await prefs.setString('accessToken', accessToken);
       return json['data'];
     } else {
-      throw json['message'] ?? 'Login failed';
+      final message =
+          json['error']?['message'] ?? json['message'] ?? 'Đăng nhập thất bại';
+      throw Exception(message);
     }
   }
 
@@ -101,6 +103,53 @@ class AuthService {
     } else {
       print('Get current user error: $json');
       throw json['error']['message'] ?? 'Error get user profile';
+    }
+  }
+
+  // Thêm sendOtp và verifyOtp
+  Future<void> sendEmailVerify(String email) async {
+    final url = Uri.parse('$_baseUrl/users/profile/send-email-verify');
+    final body = jsonEncode({'email': email});
+    final response = await http.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: body,
+    );
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body);
+      throw Exception(data['error']['message'] ?? 'Gửi email OTP thất bại');
+    }
+  }
+
+  Future<void> verifyOtp({required String email, required String otp}) async {
+    final url = Uri.parse('$_baseUrl/users/profile/verify-otp');
+    final body = jsonEncode({'email': email, 'otp': otp});
+    final response = await http.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: body,
+    );
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body);
+      throw Exception(data['error']['message'] ?? 'Xác minh OTP thất bại');
+    }
+  }
+
+  // Reset password
+  Future<void> resetPassword({
+    required String email,
+    required String newPassword,
+  }) async {
+    final url = Uri.parse('$_baseUrl/users/profile/reset-password');
+    final body = jsonEncode({'email': email, 'newPassword': newPassword});
+    final response = await http.patch(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: body,
+    );
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body);
+      throw Exception(data['error']['message'] ?? 'Đặt lại mật khẩu thất bại');
     }
   }
 }

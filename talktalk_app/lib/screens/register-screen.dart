@@ -148,7 +148,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               content: Text('Đăng ký thành công!'),
                             ),
                           );
-                          Navigator.pushReplacementNamed(context, '/login');
+                          // Chuyển đến verify OTP screen
+                          await AuthService().sendEmailVerify(email);
+                          Navigator.pushReplacementNamed(
+                            context,
+                            '/verify-otp',
+                            arguments: {'email': email},
+                          );
                         } catch (e) {
                           final errorMessage = e.toString().replaceFirst(
                             'Exception: ',

@@ -104,6 +104,40 @@ export const getConversationByUser = async (req: CustomRequest, res: Response) =
   }
 }
 
+export const getConversationById = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId } = req.params
+
+    if (!userId || !conversationId) {
+      return sendBadRequestResponse(res, 'Missing required parameters')
+    }
+
+    // Verify user is a participant in this conversation
+    const conversation = await db.conversation.findFirst({
+      where: {
+        id: Number(conversationId),
+        participants: {
+          some: { id: userId },
+        },
+      },
+      include: {
+        participants: true,
+        lastMessage: true,
+      },
+    })
+
+    if (!conversation) {
+      return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
+    }
+
+    sendSuccessResponse(res, conversation)
+  } catch (error) {
+    console.error('Get conversation by ID error:', error)
+    sendErrorResponse(res, 'Failed to fetch conversation details')
+  }
+}
+
 export const deleteConversationById = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId

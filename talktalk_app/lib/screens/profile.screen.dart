@@ -16,10 +16,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   UserModel? user;
   bool isLoading = true;
 
+  Future<void> _loadProfile() async {
+    setState(() => isLoading = true);
+    try {
+      final fetchedUser = await UserService().getMyProfile();
+      print('Avatar mới: ${user?.avatar}');
+      setState(() => user = fetchedUser);
+    } catch (e) {
+      print("Error loading profile: $e");
+    } finally {
+      setState(() => isLoading = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     fetchUserInfo();
+    _loadProfile();
   }
 
   Future<void> fetchUserInfo() async {
@@ -40,7 +54,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+
     return Scaffold(
       backgroundColor: theme.colorScheme.background,
       appBar: AppBar(
@@ -49,29 +63,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
         scrolledUnderElevation: 0,
         backgroundColor: Colors.transparent,
       ),
-      body: isLoading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
-          : user == null
+      body:
+          isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : user == null
               ? const Center(child: Text('Không thể tải thông tin người dùng.'))
               : RefreshIndicator(
-                  onRefresh: fetchUserInfo,
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 16),
-                        ProfileHeader(user: user!),
-                        const SizedBox(height: 20),
-                        const ProfileActions(),
-                        const SizedBox(height: 32),
-                        const ProfileSettingsSection(),
-                        const SizedBox(height: 24),
-                      ],
-                    ),
+                onRefresh: fetchUserInfo,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 16),
+                      ProfileHeader(
+                        user: user!,
+                        onAvatarUpdated: () {
+                          _loadProfile();
+                        },
+                      ),
+
+                      const SizedBox(height: 20),
+                      ProfileActions(user: user!, onProfileUpdated: () {}),
+                      const SizedBox(height: 32),
+                      const ProfileSettingsSection(),
+                      const SizedBox(height: 24),
+                    ],
                   ),
                 ),
+              ),
     );
   }
 }

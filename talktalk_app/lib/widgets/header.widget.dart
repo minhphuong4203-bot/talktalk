@@ -1,16 +1,53 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:talktalk_app/models/user.model.dart';
+import 'package:talktalk_app/services/user.service.dart';
 
-class ProfileHeader extends StatelessWidget {
+class ProfileHeader extends StatefulWidget {
   final UserModel user;
+  final VoidCallback? onAvatarUpdated;
 
-  const ProfileHeader({super.key, required this.user});
+  const ProfileHeader({super.key, required this.user, this.onAvatarUpdated});
+
+  @override
+  State<ProfileHeader> createState() => _ProfileHeaderState();
+}
+
+class _ProfileHeaderState extends State<ProfileHeader> {
+  bool _isUploading = false;
+
+  Future<void> _pickAndUploadAvatar() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+
+    if (picked != null) {
+      final file = File(picked.path);
+
+      setState(() => _isUploading = true);
+
+      try {
+        await UserService().updateAvatar(file);
+        widget.onAvatarUpdated?.call();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Ảnh đại diện đã được cập nhật")),
+        );
+      } catch (e) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text("Lỗi: ${e.toString()}")));
+      } finally {
+        setState(() => _isUploading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     final theme = Theme.of(context);
-    final screenWidth = MediaQuery.of(context).size.width;
-    
+
     return Container(
       width: double.infinity,
       color: theme.scaffoldBackgroundColor,
@@ -30,84 +67,85 @@ class ProfileHeader extends StatelessWidget {
                   color: Colors.black.withOpacity(0.03),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
-                  spreadRadius: 0,
                 ),
               ],
             ),
             child: Column(
               children: [
-                // Profile photo
-                Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: theme.colorScheme.primary.withOpacity(0.1),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        theme.colorScheme.primaryContainer,
-                        theme.colorScheme.primary.withOpacity(0.3),
-                      ],
+                Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    Container(
+                      width: 110,
+                      height: 110,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [
+                            theme.colorScheme.primaryContainer,
+                            theme.colorScheme.primary.withOpacity(0.3),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                      child: ClipOval(
+                        child:
+                            _isUploading
+                                ? Center(
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 3,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                )
+                                : user.avatar.isNotEmpty
+                                ? Image.network(
+                                  user.avatar,
+                                  fit: BoxFit.cover,
+                                  errorBuilder:
+                                      (context, _, __) =>
+                                          _fallbackAvatar(theme, user),
+                                )
+                                : _fallbackAvatar(theme, user),
+                      ),
                     ),
-                  ),
-                  child: user.avatar.isNotEmpty
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(50),
-                          child: Image.network(
-                            user.avatar,
-                            fit: BoxFit.cover,
-                            loadingBuilder: (context, child, loadingProgress) {
-                              if (loadingProgress == null) return child;
-                              return Center(
-                                child: SizedBox(
-                                  width: 40,
-                                  height: 40,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: theme.colorScheme.primary,
-                                    value: loadingProgress.expectedTotalBytes != null
-                                        ? loadingProgress.cumulativeBytesLoaded /
-                                            loadingProgress.expectedTotalBytes!
-                                        : null,
-                                  ),
-                                ),
-                              );
-                            },
-                            errorBuilder: (context, error, stackTrace) {
-                              return Center(
-                                child: Text(
-                                  user.name.isNotEmpty
-                                      ? user.name.substring(0, 1).toUpperCase()
-                                      : "U",
-                                  style: TextStyle(
-                                    color: theme.colorScheme.onPrimaryContainer,
-                                    fontSize: 36,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              );
-                            },
+                    // Edit icon button
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: GestureDetector(
+                        onTap: _isUploading ? null : _pickAndUploadAvatar,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.colorScheme.primary,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.2),
+                                blurRadius: 4,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
                           ),
-                        )
-                      : Center(
-                          child: Text(
-                            user.name.isNotEmpty
-                                ? user.name.substring(0, 1).toUpperCase()
-                                : "U",
-                            style: TextStyle(
-                              color: theme.colorScheme.onPrimaryContainer,
-                              fontSize: 36,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Icon(
+                            Icons.camera_alt,
+                            size: 20,
+                            color: Colors.white,
                           ),
                         ),
+                      ),
+                    ),
+                  ],
                 ),
-                
+
                 const SizedBox(height: 16),
-                
-                // User name - with text overflow handling
+
+                // Name
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Text(
@@ -118,15 +156,17 @@ class ProfileHeader extends StatelessWidget {
                     ),
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
                   ),
                 ),
-                
+
                 const SizedBox(height: 8),
-                
-                // Phone number in pill
+
+                // Phone
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.primaryContainer.withOpacity(0.7),
                     borderRadius: BorderRadius.circular(20),
@@ -140,8 +180,7 @@ class ProfileHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-                
-                // Bio text if available
+
                 if (user.bio != null && user.bio!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Padding(
@@ -161,6 +200,19 @@ class ProfileHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _fallbackAvatar(ThemeData theme, UserModel user) {
+    return Center(
+      child: Text(
+        user.name.isNotEmpty ? user.name[0].toUpperCase() : 'U',
+        style: TextStyle(
+          fontSize: 36,
+          color: theme.colorScheme.onPrimaryContainer,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

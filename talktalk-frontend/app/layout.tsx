@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang='en' suppressHydrationWarning>
-      <body className={cn('antialiased', inter.className)}>
+      <body className={cn('min-h-screen bg-background font-sans antialiased', inter.className)}>
         <Providers>
           <Toaster richColors />
           {children}
