@@ -1,8 +1,9 @@
 export type MessageAttachment = {
+  id: number
   url: string
-  fileName?: string
-  fileType?: string
-  fileSize?: number
+  fileName: string
+  fileType: string
+  fileSize: number
   thumbnailUrl?: string
 }
 
