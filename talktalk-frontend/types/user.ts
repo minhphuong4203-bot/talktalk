@@ -9,7 +9,7 @@ export interface User {
   phoneNumber: string
   email: string
   name: string
-  avatar: string | null
+  avatar: string
   bio: string | null
   isVerified: boolean
   createdAt: string

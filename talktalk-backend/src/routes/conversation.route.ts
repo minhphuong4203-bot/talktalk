@@ -1,6 +1,7 @@
 import express from 'express'
 import {
   addConversation,
+  getConversationById,
   getConversationByUser,
   getMyConversations,
 } from '@/controllers/conversation.controller'
@@ -78,5 +79,32 @@ router.get('/me', protectAuth, getMyConversations)
  *         description: Internal server error
  */
 router.get('/get-conversations/:userId', protectAuth, getConversationByUser)
+
+/**
+ * @swagger
+ * /api/conversations/{conversationId}:
+ *   get:
+ *     summary: Get a conversation by its ID
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: conversationId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID of the conversation to retrieve.
+ *     responses:
+ *       200:
+ *         description: Conversation details retrieved successfully
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: Conversation not found
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/:conversationId', protectAuth, getConversationById)
 
 export default router

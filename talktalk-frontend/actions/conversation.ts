@@ -14,3 +14,11 @@ export const getConversations = async () => {
   const { payload } = await http.get<ConversationsResponse>('/conversations/me')
   return payload
 }
+
+export const getConversationById = async (conversationId: number) => {
+  const { payload } = await http.get<ConversationResponse>(
+    `/conversations/${conversationId}`,
+    { next: { tags: [`conversation-${conversationId}`] } }
+  )
+  return payload
+}
