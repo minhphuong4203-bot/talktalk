@@ -7,12 +7,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { cn, formatMessageTime } from '@/lib/utils'
-import type { Conversation, Message, MessagesResponse, User } from '@/types'
+import type { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
 import { Video } from 'lucide-react'
-import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
-import { adaptApiAttachment } from '@/lib/adapters'
-import type { MessageAttachmentType } from './message-attachment'
 import { MessageAttachmentView } from './message-attachment-view'
 
 interface ChatPanelProps {
