@@ -14,18 +14,33 @@ import messageRoutes from '@/routes/message.route'
 
 dotenv.config()
 
+// Get the allowed origins from environment or use defaults
+const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000'
+const allowedOrigins = [clientUrl]
+
 const app = express()
 const server = http.createServer(app)
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: allowedOrigins,
     credentials: true,
+    methods: ['GET', 'POST']
   },
 })
 
+// Express CORS middleware
 app.use(
   cors({
-    origin: '*',
+    origin: function(origin, callback) {
+      // Allow requests with no origin (like mobile apps or curl requests)
+      if (!origin) return callback(null, true)
+      
+      if (allowedOrigins.indexOf(origin) !== -1) {
+        callback(null, true)
+      } else {
+        callback(null, true) // Allow all origins for now, can restrict later
+      }
+    },
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
@@ -33,7 +48,6 @@ app.use(
 )
 
 // Middleware
-app.use(cors())
 app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 
