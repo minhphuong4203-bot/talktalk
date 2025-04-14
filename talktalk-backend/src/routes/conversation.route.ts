@@ -131,6 +131,6 @@ router.get('/:conversationId', protectAuth, getConversationById)
  *       500:
  *         description: Internal server error
  */
-router.delete('/delete-conversation/:conversationId', protectAuth, deleteConversationById)
+router.delete('/delete/:conversationId', protectAuth, deleteConversationById)
 
 export default router

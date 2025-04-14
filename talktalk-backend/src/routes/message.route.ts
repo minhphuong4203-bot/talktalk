@@ -320,7 +320,7 @@ router.post(
  *                   type: string
  *                   example: Failed to delete message
  */
-router.delete('/delete-message/:messageId', protectAuth, deleteMessageById)
+router.delete('/delete/:messageId', protectAuth, deleteMessageById)
 
 /**
  * @swagger
