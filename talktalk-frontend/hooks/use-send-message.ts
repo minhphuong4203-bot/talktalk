@@ -2,14 +2,15 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { MessageAttachment, Message } from '@/types'
+import type { Message } from '@/types'
 import { sendMessage as sendMessageAPI, uploadMultipleMessageAttachments } from '@/actions/message'
 import { Socket } from 'socket.io-client'
+import type { MessageAttachmentType } from '@/app/chat/_components/message-attachment'
 
 type SendMessageParams = {
   content: string
   receiverId: number
-  files?: File[]
+  mediaAttachments?: MessageAttachmentType[]
   replyToId?: number
 }
 
@@ -24,30 +25,15 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
   const handleSendMessage = async ({
     content,
     receiverId,
-    files,
+    mediaAttachments,
     replyToId
   }: SendMessageParams) => {
-    if (!content.trim() && (!files || files.length === 0)) {
+    if (!content.trim() && (!mediaAttachments || mediaAttachments.length === 0)) {
       return toast.error('Message cannot be empty')
     }
 
     try {
       setIsLoading(true)
-      
-      let mediaAttachments: MessageAttachment[] | undefined = undefined
-
-      // Upload files if any
-      if (files && files.length > 0) {
-        const { success, data, message } = await uploadMultipleMessageAttachments(files)
-        
-        if (!success) {
-          toast.error(message || 'Failed to upload files')
-          setIsLoading(false)
-          return { success: false }
-        }
-        
-        mediaAttachments = data
-      }
 
       // If socket is connected, send message via socket with REST API fallback
       if (socket && socket.connected) {
@@ -58,34 +44,34 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
             socket.off('message_sent', onMessageSentHandler)
             socket.off('error', onErrorHandler)
             // Clear the timeout to prevent the fallback from firing
-            if (fallbackTimeout) clearTimeout(fallbackTimeout);
-            
+            if (fallbackTimeout) clearTimeout(fallbackTimeout)
+
             // Call the onMessageSent callback if provided
             if (onMessageSent) {
               onMessageSent(message)
             }
-            
+
             setIsLoading(false)
             resolve({ success: true })
           }
-          
+
           // Listen for errors
           const onErrorHandler = (error: { message: string }) => {
             // Only handle this once
             socket.off('message_sent', onMessageSentHandler)
             socket.off('error', onErrorHandler)
             // Clear the timeout to prevent the fallback from firing
-            if (fallbackTimeout) clearTimeout(fallbackTimeout);
-            
+            if (fallbackTimeout) clearTimeout(fallbackTimeout)
+
             toast.error(error.message || 'Failed to send message')
             setIsLoading(false)
             resolve({ success: false })
           }
-          
+
           // Set up listeners
           socket.once('message_sent', onMessageSentHandler)
           socket.once('error', onErrorHandler)
-          
+
           // Send message via socket
           socket.emit('send_message', {
             content,
@@ -93,15 +79,15 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
             replyToId,
             mediaAttachments
           })
-          
+
           // Set timeout for fallback
           const fallbackTimeout = setTimeout(() => {
             // Remove socket event listeners to prevent duplicate handling
             socket.off('message_sent', onMessageSentHandler)
             socket.off('error', onErrorHandler)
-            
+
             console.log('Socket timed out, falling back to REST API')
-            
+
             // Fallback to REST API if socket times out
             sendMessageAPI({
               content,
@@ -140,7 +126,7 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
           // Call the onMessageSent callback with the message data
           onMessageSent(data)
         }
-        
+
         return { success }
       }
     } catch (error) {

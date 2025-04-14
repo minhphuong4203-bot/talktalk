@@ -7,10 +7,13 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { cn, formatMessageTime } from '@/lib/utils'
-import { Conversation, Message, MessagesResponse, User } from '@/types'
+import type { Conversation, Message, MessagesResponse, User } from '@/types'
 import { Video } from 'lucide-react'
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
+import { adaptApiAttachment } from '@/lib/adapters'
+import type { MessageAttachmentType } from './message-attachment'
+import { MessageAttachmentView } from './message-attachment-view'
 
 interface ChatPanelProps {
   conversationId: number
@@ -139,11 +142,11 @@ export function ChatPanel({
   const handleSendMessage = async ({
     content,
     conversationId,
-    files,
+    mediaAttachments,
   }: {
     content: string
     conversationId: number
-    files?: File[]
+    mediaAttachments?: MessageAttachmentType[]
   }) => {
     try {
       // Return early if otherParticipant is undefined
@@ -161,7 +164,7 @@ export function ChatPanel({
       await sendMessage({
         content,
         receiverId: otherParticipant.id,
-        files,
+        mediaAttachments, // Use mediaAttachments instead of files
       })
     } catch (error) {
       console.error('Error sending message:', error)
@@ -233,27 +236,12 @@ export function ChatPanel({
                         {message.mediaAttachments && message.mediaAttachments.length > 0 && (
                           <div className='mt-2 flex flex-wrap gap-2'>
                             {message.mediaAttachments.map((attachment, index) => (
-                              <a
-                                href={attachment.url}
-                                target='_blank'
-                                rel='noopener noreferrer'
+                              <MessageAttachmentView
                                 key={index}
-                                className='block max-w-[200px] overflow-hidden rounded-md border'
-                              >
-                                {attachment.fileType?.startsWith('image/') ? (
-                                  <Image
-                                    src={attachment.url}
-                                    alt={attachment.fileName || 'Attachment'}
-                                    className='size-[200px]'
-                                    width={200}
-                                    height={200}
-                                  />
-                                ) : (
-                                  <div className='bg-gray-100 text-black p-2 text-xs truncate'>
-                                    {attachment.fileName || 'Attachment'}
-                                  </div>
-                                )}
-                              </a>
+                                url={attachment.url}
+                                fileName={attachment.fileName}
+                                fileType={attachment.fileType}
+                              />
                             ))}
                           </div>
                         )}
