@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/user.model.dart';
 import 'auth_service.dart';
+import 'package:http_parser/http_parser.dart';
+import 'package:mime/mime.dart';
 
 class UserService {
   final String _baseUrl = dotenv.env['API_BASE_URL']!;
@@ -43,7 +46,7 @@ class UserService {
         'Authorization': 'Bearer $token',
       },
       body: jsonEncode({
-        'currentPassword': currentPassword, 
+        'currentPassword': currentPassword,
         'newPassword': newPassword,
       }),
     );
@@ -145,6 +148,7 @@ class UserService {
       },
       body: jsonEncode({'receiveId': receiveId}),
     );
+
 
     if (response.statusCode != 200) {
       final json = jsonDecode(response.body);
