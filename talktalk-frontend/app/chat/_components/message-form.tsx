@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
 import { toast } from 'sonner'
 import { uploadMultipleMessageAttachments } from '@/actions/message'
-import { MessageAttachmentType } from './message-attachment'
+import { MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 
 // Schema aligned with Prisma Message model

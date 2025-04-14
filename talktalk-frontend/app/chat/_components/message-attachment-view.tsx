@@ -31,7 +31,7 @@ export function MessageAttachmentView({ url, fileName, fileType }: MessageAttach
   }
 
   if (fileType?.startsWith('video/')) {
-    return <video className='w-full h-auto min-w-[200px]' controls src={url} />
+    return <video className='w-full max-h-[300px] min-w-[200px]' controls src={url} />
   }
 
   if (fileType?.startsWith('audio/')) {
@@ -43,7 +43,7 @@ export function MessageAttachmentView({ url, fileName, fileType }: MessageAttach
       href={url}
       target='_blank'
       rel='noopener noreferrer'
-      className='block max-w-[200px] overflow-hidden rounded-md bg-gray-200 text-black p-2 text-xs truncate'
+      className='block w-full overflow-hidden rounded-md bg-gray-200 text-black p-2 text-xs truncate'
     >
       {fileName || 'Attachment'}
     </a>

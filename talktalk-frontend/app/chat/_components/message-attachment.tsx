@@ -11,10 +11,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useState, useRef } from 'react'
-import type { MessageAttachment as MessageAttachmentType } from '@/types'
-
-// Export MessageAttachmentType using the same structure as MessageAttachment
-export type { MessageAttachmentType }
+import type { MessageAttachmentType } from '@/types'
 
 interface MessageAttachmentProps {
   attachment: MessageAttachmentType

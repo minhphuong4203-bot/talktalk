@@ -2,7 +2,7 @@
 
 import http from '@/lib/http'
 import { revalidateTag } from 'next/cache'
-import { AttachmentResponse, MessageAttachment, MessageResponse, MessagesResponse } from '@/types'
+import { AttachmentResponse, MessageAttachmentType, MessageResponse, MessagesResponse } from '@/types'
 
 export async function getMessagesByConversationId(
   conversationId: number,
@@ -34,7 +34,7 @@ export async function sendMessage(data: {
   receiverId: number
   content: string
   replyToId?: number
-  mediaAttachments?: MessageAttachment[]
+  mediaAttachments?: MessageAttachmentType[]
 }) {
   const { payload } = await http.post<MessageResponse>('/messages/send', JSON.stringify(data))
   revalidateTag('messages')
