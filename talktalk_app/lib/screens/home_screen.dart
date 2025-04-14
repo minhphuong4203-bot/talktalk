@@ -115,8 +115,6 @@ class _HomeScreenState extends State<HomeScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final userName = _currentUser?.name ?? "";
-
     return Scaffold(
       body: _getTabContent(),
       floatingActionButton:

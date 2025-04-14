@@ -67,6 +67,7 @@ class UserService {
       throw Exception('Đổi mật khẩu thất bại: không đọc được phản hồi');
     }
   }
+
   Future<Map<String, dynamic>> getUserByPhone(String phoneNumber) async {
     final token = await _authService.getAccessToken();
     final response = await http.get(
@@ -82,6 +83,91 @@ class UserService {
       return data['data']; // Trả về user object
     } else {
       throw Exception(jsonDecode(response.body)['error']['message']);
+    }
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String bio,
+  }) async {
+    final token = await _authService.getAccessToken();
+    final url = Uri.parse('$_baseUrl/users/update');
+
+    final response = await http.put(
+      url,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'name': name, 'bio': bio}),
+    );
+
+    if (response.statusCode != 200) {
+      final json = jsonDecode(response.body);
+      throw Exception(json['message'] ?? 'Cập nhật hồ sơ thất bại');
+    }
+  }
+
+  Future<void> updateAvatar(File imageFile) async {
+    try {
+      final token = await _authService.getAccessToken();
+      final url = Uri.parse('$_baseUrl/users/profile/picture');
+
+      final mimeType = lookupMimeType(imageFile.path)?.split('/');
+      if (mimeType == null || mimeType.length != 2) {
+        throw Exception('Không xác định được định dạng ảnh');
+      }
+
+      final request =
+          http.MultipartRequest('PATCH', url)
+            ..headers['Authorization'] = 'Bearer $token'
+            ..files.add(
+              await http.MultipartFile.fromPath(
+                'file',
+                imageFile.path,
+                contentType: MediaType(mimeType[0], mimeType[1]),
+              ),
+            );
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode != 200) {
+        if (response.body.startsWith('<!DOCTYPE html>')) {
+          throw Exception(
+            'Server trả về HTML thay vì JSON. Kiểm tra endpoint hoặc trạng thái server: $url',
+          );
+        }
+
+        try {
+          final json = jsonDecode(response.body);
+          throw Exception(
+            json['message'] ??
+                'Cập nhật ảnh đại diện thất bại: ${response.statusCode}',
+          );
+        } catch (e) {
+          throw Exception(
+            'Lỗi khi parse phản hồi từ server: ${response.body} (Status: ${response.statusCode})',
+          );
+        }
+      }
+
+      if (response.body.isNotEmpty) {
+        try {
+          final json = jsonDecode(response.body);
+          if (json['success'] != true) {
+            throw Exception(
+              json['message'] ?? 'Cập nhật ảnh thành công nhưng server báo lỗi',
+            );
+          }
+        } catch (e) {
+          print(
+            'Phản hồi không phải JSON hoặc không cần parse: ${response.body}',
+          );
+        }
+      }
+    } catch (e) {
+      throw Exception('Lỗi khi cập nhật ảnh đại diện: $e');
     }
   }
 
@@ -149,7 +235,6 @@ class UserService {
       body: jsonEncode({'receiveId': receiveId}),
     );
 
-
     if (response.statusCode != 200) {
       final json = jsonDecode(response.body);
       throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
@@ -178,24 +263,4 @@ class UserService {
       );
     }
   }
-  // Future<void> updateProfilePicture(File imageFile) async {
-  //   final token = await _authService.getAccessToken();
-  //   final url = Uri.parse('$_baseUrl/users/profile-picture');
-
-  //   var request =
-  //       http.MultipartRequest('PATCH', url)
-  //         ..headers['Authorization'] = 'Bearer $token'
-  //         ..files.add(
-  //           await http.MultipartFile.fromPath(
-  //             'file',
-  //             imageFile.path,
-  //             contentType: MediaType('image', 'jpeg'), // hoặc png
-  //           ),
-  //         );
-
-  //   final response = await request.send();
-  //   if (response.statusCode != 200) {
-  //     throw 'Cập nhật ảnh đại diện thất bại';
-  //   }
-  // }
 }
