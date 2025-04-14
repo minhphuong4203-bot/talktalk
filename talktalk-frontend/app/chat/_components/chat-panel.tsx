@@ -20,12 +20,12 @@ interface ChatPanelProps {
   accessToken: string
 }
 
-export function ChatPanel({ 
-  conversationId, 
-  user, 
-  conversation, 
-  listMessages, 
-  accessToken 
+export function ChatPanel({
+  conversationId,
+  user,
+  conversation,
+  listMessages,
+  accessToken,
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>(listMessages?.data?.messages || [])
   const [loading, setLoading] = useState(false)
@@ -33,57 +33,57 @@ export function ChatPanel({
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  
+
   // Get the other participant (for direct messages)
   const otherParticipant = conversation?.participants?.find(p => p.id !== user.id)
-  
+
   // Initialize socket connection
-  const { socket, isConnected } = useSocket({ 
+  const { socket, isConnected } = useSocket({
     accessToken,
-    enabled: !!accessToken
+    enabled: !!accessToken,
   })
-  
+
   // Initialize send message hook with socket
-  const { sendMessage, isLoading } = useSendMessage({ 
+  const { sendMessage } = useSendMessage({
     socket,
-    onMessageSent: (message) => {
+    onMessageSent: message => {
       // Add the new message to the messages list
       setMessages(prev => [...prev, message])
-    }
+    },
   })
 
   // Set up socket event listeners
   useEffect(() => {
     if (!socket || !isConnected) return
-    
+
     // Mark messages as read when entering a conversation
     socket.emit('read_messages', { conversationId })
-    
+
     // Listen for new messages
     const handleNewMessage = (message: Message) => {
       // Only add messages for the current conversation
       if (message.conversationId === conversationId) {
         setMessages(prev => [...prev, message])
-        
+
         // Mark message as read immediately if we're in the conversation
         socket.emit('read_messages', { conversationId })
       }
     }
-    
+
     // Listen for typing indicators
-    const handleTyping = (data: { conversationId: number, userId: number, isTyping: boolean }) => {
+    const handleTyping = (data: { conversationId: number; userId: number; isTyping: boolean }) => {
       if (data.conversationId === conversationId && data.userId !== user.id) {
         setIsTyping(data.isTyping)
         setTypingUserId(data.isTyping ? data.userId : null)
       }
     }
-    
+
     // Listen for read receipts
-    const handleMessagesRead = (data: { conversationId: number, userId: number }) => {
+    const handleMessagesRead = (data: { conversationId: number; userId: number }) => {
       if (data.conversationId === conversationId && data.userId !== user.id) {
         // Update message read status
-        setMessages(prev => 
-          prev.map(message => 
+        setMessages(prev =>
+          prev.map(message =>
             message.senderId === user.id && message.receiverId === data.userId
               ? { ...message, isRead: true }
               : message
@@ -91,11 +91,11 @@ export function ChatPanel({
         )
       }
     }
-    
+
     socket.on('new_message', handleNewMessage)
     socket.on('user_typing', handleTyping)
     socket.on('messages_read', handleMessagesRead)
-    
+
     return () => {
       socket.off('new_message', handleNewMessage)
       socket.off('user_typing', handleTyping)
@@ -109,27 +109,27 @@ export function ChatPanel({
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight
     }
   }, [messages, isTyping])
-  
+
   // Handle typing indicator
   const handleTypingIndicator = (isCurrentlyTyping: boolean) => {
     if (!socket || !isConnected) return
-    
+
     socket.emit('typing', {
       conversationId,
-      isTyping: isCurrentlyTyping
+      isTyping: isCurrentlyTyping,
     })
   }
-  
+
   // Handle input changes for typing indicator
   const handleInputChange = () => {
     // Clear any existing timeout
     if (typingTimeoutRef.current) {
       clearTimeout(typingTimeoutRef.current)
     }
-    
+
     // Send typing indicator
     handleTypingIndicator(true)
-    
+
     // Set timeout to stop typing indicator after 2 seconds of inactivity
     typingTimeoutRef.current = setTimeout(() => {
       handleTypingIndicator(false)
@@ -151,7 +151,7 @@ export function ChatPanel({
         console.error('Cannot send message: recipient information is missing')
         return
       }
-      
+
       // Clear typing indicator when sending message
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current)
@@ -163,20 +163,19 @@ export function ChatPanel({
         receiverId: otherParticipant.id,
         files,
       })
-      
     } catch (error) {
       console.error('Error sending message:', error)
     }
   }
 
   // Determine conversation name and avatar for display with null checks
-  const displayName = conversation?.isGroup 
-    ? conversation.name 
-    : otherParticipant?.name || 'Conversation';
-    
+  const displayName = conversation?.isGroup
+    ? conversation.name
+    : otherParticipant?.name || 'Conversation'
+
   const displayAvatar = conversation?.isGroup
-    ? (conversation.avatar || './profile-default.svg')
-    : (otherParticipant?.avatar || './profile-default.svg');
+    ? conversation.avatar || './profile-default.svg'
+    : otherParticipant?.avatar || './profile-default.svg'
 
   return (
     <div className='flex flex-col h-screen'>
@@ -192,7 +191,7 @@ export function ChatPanel({
         <div className='flex items-center gap-2'>
           <Button variant='ghost' size='icon' className='text-purple-600'>
             <Video size={20} />
-          </Button> 
+          </Button>
         </div>
       </div>
 
@@ -224,12 +223,12 @@ export function ChatPanel({
                       {message.senderId !== user.id && (
                         <Avatar className='h-6 w-6'>
                           <AvatarImage
-                            src={(message.sender?.avatar || './profile-default.svg')}
+                            src={message.sender?.avatar || './profile-default.svg'}
                             alt='Sender'
                           />
                         </Avatar>
                       )}
-                      <div className="w-full">
+                      <div className='w-full'>
                         <p>{message.content}</p>
                         {message.mediaAttachments && message.mediaAttachments.length > 0 && (
                           <div className='mt-2 flex flex-wrap gap-2'>
@@ -260,27 +259,34 @@ export function ChatPanel({
                         )}
                       </div>
                     </div>
-                    <div className="flex justify-between items-center">
+                    <div className='flex justify-between items-center'>
                       <p className='text-xs opacity-70'>
                         {formatMessageTime(new Date(message.createdAt))}
                       </p>
                       {message.senderId === user.id && (
-                        <span className="text-xs px-1">
-                          {message.isRead ? '✓✓' : '✓'}
-                        </span>
+                        <span className='text-xs px-1'>{message.isRead ? '✓✓' : '✓'}</span>
                       )}
                     </div>
                   </div>
                 </div>
               ))}
-              
+
               {/* Typing indicator */}
               {isTyping && (
-                <div className="self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]">
-                  <div className="flex gap-1">
-                    <div className="w-2 h-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                    <div className="w-2 h-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                    <div className="w-2 h-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                <div className='self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]'>
+                  <div className='flex gap-1'>
+                    <div
+                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
+                      style={{ animationDelay: '0ms' }}
+                    ></div>
+                    <div
+                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
+                      style={{ animationDelay: '150ms' }}
+                    ></div>
+                    <div
+                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
+                      style={{ animationDelay: '300ms' }}
+                    ></div>
                   </div>
                 </div>
               )}
@@ -291,9 +297,9 @@ export function ChatPanel({
 
       {/* Chat input with react-dropzone */}
       <div className='shrink-0'>
-        <MessageForm 
-          conversationId={conversationId} 
-          onSendMessage={handleSendMessage} 
+        <MessageForm
+          conversationId={conversationId}
+          onSendMessage={handleSendMessage}
           onInputChange={handleInputChange}
         />
       </div>
