@@ -6,11 +6,15 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Form, FormControl, FormField, FormItem } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Paperclip, Send } from 'lucide-react'
-import { useState } from 'react'
+import { Paperclip, Send, ImageIcon, Loader2 } from 'lucide-react'
+import { useState, useCallback } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
-import { ImagePreview } from './image-preview'
+import { MediaPreview } from './media-preview'
+import { toast } from 'sonner'
+import { uploadMultipleMessageAttachments } from '@/actions/message'
+import { MessageAttachmentType } from './message-attachment'
+import { adaptApiAttachment } from '@/lib/adapters'
 
 // Schema aligned with Prisma Message model
 const formSchema = z.object({
@@ -21,12 +25,14 @@ type MessageFormData = z.infer<typeof formSchema>
 
 type MessageFormProps = {
   conversationId: number
-  onSendMessage: (data: { content: string; conversationId: number; files?: File[] }) => void
+  onSendMessage: (data: { content: string; conversationId: number; mediaAttachments?: MessageAttachmentType[] }) => void
   onInputChange?: () => void
 }
 
 export function MessageForm({ conversationId, onSendMessage, onInputChange }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
+  const [isUploading, setIsUploading] = useState(false)
+  const [dropzoneActive, setDropzoneActive] = useState(false)
 
   const form = useForm<MessageFormData>({
     resolver: zodResolver(formSchema),
@@ -36,104 +42,183 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
   })
 
   // Setup react-dropzone
-  const onDrop = (acceptedFiles: File[]) => {
-    setFiles(prev => [...prev, ...acceptedFiles])
-  }
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    // Filter out files that are too large (20MB)
+    const validFiles = acceptedFiles.filter(file => file.size <= 20 * 1024 * 1024)
+    const oversizedFiles = acceptedFiles.filter(file => file.size > 20 * 1024 * 1024)
+    
+    if (oversizedFiles.length > 0) {
+      toast.error(`${oversizedFiles.length} file(s) exceed the 20MB limit and were not added`)
+    }
+    
+    setFiles(prev => [...prev, ...validFiles])
+    setDropzoneActive(false)
+  }, [])
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     noClick: true,
     noKeyboard: true,
+    onDragEnter: () => setDropzoneActive(true),
+    onDragLeave: () => setDropzoneActive(false),
   })
 
   const removeFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index))
   }
 
-  const handleSubmit = (data: MessageFormData) => {
-    onSendMessage({
-      content: data.content,
-      conversationId,
-      files: files.length > 0 ? files : undefined,
-    })
+  const handleSubmit = async (data: MessageFormData) => {
+    if (files.length === 0 && !data.content.trim()) {
+      return;
+    }
+    
+    setIsUploading(true);
+    
+    try {
+      // Handle file uploads if there are any
+      let mediaAttachments = undefined;
+      
+      if (files.length > 0) {
+        // Use the server action instead of direct fetch
+        const { success, data: attachmentsData, message } = await uploadMultipleMessageAttachments(files);
+        
+        if (!success) {
+          throw new Error('Failed to upload files: ' + (message || 'Unknown error'));
+        }
+        
+        // Convert API MessageAttachment to MessageAttachmentType using our adapter
+        if (attachmentsData) {
+          mediaAttachments = attachmentsData.map(attachment => adaptApiAttachment(attachment));
+        }
+      }
+      
+      // Send message with attachments
+      onSendMessage({
+        content: data.content,
+        conversationId,
+        mediaAttachments,
+      });
 
-    // Reset form and files
-    form.reset()
-    setFiles([])
+      // Reset form and files
+      form.reset();
+      setFiles([]);
+    } catch (error) {
+      console.error('Error sending message with attachments:', error);
+      toast.error('Failed to send message. Please try again.');
+    } finally {
+      setIsUploading(false);
+    }
   }
 
   return (
-      <div
-        {...getRootProps()}
-        className={cn(
-          'transition-colors duration-200 p-4 border-t border-gray-200',
-          isDragActive && 'border-purple-300 bg-purple-50 pt-4 rounded-md'
-        )}
-      >
-        <input {...getInputProps()} />
+    <div
+      {...getRootProps()}
+      className={cn(
+        'transition-colors duration-200 p-4 border-t border-gray-200',
+        (isDragActive || dropzoneActive) && 'border-purple-300 bg-purple-50 pt-4 rounded-md'
+      )}
+    >
+      <input {...getInputProps()} />
 
-        {files.length > 0 && (
-          <div className='mb-2 flex flex-wrap gap-2'>
+      {(isDragActive || dropzoneActive) && (
+        <div className="text-center py-6 text-purple-600 border-2 border-dashed border-purple-300 rounded-lg mb-4">
+          <div className="flex flex-col items-center">
+            <i className="text-3xl mb-2">📁</i>
+            <p>Drop files here to send</p>
+          </div>
+        </div>
+      )}
+
+      {files.length > 0 && (
+        <div className="mb-4">
+          <div className="text-sm font-medium text-gray-500 mb-2">
+            {files.length} file{files.length > 1 ? 's' : ''} attached
+          </div>
+          <div className="flex flex-wrap gap-4">
             {files.map((file, index) => (
-              <ImagePreview
+              <MediaPreview
                 file={file}
                 key={file.name + index}
                 onRemove={() => removeFile(index)}
               />
             ))}
           </div>
-        )}
+        </div>
+      )}
 
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className='flex items-center gap-2'>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(handleSubmit)} className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <Button
               type="button"
-              variant='ghost'
-              size='icon'
-              className='text-gray-500'
-              onClick={() => document.getElementById('file-input')?.click()}
+              variant="ghost"
+              size="icon"
+              className="text-gray-500 hover:text-gray-700 rounded-full"
+              onClick={open}
+              disabled={isUploading}
             >
               <Paperclip size={20} />
-              <Input
-                id='file-input'
-                type='file'
-                className='hidden'
-                multiple
-                onChange={(e) => {
-                  if (e.target.files) {
-                    setFiles(prev => [...prev, ...Array.from(e.target.files || [])])
+            </Button>
+            
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-gray-500 hover:text-gray-700 rounded-full"
+              onClick={() => {
+                const input = document.createElement('input')
+                input.type = 'file'
+                input.accept = 'image/*'
+                input.multiple = true
+                input.onchange = (e) => {
+                  const target = e.target as HTMLInputElement
+                  if (target.files) {
+                    setFiles(prev => [...prev, ...Array.from(target.files || [])])
                   }
-                }}
-              />
+                }
+                input.click()
+              }}
+              disabled={isUploading}
+            >
+              <ImageIcon size={20} />
             </Button>
+          </div>
 
-            <FormField
-              control={form.control}
-              name='content'
-              render={({ field }) => (
-                <FormItem className='flex-1'>
-                  <FormControl>
-                    <Input 
-                      placeholder='Type a message...' 
-                      {...field} 
-                      onChange={(e) => {
-                        field.onChange(e)
-                        // Trigger the typing indicator when user types
-                        if (onInputChange) {
-                          onInputChange()
-                        }
-                      }}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
+          <FormField
+            control={form.control}
+            name="content"
+            render={({ field }) => (
+              <FormItem className="flex-1">
+                <FormControl>
+                  <Input 
+                    placeholder={files.length > 0 ? "Add a message or send without text..." : "Type a message..."}
+                    {...field} 
+                    onChange={(e) => {
+                      field.onChange(e)
+                      // Trigger the typing indicator when user types
+                      if (onInputChange) {
+                        onInputChange()
+                      }
+                    }}
+                    disabled={isUploading}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
 
-            <Button type='submit' size='icon' variant='primary'>
-              <Send size={18} />
-            </Button>
-          </form>
-        </Form>
-      </div>
+          <Button 
+            type="submit" 
+            size="icon" 
+            className={cn(
+              "rounded-full",
+              isUploading && "animate-pulse"
+            )}
+          >
+            {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </Button>
+        </form>
+      </Form>
+    </div>
   )
 }
