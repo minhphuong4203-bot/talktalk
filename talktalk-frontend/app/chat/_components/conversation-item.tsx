@@ -22,7 +22,7 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
 
   return (
     <Link href={`/chat/${conversation.id}`}>
-      <div className={cn('p-4 hover:bg-gray-100 cursor-pointer', isSelected && 'bg-gray-100')}>
+      <div className={cn('p-4 hover:bg-gray-100 cursor-pointer', isSelected && 'bg-gray-100 dark:bg-gray-800')}>
         <div className='flex items-center gap-3'>
           <Avatar>
             <AvatarImage

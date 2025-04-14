@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
 import { vi } from 'date-fns/locale'
 import { MessageAttachment } from './message-attachment'
-import type { MessageAttachmentType } from './message-attachment'
+import { MessageAttachmentType } from '@/types'
 
 interface MessageBubbleProps {
   content: string
