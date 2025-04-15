@@ -54,6 +54,32 @@ export const getMyInfo = async (req: CustomRequest, res: Response) => {
   }
 }
 
+export const deleteMyInfo = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    const user = await db.user.findUnique({
+      where: { id: userId },
+    })
+
+    if (!user) {
+      return sendBadRequestResponse(res, 'User not found')
+    }
+
+    await db.user.delete({
+      where: { id: userId },
+    })
+
+    sendSuccessNoDataResponse(res, 'Account deleted successfully')
+  } catch (error) {
+    console.error('Delete account error:', error)
+    sendErrorResponse(res, 'Failed to delete account')
+  }
+}
+
 export const updateUser = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
@@ -225,7 +251,7 @@ export const getReceivedFriendRequests = async (req: CustomRequest, res: Respons
     const pendingRequests = await db.friendRequest.findMany({
       where: {
         receiverId: userId,
-        status: 'PENDING'
+        status: 'PENDING',
       },
       include: {
         sender: {
@@ -236,9 +262,9 @@ export const getReceivedFriendRequests = async (req: CustomRequest, res: Respons
             phoneNumber: true,
             bio: true,
             avatar: true,
-          }
-        }
-      }
+          },
+        },
+      },
     })
 
     sendSuccessResponse(res, pendingRequests)

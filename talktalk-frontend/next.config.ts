@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'subject-image-lab04.s3.ap-southeast-1.amazonaws.com',
       },
+      {
+        protocol: 'https',
+        hostname: 'truongawsbucket123.s3.ap-southeast-2.amazonaws.com',
+      },
     ],
   },
   // Add serverActions configuration with increased body size limit

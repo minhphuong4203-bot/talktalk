@@ -4,6 +4,9 @@ import {
   sendMessage,
   uploadMultipleMessageAttachments,
   forwardMessage,
+  deleteMessageById,
+  likeMessage,
+  unsendMessageById,
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -296,5 +299,228 @@ router.post(
  *         description: Server error
  */
 router.post('/forward', protectAuth, forwardMessage)
+
+/**
+ * @swagger
+ * /api/messages/delete/{messageId}:
+ *   delete:
+ *     summary: Delete a message by ID
+ *     description: Deletes a specific message if the authenticated user is the sender and a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to delete
+ *     responses:
+ *       200:
+ *         description: Message deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message deleted successfully
+ *                 data:
+ *                   type: null
+ *       400:
+ *         description: Invalid message ID or message not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Invalid message ID
+ *       401:
+ *         description: Unauthorized access (invalid token, not the sender, or not a participant)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: You are not authorized to delete this message
+ *       500:
+ *         description: Server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Failed to delete message
+ */
+router.delete('/delete/:messageId', protectAuth, deleteMessageById)
+
+/**
+ * @swagger
+ * /api/messages/unsend/{messageId}:
+ *   put:
+ *     summary: Unsend a message by ID (soft delete)
+ *     description: Soft-deletes a specific message by marking it as unsent without actually deleting it from the database. The authenticated user must be the sender and a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to unsend
+ *     responses:
+ *       200:
+ *         description: Message unsent successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message unsent successfully
+ *                 data:
+ *                   type: null
+ *       400:
+ *         description: Invalid message ID or message not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Invalid message ID
+ *       401:
+ *         description: Unauthorized access (invalid token, not the sender, or not a participant)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: You are not authorized to unsend this message
+ *       500:
+ *         description: Server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Failed to unsend message
+ */
+router.put('/unsend/:messageId', protectAuth, unsendMessageById)
+
+/**
+ * @swagger
+ * /api/messages/{messageId}/like:
+ *   post:
+ *     summary: Like a message
+ *     description: Increments the likeCount of a message if the authenticated user is a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to like
+ *     responses:
+ *       200:
+ *         description: Message liked successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     likeCount:
+ *                       type: integer
+ *                       example: 5
+ *       400:
+ *         description: Invalid message ID or message not found/has been deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Invalid message ID
+ *       401:
+ *         description: Unauthorized access (invalid token or not a conversation participant)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: You are not authorized to like this message
+ *       500:
+ *         description: Server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: Failed to like message
+ */
+router.post('/:messageId/like', protectAuth, likeMessage)
 
 export default router

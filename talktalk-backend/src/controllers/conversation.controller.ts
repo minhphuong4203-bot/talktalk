@@ -137,3 +137,53 @@ export const getConversationById = async (req: CustomRequest, res: Response) => 
     sendErrorResponse(res, 'Failed to fetch conversation details')
   }
 }
+
+export const deleteConversationById = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId } = req.params
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId || isNaN(parseInt(conversationId))) {
+      return sendBadRequestResponse(res, 'Invalid conversation ID')
+    }
+
+    const conversation = await db.conversation.findUnique({
+      where: {
+        id: parseInt(conversationId),
+      },
+      include: {
+        participants: {
+          select: {
+            id: true,
+          },
+        },
+      },
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Conversation not found')
+    }
+
+    const isParticipant = conversation.participants.some(participant => participant.id === userId)
+    if (!isParticipant) {
+      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
+    }
+
+    console.log(`User ${userId} is deleting conversation ${conversationId}`)
+
+    await db.conversation.delete({
+      where: {
+        id: parseInt(conversationId),
+      },
+    })
+
+    sendSuccessResponse(res, null, 'Conversation deleted successfully')
+  } catch (error) {
+    console.error('Delete conversation error:', error)
+    sendErrorResponse(res, 'Failed to delete conversation')
+  }
+}

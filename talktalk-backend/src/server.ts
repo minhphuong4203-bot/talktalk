@@ -29,6 +29,9 @@ const io = new Server(server, {
   },
 })
 
+// Export the io instance for use in other modules
+export { io }
+
 // Express CORS middleware
 app.use(
   cors({
