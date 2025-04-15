@@ -14,6 +14,12 @@ class AuthService {
     return prefs.getString('accessToken');
   }
 
+  // auth_service.dart
+  Future<int?> getCurrentUserId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt('userId');
+  }
+
   Future<Map<String, dynamic>> register({
     required String phoneNumber,
     required String name,
