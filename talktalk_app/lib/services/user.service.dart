@@ -68,6 +68,24 @@ class UserService {
     }
   }
 
+  Future<Map<String, dynamic>> getUserByPhone(String phoneNumber) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.get(
+      Uri.parse('$_baseUrl/users/phone/$phoneNumber'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return data['data']; // Trả về user object
+    } else {
+      throw Exception(jsonDecode(response.body)['error']['message']);
+    }
+  }
+
   Future<void> updateProfile({
     required String name,
     required String bio,
@@ -150,6 +168,99 @@ class UserService {
       }
     } catch (e) {
       throw Exception('Lỗi khi cập nhật ảnh đại diện: $e');
+    }
+  }
+
+  // 1. Gửi lời mời kết bạn
+  Future<void> sendFriendRequest(int friendId) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.post(
+      Uri.parse('$_baseUrl/users/friend/add'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'friendId': friendId}),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception(jsonDecode(response.body)['error']['message']);
+    }
+  }
+
+  Future<List<dynamic>> getFriendRequests() async {
+    final token = await _authService.getAccessToken();
+    final response = await http.get(
+      Uri.parse('$_baseUrl/users/friend/requests'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+    final data = jsonDecode(response.body);
+    return data['data'];
+  }
+
+  Future<void> changeFriendStatus(int requestId, String status) async {
+    final token = await _authService.getAccessToken();
+    await http.patch(
+      Uri.parse('$_baseUrl/users/friend/status'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'requestId': requestId, 'status': status}),
+    );
+  }
+
+  Future<void> deleteFriendRequest(int requestId) async {
+    final token = await _authService.getAccessToken();
+    await http.delete(
+      Uri.parse('$_baseUrl/users/friend/delete/$requestId'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+  }
+
+  Future<void> createConversation(int receiveId) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conversations/new'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'receiveId': receiveId}),
+    );
+
+    if (response.statusCode != 200) {
+      final json = jsonDecode(response.body);
+      throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
+    }
+
+    // Nếu bạn có chức năng làm mới dữ liệu như revalidateTag('/chat'), có thể trigger ở đây
+  }
+
+  Future<List<dynamic>> getConversations() async {
+    final token = await _authService.getAccessToken();
+    final response = await http.get(
+      Uri.parse('$_baseUrl/conversations/me'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return data['data']; // hoặc parse thành List<ConversationModel> nếu có model
+    } else {
+      final json = jsonDecode(response.body);
+      throw Exception(
+        json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
+      );
     }
   }
 }

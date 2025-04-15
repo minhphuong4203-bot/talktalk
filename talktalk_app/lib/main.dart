@@ -6,6 +6,7 @@ import 'package:talktalk_app/screens/auth/verify-email/verifyOTP.screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login-screen.dart';
 import 'screens/register-screen.dart';
+import 'screens/addfriend_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,6 +80,13 @@ class TalkTalkApp extends StatelessWidget {
           final args = settings.arguments as Map<String, dynamic>;
           return MaterialPageRoute(
             builder: (context) => VerifyOtpScreen(email: args['email'])
+          );
+        }
+        if (settings.name == '/add-friend') {
+          final args = settings.arguments as Map<String, dynamic>?;
+          return MaterialPageRoute(
+            builder:
+                (context) => AddFriendScreen(accessToken: args?['accessToken']),
           );
         }
         return null;

@@ -1,8 +1,9 @@
-export type MessageAttachment = {
+export type MessageAttachmentType = {
+  id: number
   url: string
-  fileName?: string
-  fileType?: string
-  fileSize?: number
+  fileName: string
+  fileType: string
+  fileSize: number
   thumbnailUrl?: string
 }
 
@@ -17,9 +18,7 @@ export type Message = {
   isRead: boolean
   isDeleted: boolean
   isEdited: boolean
-  isForwarded?: boolean
-  originalMessageId?: number
-  mediaAttachments: MessageAttachment[]
+  mediaAttachments: MessageAttachmentType[]
   sender: {
     id: number
     name: string
@@ -30,6 +29,7 @@ export type Message = {
     content: string
     senderId: number
   }
+  isForwarded?: boolean
 }
 
 export type MessagesResponse = {
@@ -53,6 +53,6 @@ export type MessageResponse = {
 
 export type AttachmentResponse = {
   success: boolean
-  data: MessageAttachment[]
+  data: MessageAttachmentType[]
   message?: string
 }

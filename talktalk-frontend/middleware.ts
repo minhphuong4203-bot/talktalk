@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { jwtDecode, JwtPayload } from 'jwt-decode'
 import { refreshAccessToken } from './actions/auth/refresh'
-import { setTokenToCookies } from '@/lib/cookies'
 
 // Route configurations
 const ROUTES = {
@@ -27,7 +26,21 @@ export async function middleware(request: NextRequest) {
 
   // Handle token refresh if needed
   if (accessToken && refreshToken) {
-    await handleTokenRefresh(accessToken, refreshToken, response)
+    const tokenRefreshResult = await handleTokenRefresh(accessToken, refreshToken, response)
+    if (tokenRefreshResult) {
+      response.cookies.set('accessToken', tokenRefreshResult.accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        sameSite: 'lax',
+      })
+      response.cookies.set('refreshToken', tokenRefreshResult.refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        sameSite: 'lax',
+      })
+    }
   }
 
   // Route protection logic
@@ -48,6 +61,7 @@ export async function middleware(request: NextRequest) {
 
 /**
  * Checks if token needs refresh and handles the refresh process
+ * Returns new tokens if refresh was performed, null otherwise
  */
 async function handleTokenRefresh(
   accessToken: string,
@@ -59,12 +73,19 @@ async function handleTokenRefresh(
 
     if (decoded?.exp && decoded.exp < Date.now() / 1000) {
       const { data } = await refreshAccessToken(refreshToken)
-      await setTokenToCookies(data.accessToken, data.refreshToken)
+      if (data?.accessToken && data?.refreshToken) {
+        return {
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken
+        }
+      }
     }
+    return null
   } catch (error) {
     console.error('Token decode error:', error)
     response.cookies.delete('accessToken')
     response.cookies.delete('refreshToken')
+    return null
   }
 }
 
