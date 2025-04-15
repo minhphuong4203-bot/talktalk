@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 class MessageModel {
   final int id;
   final String content;
@@ -41,44 +43,47 @@ class MessageModel {
     this.isMine = false,
   });
 
-  factory MessageModel.fromMap(Map<String, dynamic> map) {
+  factory MessageModel.fromMap(Map<String, dynamic> map, {int? currentUserId}) {
+    final senderId = map['senderId'] ?? 0;
+    
+    DateTime parseDateTime(dynamic date) {
+      if (date == null) return DateTime.now();
+      if (date is DateTime) return date;
+      
+      try {
+        return DateTime.parse(date);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+
     return MessageModel(
-      id: map['id'],
+      id: map['id'] ?? 0,
       content: map['content'] ?? '',
-      senderId: map['senderId'],
-      receiverId: map['receiverId'],
-      conversationId: map['conversationId'],
+      senderId: senderId,
+      receiverId: map['receiverId'] ?? 0,
+      conversationId: map['conversationId'] ?? 0,
       isRead: map['isRead'] ?? false,
       isDeleted: map['isDeleted'] ?? false,
       isEdited: map['isEdited'] ?? false,
-      deletedAt:
-          map['deletedAt'] != null ? DateTime.parse(map['deletedAt']) : null,
-      editedAt:
-          map['editedAt'] != null ? DateTime.parse(map['editedAt']) : null,
-      createdAt: DateTime.parse(map['createdAt']),
-      updatedAt: DateTime.parse(map['updatedAt']),
+      deletedAt: map['deletedAt'] != null ? parseDateTime(map['deletedAt']) : null,
+      editedAt: map['editedAt'] != null ? parseDateTime(map['editedAt']) : null,
+      createdAt: parseDateTime(map['createdAt']),
+      updatedAt: parseDateTime(map['updatedAt']),
       replyToId: map['replyToId'],
-      replyTo:
-          map['replyTo'] != null ? MessageModel.fromMap(map['replyTo']) : null,
+      replyTo: map['replyTo'] != null ? MessageModel.fromMap(map['replyTo']) : null,
       likeCount: map['likeCount'] ?? 0,
-      mediaAttachments:
-          (map['mediaAttachments'] as List?)
-              ?.map((attachment) => MessageAttachmentModel.fromMap(attachment))
-              .toList() ??
-          [],
-      sender:
-          map['sender'] != null
-              ? MessageUserModel.fromMap(map['sender'])
-              : null,
-      receiver:
-          map['receiver'] != null
-              ? MessageUserModel.fromMap(map['receiver'])
-              : null,
-      isMine: map['senderId'] == map['currentUserId'],
+      mediaAttachments: (map['mediaAttachments'] as List?)
+          ?.map((attachment) => MessageAttachmentModel.fromMap(attachment))
+          .toList() ?? [],
+      sender: map['sender'] != null ? MessageUserModel.fromMap(map['sender']) : null,
+      receiver: map['receiver'] != null ? MessageUserModel.fromMap(map['receiver']) : null,
+      isMine: currentUserId != null ? senderId == currentUserId : false,
     );
   }
 
   Map<String, dynamic> toMap() {
+    final DateFormat formatter = DateFormat('yyyy-MM-ddTHH:mm:ss');
     return {
       'id': id,
       'content': content,
@@ -88,78 +93,90 @@ class MessageModel {
       'isRead': isRead,
       'isDeleted': isDeleted,
       'isEdited': isEdited,
-      'deletedAt': deletedAt?.toIso8601String(),
-      'editedAt': editedAt?.toIso8601String(),
-      'createdAt': createdAt.toIso8601String(),
-      'updatedAt': updatedAt.toIso8601String(),
+      'deletedAt': deletedAt != null ? formatter.format(deletedAt!) : null,
+      'editedAt': editedAt != null ? formatter.format(editedAt!) : null,
+      'createdAt': formatter.format(createdAt),
+      'updatedAt': formatter.format(updatedAt),
       'replyToId': replyToId,
       'likeCount': likeCount,
+      'mediaAttachments': mediaAttachments.map((att) => att.toMap()).toList(),
     };
   }
 }
 
 class MessageAttachmentModel {
   final int id;
-  final int messageId;
   final String url;
-  final String? thumbnailUrl;
   final String? fileName;
-  final String? fileType;
+  final String fileType;
   final int? fileSize;
+  final String? thumbnailUrl;
 
   MessageAttachmentModel({
     required this.id,
-    required this.messageId,
     required this.url,
-    this.thumbnailUrl,
     this.fileName,
-    this.fileType,
+    required this.fileType,
     this.fileSize,
+    this.thumbnailUrl,
   });
 
   factory MessageAttachmentModel.fromMap(Map<String, dynamic> map) {
     return MessageAttachmentModel(
-      id: map['id'],
-      messageId: map['messageId'],
-      url: map['url'],
-      thumbnailUrl: map['thumbnailUrl'],
+      id: map['id'] ?? 0,
+      url: map['url'] ?? '',
       fileName: map['fileName'],
-      fileType: map['fileType'],
+      fileType: map['fileType'] ?? '',
       fileSize: map['fileSize'],
+      thumbnailUrl: map['thumbnailUrl'],
     );
   }
 
-  bool get isImage => fileType?.startsWith('image/') ?? false;
-  bool get isVideo => fileType?.startsWith('video/') ?? false;
-  bool get isAudio => fileType?.startsWith('audio/') ?? false;
-  bool get isFile => !isImage && !isVideo && !isAudio;
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'url': url,
+      'fileName': fileName,
+      'fileType': fileType,
+      'fileSize': fileSize,
+      'thumbnailUrl': thumbnailUrl,
+    };
+  }
+
+  // Getter cho loại tệp
+  bool get isImage => fileType.toLowerCase().startsWith('image/');
+  bool get isVideo => fileType.toLowerCase().startsWith('video/');
+  bool get isAudio => fileType.toLowerCase().startsWith('audio/');
 }
 
 class MessageUserModel {
   final int id;
   final String name;
   final String? avatar;
-  final String phoneNumber;
   final String email;
-  final String? bio;
 
   MessageUserModel({
     required this.id,
     required this.name,
     this.avatar,
-    required this.phoneNumber,
     required this.email,
-    this.bio,
   });
 
   factory MessageUserModel.fromMap(Map<String, dynamic> map) {
     return MessageUserModel(
-      id: map['id'],
+      id: map['id'] ?? 0,
       name: map['name'] ?? 'Unknown',
       avatar: map['avatar'],
-      phoneNumber: map['phoneNumber'] ?? '',
       email: map['email'] ?? '',
-      bio: map['bio'],
     );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'avatar': avatar,
+      'email': email,
+    };
   }
 }

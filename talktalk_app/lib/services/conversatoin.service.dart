@@ -20,25 +20,8 @@ class ConversationService {
       body: jsonEncode({'receiveId': receiveId}),
     );
 
-    final json = jsonDecode(response.body);
-
-    if (response.statusCode == 200) {
-      return json['data'];
-    } else {
-      throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
-    }
-  }
-
-  Future<Map<String, dynamic>?> startOrGetConversation(int receiveId) async {
-    final token = await _authService.getAccessToken();
-
-    final response = await http.post(
-      Uri.parse('$_baseUrl/conversations/new'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'receiveId': receiveId}),
+    print(
+      'Create conversation response: ${response.statusCode}, ${response.body}',
     );
 
     final json = jsonDecode(response.body);
@@ -47,31 +30,6 @@ class ConversationService {
       return json['data'];
     } else {
       throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
-    }
-  }
-
-  Future<Map<String, dynamic>> getOrCreateConversationWithUserId(
-    int userId,
-  ) async {
-    final token = await _authService.getAccessToken();
-
-    final response = await http.post(
-      Uri.parse('$_baseUrl/conversations/new'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'receiveId': userId}),
-    );
-
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
-      return json['data'];
-    } else {
-      throw Exception(
-        jsonDecode(response.body)['message'] ??
-            'Lỗi tạo hoặc lấy cuộc trò chuyện',
-      );
     }
   }
 
@@ -81,10 +39,7 @@ class ConversationService {
 
     final response = await http.get(
       Uri.parse('$_baseUrl/conversations/me'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
+      headers: {'Authorization': 'Bearer $token'},
     );
 
     if (response.statusCode == 200) {
@@ -98,26 +53,21 @@ class ConversationService {
     }
   }
 
-  // Lấy danh sách cuộc trò chuyện theo ID người dùng (không bắt buộc nếu không dùng)
-  Future<List<dynamic>> getConversationsByUserId(int userId) async {
+  // Lấy thông tin cuộc trò chuyện theo ID
+  Future<Map<String, dynamic>> getConversationById(int conversationId) async {
     final token = await _authService.getAccessToken();
 
     final response = await http.get(
-      Uri.parse('$_baseUrl/conversations/user/$userId'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
+      Uri.parse('$_baseUrl/conversations/$conversationId'),
+      headers: {'Authorization': 'Bearer $token'},
     );
 
+    final json = jsonDecode(response.body);
+
     if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
       return json['data'];
     } else {
-      final json = jsonDecode(response.body);
-      throw Exception(
-        json['message'] ?? 'Không thể lấy cuộc trò chuyện theo user',
-      );
+      throw Exception('Failed to load conversation');
     }
   }
 }

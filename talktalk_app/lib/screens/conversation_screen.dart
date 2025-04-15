@@ -1,8 +1,10 @@
-// conversation_screen.dart
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talktalk_app/screens/chat/chat.screen.dart';
+import 'package:talktalk_app/services/auth_service.dart';
 import 'package:talktalk_app/services/conversatoin.service.dart';
+import 'package:talktalk_app/services/socket.service.dart';
+import 'package:intl/intl.dart';
 import '../services/user.service.dart';
 import '../models/user.model.dart';
 
@@ -13,8 +15,11 @@ class ConversationsScreen extends StatefulWidget {
   State<ConversationsScreen> createState() => ConversationsScreenState();
 }
 
-class ConversationsScreenState extends State<ConversationsScreen> {
+class ConversationsScreenState extends State<ConversationsScreen> with WidgetsBindingObserver {
   final _userService = UserService();
+  final _authService = AuthService();
+  final _conversationService = ConversationService();
+  late SocketService _socketService;
   List<dynamic> _conversations = [];
   bool _isLoading = true;
   UserModel? user;
@@ -22,16 +27,38 @@ class ConversationsScreenState extends State<ConversationsScreen> {
   bool _isSearching = false;
   List<dynamic> _filteredConversations = [];
 
-  Future<void> reloadConversations() async {
-    await _fetchConversations();
-  }
-
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     fetchUserInfo();
     _fetchConversations();
     _searchController.addListener(_filterConversations);
+    _initializeSocket();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Khi ứng dụng được mở lại, cập nhật danh sách trò chuyện
+    if (state == AppLifecycleState.resumed) {
+      _fetchConversations();
+    }
+  }
+
+  void reloadConversations() {
+    _fetchConversations();
+  }
+
+  void _initializeSocket() async {
+    final token = await _authService.getAccessToken();
+    _socketService = SocketService(token: token);
+    await _socketService.connect();
+
+    // Lắng nghe sự kiện tin nhắn mới để cập nhật danh sách trò chuyện
+    _socketService.onMessageReceived((data) {
+      if (!mounted) return;
+      _fetchConversations();
+    });
   }
 
   void _filterConversations() {
@@ -46,19 +73,18 @@ class ConversationsScreenState extends State<ConversationsScreen> {
 
     setState(() {
       _isSearching = true;
-      _filteredConversations =
-          _conversations.where((conv) {
-            final otherUser = (conv['participants'] as List).firstWhere(
-              (u) => u['id'] != user?.id,
-              orElse: () => null,
-            );
-            final name = otherUser['name']?.toLowerCase() ?? '';
-            return name.contains(query);
-          }).toList();
+      _filteredConversations = _conversations.where((conv) {
+        final otherUser = (conv['participants'] as List).firstWhere(
+          (u) => u['id'] != user?.id,
+          orElse: () => null,
+        );
+        if (otherUser == null) return false;
+        final name = otherUser['name']?.toLowerCase() ?? '';
+        return name.contains(query);
+      }).toList();
     });
   }
 
-  // Lấy thông tin người dùng và danh sách cuộc trò chuyện
   Future<void> fetchUserInfo() async {
     try {
       final fetchedUser = await UserService().getMyProfile();
@@ -76,7 +102,18 @@ class ConversationsScreenState extends State<ConversationsScreen> {
 
   Future<void> _fetchConversations() async {
     try {
-      final data = await _userService.getConversations();
+      setState(() => _isLoading = true);
+      final data = await _conversationService.getMyConversations();
+      
+      // Sắp xếp theo tin nhắn mới nhất
+      data.sort((a, b) {
+        final aLastTime = a['lastMessage']?['createdAt'] ?? ''; 
+        final bLastTime = b['lastMessage']?['createdAt'] ?? '';
+        if (aLastTime.isEmpty) return 1;
+        if (bLastTime.isEmpty) return -1;
+        return DateTime.parse(bLastTime).compareTo(DateTime.parse(aLastTime));
+      });
+      
       setState(() {
         _conversations = data;
         _filteredConversations = data;
@@ -86,7 +123,7 @@ class ConversationsScreenState extends State<ConversationsScreen> {
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Lỗi khi tải danh sách trò chuyện'),
+          content: Text('Lỗi khi tải danh sách trò chuyện: $e'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -95,43 +132,102 @@ class ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.removeListener(_filterConversations);
     _searchController.dispose();
+    _socketService.disconnect();
     super.dispose();
   }
 
   void _onSelectFriend(Map friend) async {
-    final myId = user?.id;
-    final friendId = friend['id'];
-
-    final conversations = await ConversationService().getMyConversations();
-
-    Map? conversation = conversations.firstWhere(
-      (conv) =>
-          (conv['participants'] as List).any((u) => u['id'] == myId) &&
-          (conv['participants'] as List).any((u) => u['id'] == friendId),
-      orElse: () => null,
-    );
-
-    int conversationId;
-    if (conversation != null) {
-      conversationId = conversation['id'];
-    } else {
-      final newConv = await ConversationService().createConversation(friendId);
-      conversationId = newConv!['id'];
-      await _fetchConversations();
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder:
-            (_) => ChatScreen(
+    try {
+      final myId = user?.id;
+      final friendId = friend['id'];
+      
+      if (myId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Lỗi xác thực người dùng'))
+        );
+        return;
+      }
+      
+      setState(() => _isLoading = true);
+      
+      // Tìm cuộc trò chuyện hiện có
+      Map? existingConversation;
+      for (var conv in _conversations) {
+        final participants = conv['participants'] as List;
+        if (participants.length == 2) {
+          final userIds = participants.map((p) => p['id']).toList();
+          if (userIds.contains(myId) && userIds.contains(friendId)) {
+            existingConversation = conv;
+            break;
+          }
+        }
+      }
+      
+      int conversationId;
+      if (existingConversation != null) {
+        conversationId = existingConversation['id'];
+        print('Sử dụng cuộc trò chuyện hiện có: $conversationId');
+      } else {
+        print('Tạo cuộc trò chuyện mới với $friendId');
+        final newConv = await _conversationService.createConversation(friendId);
+        if (newConv == null) {
+          throw Exception('Không thể tạo cuộc trò chuyện');
+        }
+        conversationId = newConv['id'];
+        await _fetchConversations();
+      }
+      
+      setState(() => _isLoading = false);
+      
+      // Điều hướng đến màn hình chat
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatScreen(
               conversationId: conversationId,
               receiverUser: Map<String, dynamic>.from(friend),
             ),
-      ),
-    );
+          ),
+        ).then((_) => _fetchConversations());
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi: $e')),
+      );
+    }
+  }
+
+  String timeAgo(String isoDate) {
+    if (isoDate.isEmpty) return '';
+
+    try {
+      final date = DateTime.parse(isoDate);
+      final now = DateTime.now();
+      final difference = now.difference(date);
+
+      if (difference.inDays > 0) {
+        if (difference.inDays == 1) return 'Hôm qua';
+        
+        if (difference.inDays < 7) {
+          return DateFormat('EEEE').format(date);
+        }
+        
+        return DateFormat('dd/MM/yyyy').format(date);
+      } else if (difference.inHours > 0) {
+        return '${difference.inHours} giờ trước';
+      } else if (difference.inMinutes > 0) {
+        return '${difference.inMinutes} phút trước';
+      } else {
+        return 'Vừa xong';
+      }
+    } catch (e) {
+      return '';
+    }
   }
 
   @override
@@ -145,7 +241,6 @@ class ConversationsScreenState extends State<ConversationsScreen> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: false,
-        elevation: 0,
         actions: [
           IconButton(
             icon: Icon(Icons.search, color: colorScheme.primary),
@@ -158,12 +253,25 @@ class ConversationsScreenState extends State<ConversationsScreen> {
               );
             },
           ),
+          IconButton(
+            icon: Icon(Icons.person_add, color: colorScheme.primary),
+            onPressed: () async {
+              final prefs = await SharedPreferences.getInstance();
+              final token = prefs.getString('token');
+              if (token != null && mounted) {
+                Navigator.pushNamed(
+                  context,
+                  '/add-friend',
+                  arguments: {'accessToken': token},
+                ).then((_) => _fetchConversations());
+              }
+            },
+          ),
         ],
       ),
-      body:
-          _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : _buildConversationsList(),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _buildConversationsList(),
     );
   }
 
@@ -202,7 +310,7 @@ class ConversationsScreenState extends State<ConversationsScreen> {
                       context,
                       '/add-friend',
                       arguments: {'accessToken': token},
-                    );
+                    ).then((_) => _fetchConversations());
                   }
                 },
                 icon: const Icon(Icons.person_add),
@@ -224,8 +332,7 @@ class ConversationsScreenState extends State<ConversationsScreen> {
       onRefresh: _fetchConversations,
       child: ListView.separated(
         itemCount: displayList.length,
-        separatorBuilder:
-            (context, index) => const Divider(height: 1, indent: 72),
+        separatorBuilder: (context, index) => const Divider(height: 1, indent: 72),
         itemBuilder: (context, index) {
           final conv = displayList[index];
           final otherUser = (conv['participants'] as List).firstWhere(
@@ -234,39 +341,32 @@ class ConversationsScreenState extends State<ConversationsScreen> {
           );
 
           if (otherUser == null) {
-            return const SizedBox.shrink();
+            return Container(); // Skip if no other user found
           }
 
-          final hasUnread =
-              conv['unreadCount'] != null && conv['unreadCount'] > 0;
+          final messageContent = _getMessageContent(conv);
+          final hasUnread = _hasUnreadMessages(conv);
 
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 8,
             ),
-            leading: Hero(
-              tag: 'avatar_${otherUser['id']}',
-              child: CircleAvatar(
-                backgroundColor: colorScheme.primary.withOpacity(0.1),
-                backgroundImage:
-                    otherUser['avatar'] != null
-                        ? NetworkImage(otherUser['avatar'])
-                        : null,
-                child:
-                    otherUser['avatar'] == null
-                        ? Text(
-                          (otherUser['name'] ?? 'U')
-                              .substring(0, 1)
-                              .toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary,
-                          ),
-                        )
-                        : null,
-              ),
+            leading: CircleAvatar(
+              backgroundColor: colorScheme.primary.withOpacity(0.1),
+              backgroundImage: otherUser['avatar'] != null
+                  ? NetworkImage(otherUser['avatar'])
+                  : null,
+              child: otherUser['avatar'] == null
+                  ? Text(
+                      (otherUser['name'] ?? 'U').substring(0, 1).toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.primary,
+                      ),
+                    )
+                  : null,
             ),
             title: Text(
               otherUser['name'] ?? 'Chưa có tên',
@@ -279,16 +379,17 @@ class ConversationsScreenState extends State<ConversationsScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    conv['lastMessage']?['content'] ?? 'Chưa có tin nhắn',
+                    messageContent,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color:
-                          hasUnread
-                              ? colorScheme.onSurface
-                              : colorScheme.onSurface.withOpacity(0.6),
-                      fontWeight:
-                          hasUnread ? FontWeight.w500 : FontWeight.normal,
+                      color: hasUnread
+                          ? colorScheme.onSurface
+                          : colorScheme.onSurface.withOpacity(0.6),
+                      fontWeight: hasUnread ? FontWeight.w500 : FontWeight.normal,
+                      fontStyle: conv['lastMessage']?['isDeleted'] == true 
+                          ? FontStyle.italic 
+                          : FontStyle.normal,
                     ),
                   ),
                 ),
@@ -343,18 +444,39 @@ class ConversationsScreenState extends State<ConversationsScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder:
-                      (_) => ChatScreen(
-                        conversationId: conv['id'],
-                        receiverUser: receiverUser,
-                      ),
+                  builder: (_) => ChatScreen(
+                    conversationId: conv['id'],
+                    receiverUser: receiverUser,
+                  ),
                 ),
-              );
+              ).then((_) => _fetchConversations());
             },
           );
         },
       ),
     );
+  }
+
+  String _getMessageContent(Map conversation) {
+    final lastMessage = conversation['lastMessage'];
+    if (lastMessage == null) {
+      return 'Chưa có tin nhắn';
+    }
+
+    if (lastMessage['isDeleted'] == true) {
+      return 'Tin nhắn đã bị xóa';
+    }
+
+    if ((lastMessage['mediaAttachments'] as List?)?.isNotEmpty == true) {
+      return '[Tệp đính kèm]';
+    }
+
+    return lastMessage['content'] ?? '';
+  }
+
+  bool _hasUnreadMessages(Map conversation) {
+    final unreadCount = conversation['unreadCount'] ?? 0;
+    return unreadCount > 0;
   }
 
   Widget _buildSearchSheet(BuildContext context) {
@@ -386,98 +508,90 @@ class ConversationsScreenState extends State<ConversationsScreen> {
                 decoration: InputDecoration(
                   hintText: 'Tìm kiếm cuộc trò chuyện',
                   prefixIcon: const Icon(Icons.search),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _searchController.clear();
-                    },
-                  ),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                          },
+                        )
+                      : null,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
+                    borderRadius: BorderRadius.circular(30),
                   ),
-                  filled: true,
-                  fillColor: Colors.grey.withOpacity(0.1),
                 ),
               ),
               const SizedBox(height: 16),
               Expanded(
-                child:
-                    _filteredConversations.isEmpty
-                        ? Center(
-                          child: Text(
-                            'Không tìm thấy kết quả',
-                            style: TextStyle(fontSize: 16, color: Colors.grey),
-                          ),
-                        )
-                        : ListView.builder(
-                          controller: scrollController,
-                          itemCount: _filteredConversations.length,
-                          itemBuilder: (context, index) {
-                            final conv = _filteredConversations[index];
-                            final otherUser = Map<String, dynamic>.from(
-                              (conv['participants'] as List).firstWhere(
+                child: _filteredConversations.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.search_off,
+                              size: 64,
+                              color: Colors.grey.withOpacity(0.5),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Không tìm thấy kết quả',
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withOpacity(0.7),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: scrollController,
+                        itemCount: _filteredConversations.length,
+                        itemBuilder: (context, index) {
+                          final conv = _filteredConversations[index];
+                          final otherUser = (conv['participants'] as List)
+                              .firstWhere(
                                 (u) => u['id'] != user?.id,
                                 orElse: () => <String, dynamic>{},
-                              ),
-                            );
+                              );
 
-                            return ListTile(
-                              leading: CircleAvatar(
-                                backgroundImage:
-                                    otherUser['avatar'] != null
-                                        ? NetworkImage(otherUser['avatar'])
-                                        : null,
-                                child:
-                                    otherUser['avatar'] == null
-                                        ? Text(
-                                          (otherUser['name'] ?? 'U')
-                                              .substring(0, 1)
-                                              .toUpperCase(),
-                                        )
-                                        : null,
-                              ),
-                              title: Text(otherUser['name'] ?? 'Chưa có tên'),
-                              onTap: () {
-                                Navigator.pop(context); // Đóng sheet tìm kiếm
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder:
-                                        (_) => ChatScreen(
-                                          conversationId: conv['id'],
-                                          receiverUser: otherUser,
-                                        ),
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundImage: otherUser['avatar'] != null
+                                  ? NetworkImage(otherUser['avatar'])
+                                  : null,
+                              child: otherUser['avatar'] == null
+                                  ? Text(
+                                      (otherUser['name'] ?? 'U')
+                                          .substring(0, 1)
+                                          .toUpperCase(),
+                                    )
+                                  : null,
+                            ),
+                            title: Text(otherUser['name'] ?? 'Chưa có tên'),
+                            onTap: () {
+                              Navigator.pop(context); // Đóng sheet tìm kiếm
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ChatScreen(
+                                    conversationId: conv['id'],
+                                    receiverUser: otherUser,
                                   ),
-                                );
-                              },
-                            );
-                          },
-                        ),
+                                ),
+                              ).then((_) => _fetchConversations());
+                            },
+                          );
+                        },
+                      ),
               ),
             ],
           ),
         );
       },
     );
-  }
-
-  String timeAgo(String isoDate) {
-    if (isoDate.isEmpty) return '';
-
-    try {
-      final date = DateTime.parse(isoDate);
-      final now = DateTime.now();
-      final diff = now.difference(date);
-
-      if (diff.inMinutes < 1) return 'Vừa xong';
-      if (diff.inMinutes < 60) return '${diff.inMinutes} phút trước';
-      if (diff.inHours < 24) return '${diff.inHours} giờ trước';
-      if (diff.inDays < 7) return '${diff.inDays} ngày trước';
-
-      return '${date.day}/${date.month}/${date.year}';
-    } catch (e) {
-      return '';
-    }
   }
 }
