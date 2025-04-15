@@ -139,11 +139,29 @@ export function ChatPanel({
       }
     }
 
+    // Listen for message deletion for sender only
+    const handleMessageDeletedForSender = (data: { messageId: number; conversationId: number; userId: number }) => {
+      if (data.conversationId === conversationId && data.userId === user.id) {
+        // Remove the message that was deleted for the sender from the UI
+        setMessages(prev => prev.filter(message => message.id !== data.messageId))
+      }
+    }
+
+    // Listen for message deletion for receiver only
+    const handleMessageDeletedForReceiver = (data: { messageId: number; conversationId: number; userId: number }) => {
+      if (data.conversationId === conversationId && data.userId === user.id) {
+        // Remove the message that was deleted for the receiver from the UI
+        setMessages(prev => prev.filter(message => message.id !== data.messageId))
+      }
+    }
+
     socket.on('new_message', handleNewMessage)
     socket.on('user_typing', handleTyping)
     socket.on('messages_read', handleMessagesRead)
     socket.on('message_unsent', handleMessageUnsent)
     socket.on('message_deleted', handleMessageDeleted)
+    socket.on('message_deleted_for_sender', handleMessageDeletedForSender)
+    socket.on('message_deleted_for_receiver', handleMessageDeletedForReceiver)
 
     return () => {
       socket.off('new_message', handleNewMessage)
@@ -151,6 +169,8 @@ export function ChatPanel({
       socket.off('messages_read', handleMessagesRead)
       socket.off('message_unsent', handleMessageUnsent)
       socket.off('message_deleted', handleMessageDeleted)
+      socket.off('message_deleted_for_sender', handleMessageDeletedForSender)
+      socket.off('message_deleted_for_receiver', handleMessageDeletedForReceiver)
     }
   }, [socket, isConnected, conversationId, user.id])
 
@@ -316,6 +336,22 @@ export function ChatPanel({
                           <MessageActionsMenu 
                             messageId={message.id}
                             isDeleted={message.isDeleted || false}
+                            isSender={true}
+                          />
+                        </div>
+                      )}
+
+                      {/* Message actions menu for received messages */}
+                      {!isCurrentUserMessage && (
+                        <div
+                          className={cn(
+                            'opacity-0 group-hover:opacity-100 transition-opacity ml-1 order-last'
+                          )}
+                        >
+                          <MessageActionsMenu 
+                            messageId={message.id}
+                            isDeleted={message.isDeleted || false}
+                            isSender={false}
                           />
                         </div>
                       )}
