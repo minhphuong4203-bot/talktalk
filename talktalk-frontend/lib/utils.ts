@@ -9,9 +9,10 @@ export function cn(...inputs: ClassValue[]) {
 
 export const formatMessageTime = (time: Date) => {
   if (isToday(time)) {
-    return format(time, 'HH:mm a')
+    // Use either HH:mm (24-hour format) or h:mm a (12-hour format with AM/PM)
+    return format(time, 'h:mm a')
   } else if (isYesterday(time)) {
-    return format(time, 'Yesterday')
+    return 'Yesterday'
   } else {
     return format(time, 'dd/MM/yyyy')
   }
