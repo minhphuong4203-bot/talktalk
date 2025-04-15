@@ -1,5 +1,6 @@
 'use client'
 
+import { getConversations } from '@/actions/conversation'
 import { MessageForm } from '@/app/chat/_components/message-form'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -7,21 +8,13 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { cn, formatMessageTime } from '@/lib/utils'
-import { Message, MessagesResponse, User, MessageAttachmentType, Conversation } from '@/types'
-import { CornerUpRight, ForwardIcon, MoreHorizontal, Video } from 'lucide-react'
-import Image from 'next/image'
+import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
+import { CornerUpRight, ForwardIcon, Video } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ForwardMessageDialog } from './forward-message-dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { getConversations } from '@/actions/conversation'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { MessageAttachmentView } from './message-attachment-view'
-import { MessageBubble } from './message-bubble'
+import { QuickEmojiBar } from './quick-emoji-bar'
+import { MessageActionsMenu } from './message-actions-menu'
 
 interface ChatPanelProps {
   conversationId: number
@@ -125,31 +118,39 @@ export function ChatPanel({
         )
       }
     }
-    
-    // Listen for message removal updates
-    const handleMessageRemoved = (data: { messageId: number; conversationId: number }) => {
+
+    // Listen for message unsend updates (soft delete)
+    const handleMessageUnsent = (data: { messageId: number; conversationId: number }) => {
       if (data.conversationId === conversationId) {
-        // Update removed message in the UI
+        // Update unsent message in the UI
         setMessages(prev =>
           prev.map(message =>
-            message.id === data.messageId
-              ? { ...message, isDeleted: true }
-              : message
+            message.id === data.messageId ? { ...message, isDeleted: true } : message
           )
         )
+      }
+    }
+
+    // Listen for message deletion updates (permanent delete)
+    const handleMessageDeleted = (data: { messageId: number; conversationId: number }) => {
+      if (data.conversationId === conversationId) {
+        // Remove the deleted message from the UI completely
+        setMessages(prev => prev.filter(message => message.id !== data.messageId))
       }
     }
 
     socket.on('new_message', handleNewMessage)
     socket.on('user_typing', handleTyping)
     socket.on('messages_read', handleMessagesRead)
-    socket.on('message_removed', handleMessageRemoved)
+    socket.on('message_unsent', handleMessageUnsent)
+    socket.on('message_deleted', handleMessageDeleted)
 
     return () => {
       socket.off('new_message', handleNewMessage)
       socket.off('user_typing', handleTyping)
       socket.off('messages_read', handleMessagesRead)
-      socket.off('message_removed', handleMessageRemoved)
+      socket.off('message_unsent', handleMessageUnsent)
+      socket.off('message_deleted', handleMessageDeleted)
     }
   }, [socket, isConnected, conversationId, user.id])
 
@@ -271,6 +272,18 @@ export function ChatPanel({
                     )}
                   >
                     <div className='group relative flex items-end'>
+                      {/* Quick emoji bar for hovering messages */}
+                      {/* <div className='absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity z-10'>
+                        <QuickEmojiBar
+                          onEmojiSelect={emoji => {
+                            handleSendMessage({
+                              content: emoji,
+                              conversationId,
+                            })
+                          }}
+                        />
+                      </div> */}
+
                       {/* Forward button on hover - show for all messages */}
                       <div
                         className={cn(
@@ -293,19 +306,83 @@ export function ChatPanel({
                         />
                       </div>
 
-                      <MessageBubble
-                        id={message.id}
-                        content={message.content}
-                        isMe={isCurrentUserMessage}
-                        sender={{
-                          name: message.sender?.name || 'Unknown',
-                          avatar: message.sender?.avatar || './profile-default.svg'
-                        }}
-                        timestamp={message.createdAt}
-                        isRead={message.isRead}
-                        mediaAttachments={message.mediaAttachments}
-                        isDeleted={message.isDeleted}
-                      />
+                      {/* Message actions menu - only show for current user's messages */}
+                      {isCurrentUserMessage && (
+                        <div
+                          className={cn(
+                            'opacity-0 group-hover:opacity-100 transition-opacity mr-1 order-first'
+                          )}
+                        >
+                          <MessageActionsMenu 
+                            messageId={message.id}
+                            isDeleted={message.isDeleted || false}
+                          />
+                        </div>
+                      )}
+
+                      <div
+                        className={cn(
+                          'rounded-lg p-3',
+                          isCurrentUserMessage
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-gray-100 dark:bg-gray-700'
+                        )}
+                      >
+                        <div className='w-full'>
+                          {/* Forwarded message indicator */}
+                          {message.isForwarded && (
+                            <div className='flex items-center text-xs opacity-80 mb-1'>
+                              <ForwardIcon size={12} className='mr-1' />
+                              <span>Forwarded message</span>
+                            </div>
+                          )}
+
+                          <div className={cn('flex items-start', !isCurrentUserMessage && 'gap-2')}>
+                            {!isCurrentUserMessage && (
+                              <Avatar className='h-6 w-6 shrink-0'>
+                                <AvatarImage
+                                  src={message.sender?.avatar || './profile-default.svg'}
+                                  alt='Sender'
+                                />
+                              </Avatar>
+                            )}
+
+                            <div>
+                              {message.isDeleted ? (
+                                <p className="italic text-gray-300 text-sm">
+                                  This message was unsent
+                                </p>
+                              ) : (
+                                <>
+                                  <p>{message.content}</p>
+
+                                  {message.mediaAttachments && message.mediaAttachments.length > 0 && (
+                                    <div className='mt-2 flex flex-wrap gap-2'>
+                                      {message.mediaAttachments.map((attachment, index) => (
+                                        <MessageAttachmentView
+                                          key={index}
+                                          url={attachment.url}
+                                          fileName={attachment.fileName}
+                                          fileType={attachment.fileType}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className='flex justify-between items-center mt-1'>
+                            <p className='text-xs opacity-70'>
+                              {formatMessageTime(new Date(message.createdAt))}
+                            </p>
+                            {isCurrentUserMessage && (
+                              <span className='text-xs px-1'>{message.isRead ? '✓✓' : '✓'}</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )

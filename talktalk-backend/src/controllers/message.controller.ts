@@ -41,7 +41,7 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
     const messages = await db.message.findMany({
       where: {
         conversationId: Number(conversationId),
-        isDeleted: false,
+        // Include all messages, including those marked as deleted (unsent)
       },
       include: {
         sender: {
@@ -324,7 +324,7 @@ export const forwardMessage = async (req: CustomRequest, res: Response) => {
 export const deleteMessageById = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { messageId } = req.params // Giả sử messageId được truyền qua URL params
+    const { messageId } = req.params
 
     // Kiểm tra xem người dùng đã đăng nhập chưa
     if (!userId) {
@@ -355,7 +355,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    // Kiểm tra xem tin nhắn tồn tại
+    // Kiểm tra xem tin nhắn có tồn tại
     if (!message) {
       return sendBadRequestResponse(res, 'Message not found')
     }
@@ -381,7 +381,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
           id: {
             not: message.id,
           },
-          isDeleted: false, // Chỉ lấy tin nhắn chưa bị xóa
+          isDeleted: false,
         },
         orderBy: {
           createdAt: 'desc',
@@ -395,7 +395,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
         },
         data: {
           lastMessageId: previousMessage ? previousMessage.id : null,
-          updatedAt: new Date(), // Cập nhật thời gian cuộc hội thoại
+          updatedAt: new Date(),
         },
       })
     }
@@ -407,6 +407,12 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       },
     })
 
+    // Emit socket event to notify clients about the deleted message
+    io.emit('message_deleted', {
+      messageId: parseInt(messageId),
+      conversationId: message.conversationId,
+    })
+
     // Trả về phản hồi thành công
     sendSuccessResponse(res, null, 'Message deleted successfully')
   } catch (error) {
@@ -415,7 +421,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
   }
 }
 
-export const removeMessageById = async (req: CustomRequest, res: Response) => {
+export const unsendMessageById = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
     const { messageId } = req.params
@@ -457,7 +463,7 @@ export const removeMessageById = async (req: CustomRequest, res: Response) => {
 
     // Check if user is the sender of the message
     if (message.senderId !== userId) {
-      return sendUnauthorizedResponse(res, 'You are not authorized to remove this message')
+      return sendUnauthorizedResponse(res, 'You are not authorized to unsend this message')
     }
 
     // Check if user is a participant in the conversation
@@ -506,22 +512,22 @@ export const removeMessageById = async (req: CustomRequest, res: Response) => {
       data: {
         isDeleted: true,
         deletedAt: now,
-        content: 'This message has been removed', // Replace the content
+        content: 'This message has been unsent', // Replace the content
         updatedAt: now, // Also update the updatedAt timestamp
       },
     })
 
-    // Emit socket event to notify clients about the removed message
-    io.emit('message_removed', {
+    // Emit socket event to notify clients about the unsent message
+    io.emit('message_unsent', {
       messageId: parseInt(messageId),
       conversationId: message.conversationId,
     })
 
     // Return success response
-    sendSuccessResponse(res, null, 'Message removed successfully')
+    sendSuccessResponse(res, null, 'Message unsent successfully')
   } catch (error) {
-    console.error('Remove message error:', error)
-    sendErrorResponse(res, 'Failed to remove message')
+    console.error('Unsend message error:', error)
+    sendErrorResponse(res, 'Failed to unsend message')
   }
 }
 

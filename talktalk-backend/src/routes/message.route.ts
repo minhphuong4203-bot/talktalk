@@ -6,7 +6,7 @@ import {
   forwardMessage,
   deleteMessageById,
   likeMessage,
-  removeMessageById,
+  unsendMessageById,
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -376,10 +376,10 @@ router.delete('/delete/:messageId', protectAuth, deleteMessageById)
 
 /**
  * @swagger
- * /api/messages/remove/{messageId}:
+ * /api/messages/unsend/{messageId}:
  *   put:
- *     summary: Remove a message by ID (soft delete)
- *     description: Soft-deletes a specific message by marking it as removed without actually deleting it from the database. The authenticated user must be the sender and a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     summary: Unsend a message by ID (soft delete)
+ *     description: Soft-deletes a specific message by marking it as unsent without actually deleting it from the database. The authenticated user must be the sender and a participant in the conversation. Requires a valid JWT token in the Authorization header.
  *     tags: [Messages]
  *     security:
  *       - bearerAuth: []
@@ -389,10 +389,10 @@ router.delete('/delete/:messageId', protectAuth, deleteMessageById)
  *         required: true
  *         schema:
  *           type: integer
- *         description: The ID of the message to remove
+ *         description: The ID of the message to unsend
  *     responses:
  *       200:
- *         description: Message removed successfully
+ *         description: Message unsent successfully
  *         content:
  *           application/json:
  *             schema:
@@ -403,7 +403,7 @@ router.delete('/delete/:messageId', protectAuth, deleteMessageById)
  *                   example: true
  *                 message:
  *                   type: string
- *                   example: Message removed successfully
+ *                   example: Message unsent successfully
  *                 data:
  *                   type: null
  *       400:
@@ -431,7 +431,7 @@ router.delete('/delete/:messageId', protectAuth, deleteMessageById)
  *                   example: false
  *                 message:
  *                   type: string
- *                   example: You are not authorized to remove this message
+ *                   example: You are not authorized to unsend this message
  *       500:
  *         description: Server error
  *         content:
@@ -444,9 +444,9 @@ router.delete('/delete/:messageId', protectAuth, deleteMessageById)
  *                   example: false
  *                 message:
  *                   type: string
- *                   example: Failed to remove message
+ *                   example: Failed to unsend message
  */
-router.put('/remove/:messageId', protectAuth, removeMessageById)
+router.put('/unsend/:messageId', protectAuth, unsendMessageById)
 
 /**
  * @swagger

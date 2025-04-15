@@ -2,7 +2,12 @@
 
 import http from '@/lib/http'
 import { revalidateTag } from 'next/cache'
-import { AttachmentResponse, MessageAttachmentType, MessageResponse, MessagesResponse } from '@/types'
+import {
+  AttachmentResponse,
+  MessageAttachmentType,
+  MessageResponse,
+  MessagesResponse,
+} from '@/types'
 
 export async function getMessagesByConversationId(
   conversationId: number,
@@ -47,10 +52,18 @@ export async function forwardMessage(data: { messageId: number; receiverId: numb
   return payload
 }
 
-export async function removeMessage(messageId: number) {
+export async function unsendMessage(messageId: number) {
   const { payload } = await http.put<{ success: boolean; message: string }>(
-    `/messages/remove/${messageId}`,
+    `/messages/unsend/${messageId}`,
     JSON.stringify({})
+  )
+  revalidateTag('messages')
+  return payload
+}
+
+export async function deleteMessage(messageId: number) {
+  const { payload } = await http.delete<{ success: boolean; message: string }>(
+    `/messages/delete/${messageId}`
   )
   revalidateTag('messages')
   return payload
