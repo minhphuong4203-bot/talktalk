@@ -21,6 +21,7 @@ import {
 import { getConversations } from '@/actions/conversation'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { MessageAttachmentView } from './message-attachment-view'
+import { QuickEmojiBar } from './quick-emoji-bar'
 
 interface ChatPanelProps {
   conversationId: number
@@ -254,6 +255,18 @@ export function ChatPanel({
                     )}
                   >
                     <div className='group relative flex items-end'>
+                      {/* Quick emoji bar for hovering messages */}
+                      <div className="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                        <QuickEmojiBar 
+                          onEmojiSelect={(emoji) => {
+                            handleSendMessage({
+                              content: emoji,
+                              conversationId,
+                            });
+                          }}
+                        />
+                      </div>
+
                       {/* Forward button on hover - show for all messages */}
                       <div
                         className={cn(
@@ -304,7 +317,12 @@ export function ChatPanel({
                             )}
 
                             <div>
-                              <p>{message.content}</p>
+                              <p className={cn(
+                                // Make emoji-only messages larger (1-3 emojis)
+                                message.content.length <= 3 && /^(\p{Emoji}|\s)+$/u.test(message.content) 
+                                  ? 'text-3xl' 
+                                  : ''
+                              )}>{message.content}</p>
 
                               {message.mediaAttachments && message.mediaAttachments.length > 0 && (
                                 <div className='mt-2 flex flex-wrap gap-2'>
