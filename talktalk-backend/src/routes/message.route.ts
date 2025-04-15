@@ -3,6 +3,7 @@ import {
   getMessagesByConversationId,
   sendMessage,
   uploadMultipleMessageAttachments,
+  forwardMessage,
   deleteMessageById,
   likeMessage,
   removeMessageById,
@@ -248,6 +249,56 @@ router.post(
   upload.array('files', 10),
   uploadMultipleMessageAttachments
 )
+
+/**
+ * @swagger
+ * /api/messages/forward:
+ *   post:
+ *     summary: Forward a message to another conversation/user
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - messageId
+ *               - receiverId
+ *             properties:
+ *               messageId:
+ *                 type: integer
+ *                 description: The ID of the message to forward
+ *                 example: 123
+ *               receiverId:
+ *                 type: integer
+ *                 description: The ID of the recipient user
+ *                 example: 2
+ *     responses:
+ *       200:
+ *         description: Message forwarded successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Message'
+ *       400:
+ *         description: Invalid request data
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: Message not found
+ *       500:
+ *         description: Server error
+ */
+router.post('/forward', protectAuth, forwardMessage)
 
 /**
  * @swagger

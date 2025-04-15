@@ -29,6 +29,7 @@ export type Message = {
     content: string
     senderId: number
   }
+  isForwarded?: boolean
 }
 
 export type MessagesResponse = {

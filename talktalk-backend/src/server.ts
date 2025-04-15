@@ -7,6 +7,7 @@ import { specs } from '@/configs/swagger'
 import { db } from '@/lib/db'
 import { Server } from 'socket.io'
 import { setupSocketHandlers } from '@/configs/socket'
+import { setSocketIO } from '@/lib/socket'
 import authRoutes from '@/routes/auth.routes'
 import userRoutes from '@/routes/user.routes'
 import conversationRoutes from '@/routes/conversation.route'
@@ -64,7 +65,13 @@ app.use('/api/conversations', conversationRoutes)
 app.use('/api/messages', messageRoutes)
 
 // Setup Socket.io
-setupSocketHandlers(io, db)
+const socketServer = setupSocketHandlers(io, db)
+setSocketIO(socketServer)
+
+// Make onlineUsers accessible globally for other modules
+declare global {
+  var onlineUsers: Array<{ socketId: string; userId: number }>
+}
 
 // Health check endpoint
 app.get('/health', (req, res) => res.status(200).json({ message: 'Server is running' }))

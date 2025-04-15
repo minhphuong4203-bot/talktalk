@@ -7,9 +7,19 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { cn, formatMessageTime } from '@/lib/utils'
-import type { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
-import { Video } from 'lucide-react'
+import { Message, MessagesResponse, User, MessageAttachmentType, Conversation } from '@/types'
+import { CornerUpRight, ForwardIcon, MoreHorizontal, Video } from 'lucide-react'
+import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
+import { ForwardMessageDialog } from './forward-message-dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { getConversations } from '@/actions/conversation'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageBubble } from './message-bubble'
 
@@ -32,6 +42,7 @@ export function ChatPanel({
   const [loading, setLoading] = useState(false)
   const [isTyping, setIsTyping] = useState(false)
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
+  const [conversations, setConversations] = useState<any[]>([])
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -52,6 +63,28 @@ export function ChatPanel({
       setMessages(prev => [...prev, message])
     },
   })
+
+  // Fetch conversations for the forward message functionality
+  useEffect(() => {
+    const fetchConversations = async () => {
+      try {
+        const response = await getConversations()
+        if (response.success) {
+          setConversations(
+            response.data.map(conversation => ({
+              id: conversation.id,
+              participants: conversation.participants,
+              currentUserId: user.id,
+            }))
+          )
+        }
+      } catch (error) {
+        console.error('Error fetching conversations:', error)
+      }
+    }
+
+    fetchConversations()
+  }, [user.id])
 
   // Set up socket event listeners
   useEffect(() => {
@@ -225,39 +258,77 @@ export function ChatPanel({
             </div>
           ) : (
             <div className='flex flex-col space-y-2'>
-              {messages.map(message => (
-                <MessageBubble
-                  key={message.id}
-                  id={message.id}
-                  content={message.content}
-                  isMe={message.senderId === user.id}
-                  sender={{
-                    name: message.sender?.name || 'Unknown',
-                    avatar: message.sender?.avatar || './profile-default.svg'
-                  }}
-                  timestamp={message.createdAt}
-                  isRead={message.isRead}
-                  mediaAttachments={message.mediaAttachments}
-                  isDeleted={message.isDeleted}
-                />
-              ))}
+              {messages.map(message => {
+                // Determine if the message is sent by the current user
+                const isCurrentUserMessage = message.senderId === user.id
+
+                return (
+                  <div
+                    key={message.id}
+                    className={cn(
+                      'flex w-full',
+                      isCurrentUserMessage ? 'justify-end' : 'justify-start'
+                    )}
+                  >
+                    <div className='group relative flex items-end'>
+                      {/* Forward button on hover - show for all messages */}
+                      <div
+                        className={cn(
+                          'opacity-0 group-hover:opacity-100 transition-opacity',
+                          isCurrentUserMessage ? 'mr-1 order-first' : 'ml-1 order-last'
+                        )}
+                      >
+                        <ForwardMessageDialog
+                          messageId={message.id}
+                          conversations={conversations}
+                          trigger={
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='h-6 w-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700'
+                            >
+                              <CornerUpRight size={12} />
+                            </Button>
+                          }
+                        />
+                      </div>
+
+                      <MessageBubble
+                        id={message.id}
+                        content={message.content}
+                        isMe={isCurrentUserMessage}
+                        sender={{
+                          name: message.sender?.name || 'Unknown',
+                          avatar: message.sender?.avatar || './profile-default.svg'
+                        }}
+                        timestamp={message.createdAt}
+                        isRead={message.isRead}
+                        mediaAttachments={message.mediaAttachments}
+                        isDeleted={message.isDeleted}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
 
               {/* Typing indicator */}
               {isTyping && (
-                <div className='self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]'>
-                  <div className='flex gap-1'>
-                    <div
-                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
-                      style={{ animationDelay: '0ms' }}
-                    ></div>
-                    <div
-                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
-                      style={{ animationDelay: '150ms' }}
-                    ></div>
-                    <div
-                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
-                      style={{ animationDelay: '300ms' }}
-                    ></div>
+                <div className='flex justify-start'>
+                  <div className='self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]'>
+                    <div className='flex gap-1'>
+                      <div
+                        className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
+                        style={{ animationDelay: '0ms' }}
+                      ></div>
+                      <div
+                        className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
+                        style={{ animationDelay: '150ms' }}
+                      ></div>
+                      <div
+                        className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
+                        style={{ animationDelay: '300ms' }}
+                      ></div>
+                    </div>
                   </div>
                 </div>
               )}
