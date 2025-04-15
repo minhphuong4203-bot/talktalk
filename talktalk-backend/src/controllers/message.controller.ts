@@ -9,6 +9,7 @@ import {
 } from '@/utils/apiResponse'
 import { MediaAttachment, sendMessageSchema } from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
+import { io } from '@/server'
 
 export const getMessagesByConversationId = async (req: CustomRequest, res: Response) => {
   try {
@@ -394,6 +395,12 @@ export const removeMessageById = async (req: CustomRequest, res: Response) => {
         content: 'This message has been removed', // Replace the content
         updatedAt: now, // Also update the updatedAt timestamp
       },
+    })
+
+    // Emit socket event to notify clients about the removed message
+    io.emit('message_removed', {
+      messageId: parseInt(messageId),
+      conversationId: message.conversationId,
     })
 
     // Return success response

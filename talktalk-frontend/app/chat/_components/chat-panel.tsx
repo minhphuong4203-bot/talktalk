@@ -11,6 +11,7 @@ import type { Conversation, Message, MessageAttachmentType, MessagesResponse, Us
 import { Video } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { MessageAttachmentView } from './message-attachment-view'
+import { MessageBubble } from './message-bubble'
 
 interface ChatPanelProps {
   conversationId: number
@@ -91,15 +92,31 @@ export function ChatPanel({
         )
       }
     }
+    
+    // Listen for message removal updates
+    const handleMessageRemoved = (data: { messageId: number; conversationId: number }) => {
+      if (data.conversationId === conversationId) {
+        // Update removed message in the UI
+        setMessages(prev =>
+          prev.map(message =>
+            message.id === data.messageId
+              ? { ...message, isDeleted: true }
+              : message
+          )
+        )
+      }
+    }
 
     socket.on('new_message', handleNewMessage)
     socket.on('user_typing', handleTyping)
     socket.on('messages_read', handleMessagesRead)
+    socket.on('message_removed', handleMessageRemoved)
 
     return () => {
       socket.off('new_message', handleNewMessage)
       socket.off('user_typing', handleTyping)
       socket.off('messages_read', handleMessagesRead)
+      socket.off('message_removed', handleMessageRemoved)
     }
   }, [socket, isConnected, conversationId, user.id])
 
@@ -209,51 +226,20 @@ export function ChatPanel({
           ) : (
             <div className='flex flex-col space-y-2'>
               {messages.map(message => (
-                <div
+                <MessageBubble
                   key={message.id}
-                  className={cn(
-                    'flex max-w-[70%] rounded-lg p-3',
-                    message.senderId === user.id
-                      ? 'self-end bg-primary text-primary-foreground'
-                      : 'self-start bg-gray-100 dark:bg-gray-700'
-                  )}
-                >
-                  <div className='space-y-1 w-full'>
-                    <div className='flex items-start gap-2'>
-                      {message.senderId !== user.id && (
-                        <Avatar className='h-6 w-6'>
-                          <AvatarImage
-                            src={message.sender?.avatar || './profile-default.svg'}
-                            alt='Sender'
-                          />
-                        </Avatar>
-                      )}
-                      <div className='w-full'>
-                        <p>{message.content}</p>
-                        {message.mediaAttachments && message.mediaAttachments.length > 0 && (
-                          <div className='mt-2 flex flex-wrap gap-2'>
-                            {message.mediaAttachments.map((attachment, index) => (
-                              <MessageAttachmentView
-                                key={index}
-                                url={attachment.url}
-                                fileName={attachment.fileName}
-                                fileType={attachment.fileType}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className='flex justify-between items-center'>
-                      <p className='text-xs opacity-70'>
-                        {formatMessageTime(new Date(message.createdAt))}
-                      </p>
-                      {message.senderId === user.id && (
-                        <span className='text-xs px-1'>{message.isRead ? '✓✓' : '✓'}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                  id={message.id}
+                  content={message.content}
+                  isMe={message.senderId === user.id}
+                  sender={{
+                    name: message.sender?.name || 'Unknown',
+                    avatar: message.sender?.avatar || './profile-default.svg'
+                  }}
+                  timestamp={message.createdAt}
+                  isRead={message.isRead}
+                  mediaAttachments={message.mediaAttachments}
+                  isDeleted={message.isDeleted}
+                />
               ))}
 
               {/* Typing indicator */}

@@ -40,3 +40,12 @@ export async function sendMessage(data: {
   revalidateTag('messages')
   return payload
 }
+
+export async function removeMessage(messageId: number) {
+  const { payload } = await http.put<{ success: boolean; message: string }>(
+    `/messages/remove/${messageId}`,
+    JSON.stringify({})
+  )
+  revalidateTag('messages')
+  return payload
+}
