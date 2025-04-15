@@ -771,7 +771,7 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
     })
 
     // Return success response
-    sendSuccessResponse(res, null, 'Message deleted for you successfully')
+    sendSuccessResponse(res, null, 'Message deleted for you successfully!')
   } catch (error) {
     console.error('Delete message for receiver error:', error)
     sendErrorResponse(res, 'Failed to delete message for receiver')
