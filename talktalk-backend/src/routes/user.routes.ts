@@ -1,6 +1,7 @@
 import express from 'express'
 import {
   getMyInfo,
+  deleteMyInfo,
   updateUser,
   sendFriendRequest,
   changeFriendRequestStatus,
@@ -60,6 +61,31 @@ const router = express.Router()
  *         description: Unauthorized
  */
 router.get('/me', protectAuth, getMyInfo)
+
+/**
+ * @swagger
+ * /api/users/delete:
+ *   delete:
+ *     summary: Delete user account
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: User account deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 message:
+ *                   type: string
+ *       401:
+ *         description: Unauthorized
+ */
+router.delete('/delete', protectAuth, deleteMyInfo)
 
 /**
  * @swagger

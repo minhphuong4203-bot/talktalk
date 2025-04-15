@@ -4,6 +4,7 @@ import {
   getConversationById,
   getConversationByUser,
   getMyConversations,
+  deleteConversationById,
 } from '@/controllers/conversation.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
@@ -106,5 +107,30 @@ router.get('/get-conversations/:userId', protectAuth, getConversationByUser)
  *         description: Internal server error
  */
 router.get('/:conversationId', protectAuth, getConversationById)
+
+/**
+ * @swagger
+ * /api/conversations/delete/{conversationId}:
+ *   delete:
+ *     summary: Delete a conversation by ID
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: conversationId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID of the conversation to delete.
+ *     responses:
+ *       200:
+ *         description: Conversation deleted successfully
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+router.delete('/delete/:conversationId', protectAuth, deleteConversationById)
 
 export default router

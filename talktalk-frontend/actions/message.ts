@@ -2,7 +2,12 @@
 
 import http from '@/lib/http'
 import { revalidateTag } from 'next/cache'
-import { AttachmentResponse, MessageAttachmentType, MessageResponse, MessagesResponse } from '@/types'
+import {
+  AttachmentResponse,
+  MessageAttachmentType,
+  MessageResponse,
+  MessagesResponse,
+} from '@/types'
 
 export async function getMessagesByConversationId(
   conversationId: number,
@@ -24,7 +29,7 @@ export async function uploadMultipleMessageAttachments(files: File[]) {
     '/messages/upload-attachments',
     formData,
     {
-      isFileUpload: true // Add this flag to handle Content-Type properly
+      isFileUpload: true, // Add this flag to handle Content-Type properly
     }
   )
   return payload
@@ -37,6 +42,29 @@ export async function sendMessage(data: {
   mediaAttachments?: MessageAttachmentType[]
 }) {
   const { payload } = await http.post<MessageResponse>('/messages/send', JSON.stringify(data))
+  revalidateTag('messages')
+  return payload
+}
+
+export async function forwardMessage(data: { messageId: number; receiverId: number }) {
+  const { payload } = await http.post<MessageResponse>('/messages/forward', JSON.stringify(data))
+  revalidateTag('messages')
+  return payload
+}
+
+export async function unsendMessage(messageId: number) {
+  const { payload } = await http.put<{ success: boolean; message: string }>(
+    `/messages/unsend/${messageId}`,
+    JSON.stringify({})
+  )
+  revalidateTag('messages')
+  return payload
+}
+
+export async function deleteMessage(messageId: number) {
+  const { payload } = await http.delete<{ success: boolean; message: string }>(
+    `/messages/delete/${messageId}`
+  )
   revalidateTag('messages')
   return payload
 }
