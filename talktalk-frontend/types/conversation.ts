@@ -16,8 +16,8 @@ export interface Conversation {
   participants: User[]
   lastMessageId: number | null
   lastMessage: Message | null
+  messages: Message[] // Added this property to match the data being used
 }
 
 export interface ConversationResponse extends ApiResponse<Conversation> {}
 export interface ConversationsResponse extends ApiResponse<Conversation[]> {}
-

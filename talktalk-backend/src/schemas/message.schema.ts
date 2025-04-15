@@ -18,6 +18,17 @@ const sendMessageSchema = z.object({
   mediaAttachments: z.array(mediaAttachmentSchema).optional(),
 })
 
+const forwardMessageSchema = z.object({
+  messageId: z.number({
+    required_error: 'Message ID is required',
+    invalid_type_error: 'Message ID must be a number',
+  }),
+  receiverId: z.number({
+    required_error: 'Receiver ID is required',
+    invalid_type_error: 'Receiver ID must be a number',
+  }),
+})
+
 type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
 
-export { sendMessageSchema, mediaAttachmentSchema, MediaAttachment }
+export { sendMessageSchema, mediaAttachmentSchema, MediaAttachment, forwardMessageSchema }

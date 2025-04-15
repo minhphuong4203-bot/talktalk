@@ -7,8 +7,9 @@ import {
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
-import { MediaAttachment, sendMessageSchema } from '@/schemas/message.schema'
+import { MediaAttachment, sendMessageSchema, forwardMessageSchema } from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
+import { getSocketIO } from '../lib/socket'
 
 export const getMessagesByConversationId = async (req: CustomRequest, res: Response) => {
   try {
@@ -203,5 +204,118 @@ export const uploadMultipleMessageAttachments = async (req: CustomRequest, res: 
   } catch (error) {
     console.error('Multiple file upload error:', error)
     sendErrorResponse(res, 'Failed to upload files')
+  }
+}
+
+export const forwardMessage = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { messageId, receiverId } = req.body
+
+    // Validate request
+    const validationResult = forwardMessageSchema.safeParse({
+      messageId,
+      receiverId,
+    })
+
+    if (!validationResult.success || !userId) {
+      return sendBadRequestResponse(res, 'Invalid request data')
+    }
+
+    // Find the message to forward
+    const originalMessage = await db.message.findUnique({
+      where: {
+        id: messageId,
+      },
+      include: {
+        mediaAttachments: true,
+      },
+    })
+
+    if (!originalMessage) {
+      return sendBadRequestResponse(res, 'Message not found', 404)
+    }
+
+    // Find or create conversation
+    let conversation = await db.conversation.findFirst({
+      where: {
+        participants: {
+          every: {
+            id: { in: [userId, receiverId] },
+          },
+        },
+      },
+    })
+
+    if (!conversation) {
+      conversation = await db.conversation.create({
+        data: {
+          participants: {
+            connect: [{ id: userId }, { id: receiverId }],
+          },
+        },
+      })
+    }
+
+    // Create the forwarded message
+    const newMessage = await db.message.create({
+      data: {
+        senderId: userId,
+        receiverId,
+        conversationId: conversation.id,
+        content: originalMessage.content,
+        isForwarded: true,
+        originalMessageId: messageId,
+        ...(originalMessage.mediaAttachments.length > 0 && {
+          mediaAttachments: {
+            createMany: {
+              data: originalMessage.mediaAttachments.map(attachment => ({
+                url: attachment.url,
+                fileName: attachment.fileName,
+                fileType: attachment.fileType,
+                fileSize: attachment.fileSize,
+                thumbnailUrl: attachment.thumbnailUrl,
+              })),
+            },
+          },
+        }),
+      },
+      include: {
+        sender: {
+          select: { id: true, name: true, avatar: true },
+        },
+        mediaAttachments: true,
+      },
+    })
+
+    // Update conversation with last message
+    await db.conversation.update({
+      where: { id: conversation.id },
+      data: {
+        lastMessageId: newMessage.id,
+        updatedAt: new Date(),
+      },
+    })
+
+    // Get the socket.io instance
+    const io = getSocketIO()
+    if (io) {
+      // Get online users from socket config
+      const onlineUsers = global.onlineUsers || []
+
+      // Find receiver's socket and send them the message
+      const receiverSocket = onlineUsers.find(user => user.userId === receiverId)
+      if (receiverSocket) {
+        io.to(receiverSocket.socketId).emit('new_message', {
+          ...newMessage,
+          conversation: { id: conversation.id },
+        })
+      }
+    }
+
+    sendSuccessResponse(res, newMessage)
+  } catch (error) {
+    console.error('Forward message error:', error)
+    sendErrorResponse(res, 'Failed to forward message')
   }
 }

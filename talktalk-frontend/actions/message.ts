@@ -24,7 +24,7 @@ export async function uploadMultipleMessageAttachments(files: File[]) {
     '/messages/upload-attachments',
     formData,
     {
-      isFileUpload: true // Add this flag to handle Content-Type properly
+      isFileUpload: true, // Add this flag to handle Content-Type properly
     }
   )
   return payload
@@ -37,6 +37,12 @@ export async function sendMessage(data: {
   mediaAttachments?: MessageAttachment[]
 }) {
   const { payload } = await http.post<MessageResponse>('/messages/send', JSON.stringify(data))
+  revalidateTag('messages')
+  return payload
+}
+
+export async function forwardMessage(data: { messageId: number; receiverId: number }) {
+  const { payload } = await http.post<MessageResponse>('/messages/forward', JSON.stringify(data))
   revalidateTag('messages')
   return payload
 }

@@ -17,6 +17,8 @@ export type Message = {
   isRead: boolean
   isDeleted: boolean
   isEdited: boolean
+  isForwarded?: boolean
+  originalMessageId?: number
   mediaAttachments: MessageAttachment[]
   sender: {
     id: number

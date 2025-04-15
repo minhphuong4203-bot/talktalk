@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 's3-talktalk-storage.s3.us-east-1.amazonaws.com',
+        hostname: 'subject-image-lab04.s3.ap-southeast-1.amazonaws.com',
       },
     ],
   },
