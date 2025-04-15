@@ -42,21 +42,23 @@ model Conversation {
 }
 
 model Message {
-  id               Int                 @id @default(autoincrement())
-  content          String
-  senderId         Int
-  receiverId       Int
-  conversationId   Int
-  likeCount        Int                 @default(0)
-  isRead           Boolean             @default(false)
-  mediaAttachments MessageAttachment[]
-  isDeleted        Boolean             @default(false)
-  isEdited         Boolean             @default(false)
-  deletedAt        DateTime?
-  editedAt         DateTime?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  replyToId        Int?
+  id                Int                 @id @default(autoincrement())
+  content           String
+  senderId          Int
+  receiverId        Int
+  conversationId    Int
+  likeCount         Int                 @default(0)
+  isRead            Boolean             @default(false)
+  mediaAttachments  MessageAttachment[]
+  isDeleted         Boolean             @default(false)
+  isEdited          Boolean             @default(false)
+  isForwarded       Boolean             @default(false)
+  originalMessageId Int?
+  deletedAt         DateTime?
+  editedAt          DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  replyToId         Int?
 
   conversation Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User           @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)

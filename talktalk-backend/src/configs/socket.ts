@@ -9,7 +9,7 @@ interface SocketUser {
 }
 
 // Keep track of online users
-let onlineUsers: SocketUser[] = []
+global.onlineUsers = global.onlineUsers || []
 
 export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
   io.on('connection', async (socket: Socket) => {
@@ -22,13 +22,13 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
         const { id: userId } = verifyToken(token)
 
         // Remove any existing socket connections for this user
-        onlineUsers = onlineUsers.filter(user => user.userId !== userId)
+        global.onlineUsers = global.onlineUsers.filter(user => user.userId !== userId)
 
         // Add the new socket connection
-        onlineUsers.push({ socketId: socket.id, userId })
+        global.onlineUsers.push({ socketId: socket.id, userId })
 
         console.log(`User ${userId} authenticated with socket ${socket.id}`)
-        console.log('Online users:', onlineUsers.length)
+        console.log('Online users:', global.onlineUsers.length)
 
         // Inform the user that they're connected
         socket.emit('authenticated', { userId })
@@ -52,7 +52,7 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
       }) => {
         try {
           // Find the sender based on the socket ID
-          const sender = onlineUsers.find(user => user.socketId === socket.id)
+          const sender = global.onlineUsers.find(user => user.socketId === socket.id)
 
           if (!sender) {
             socket.emit('error', { message: 'Unauthorized' })
@@ -119,7 +119,7 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
           socket.emit('message_sent', newMessage)
 
           // Find receiver's socket and send them the message
-          const receiverSocket = onlineUsers.find(user => user.userId === receiverId)
+          const receiverSocket = global.onlineUsers.find(user => user.userId === receiverId)
           if (receiverSocket) {
             io.to(receiverSocket.socketId).emit('new_message', {
               ...newMessage,
@@ -137,7 +137,7 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
     socket.on(
       'typing',
       ({ conversationId, isTyping }: { conversationId: number; isTyping: boolean }) => {
-        const user = onlineUsers.find(user => user.socketId === socket.id)
+        const user = global.onlineUsers.find(user => user.socketId === socket.id)
         if (user) {
           // Broadcast typing status to other users in the conversation
           socket.broadcast.emit('user_typing', {
@@ -152,7 +152,7 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
     // Handle read messages
     socket.on('read_messages', async ({ conversationId }: { conversationId: number }) => {
       try {
-        const user = onlineUsers.find(user => user.socketId === socket.id)
+        const user = global.onlineUsers.find(user => user.socketId === socket.id)
         if (!user) return
 
         // Mark messages as read
@@ -180,10 +180,10 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
       console.log('Socket disconnected:', socket.id)
 
       // Find the user who disconnected
-      const user = onlineUsers.find(user => user.socketId === socket.id)
+      const user = global.onlineUsers.find(user => user.socketId === socket.id)
       if (user) {
         // Remove user from online users
-        onlineUsers = onlineUsers.filter(u => u.socketId !== socket.id)
+        global.onlineUsers = global.onlineUsers.filter(u => u.socketId !== socket.id)
 
         // Broadcast to others that this user is offline
         io.emit('user_status', { userId: user.userId, status: 'offline' })
