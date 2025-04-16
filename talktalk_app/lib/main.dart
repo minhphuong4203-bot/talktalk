@@ -19,6 +19,7 @@ class TalkTalkApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
     return MaterialApp(
       title: 'TalkTalk',
       theme: ThemeData(
@@ -79,7 +80,7 @@ class TalkTalkApp extends StatelessWidget {
         if (settings.name == '/verify-otp') {
           final args = settings.arguments as Map<String, dynamic>;
           return MaterialPageRoute(
-            builder: (context) => VerifyOtpScreen(email: args['email'])
+            builder: (context) => VerifyOtpScreen(email: args['email']),
           );
         }
         if (settings.name == '/add-friend') {
@@ -91,6 +92,7 @@ class TalkTalkApp extends StatelessWidget {
         }
         return null;
       },
+      navigatorObservers: [routeObserver],
       debugShowCheckedModeBanner: false,
     );
   }
