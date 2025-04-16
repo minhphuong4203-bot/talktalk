@@ -1,5 +1,3 @@
-import 'package:intl/intl.dart';
-
 class MessageModel {
   final int id;
   final String content;
@@ -9,8 +7,8 @@ class MessageModel {
   final bool isRead;
   final bool isDeleted;
   final DateTime createdAt;
-  final String? senderAvatar;   
-
+  final DateTime? updatedAt;
+  final bool? isFromCurrentUser; 
   MessageModel({
     required this.id,
     required this.content,
@@ -20,28 +18,14 @@ class MessageModel {
     required this.isRead,
     required this.isDeleted,
     required this.createdAt,
-    this.senderAvatar,         
+    this.updatedAt,
+    this.isFromCurrentUser,
   });
-
-  // Tạo một bản sao với isRead = true
-  MessageModel markAsRead() {
-    return MessageModel(
-      id: id,
-      content: content,
-      senderId: senderId,
-      receiverId: receiverId,
-      conversationId: conversationId,
-      isDeleted: isDeleted,
-      createdAt: createdAt,
-      isRead: true,
-      senderAvatar: senderAvatar,
-    );
-  }
 
   factory MessageModel.fromMap(Map<String, dynamic> map) {
     return MessageModel(
       id: map['id'],
-      content: map['content'],
+      content: map['content'] ?? "",
       senderId: map['senderId'],
       receiverId: map['receiverId'],
       conversationId: map['conversationId'],
@@ -50,7 +34,36 @@ class MessageModel {
       createdAt: map['createdAt'] != null
           ? DateTime.parse(map['createdAt'])
           : DateTime.now(),
-      senderAvatar: map['sender']?['avatar'] ?? map['senderAvatar'],
+      updatedAt: map['updatedAt'] != null
+          ? DateTime.parse(map['updatedAt'])
+          : null,
+      isFromCurrentUser: map['isFromCurrentUser'],
+    );
+  }
+
+  MessageModel copyWith({
+    int? id,
+    String? content,
+    int? senderId,
+    int? receiverId,
+    int? conversationId,
+    bool? isRead,
+    bool? isDeleted,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool? isFromCurrentUser,
+  }) {
+    return MessageModel(
+      id: id ?? this.id,
+      content: content ?? this.content,
+      senderId: senderId ?? this.senderId,
+      receiverId: receiverId ?? this.receiverId,
+      conversationId: conversationId ?? this.conversationId,
+      isRead: isRead ?? this.isRead,
+      isDeleted: isDeleted ?? this.isDeleted,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isFromCurrentUser: isFromCurrentUser ?? this.isFromCurrentUser,
     );
   }
 }
