@@ -14,10 +14,69 @@ class AuthService {
     return prefs.getString('accessToken');
   }
 
-  // auth_service.dart
+  Future<String?> refreshToken() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final refreshToken = prefs.getString('refreshToken');
+
+      if (refreshToken == null) {
+        print('Không có refresh token để làm mới token');
+        return null;
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/auth/refresh'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({'refreshToken': refreshToken}),
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final newToken = data['data']['accessToken'];
+
+        // Lưu token mới
+        await prefs.setString('token', newToken);
+
+        print('Token đã được làm mới thành công');
+        return newToken;
+      } else {
+        print('Lỗi làm mới token: ${response.statusCode}');
+        return null;
+      }
+    } catch (e) {
+      print('Exception refreshing token: $e');
+      return null;
+    }
+  }
+
   Future<int?> getCurrentUserId() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt('userId');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('accessToken');
+
+      if (token == null) return null;
+
+      // Ở đây thêm xác minh token với server để lấy ID chính xác
+      final response = await http.get(
+        Uri.parse('$_baseUrl/users/me'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        final userData = json.decode(response.body)['data'];
+        final correctId = userData['id'];
+
+        // Cập nhật ID trong SharedPreferences
+        await prefs.setInt('userId', correctId);
+        return correctId;
+      }
+
+      // Sử dụng ID lưu trữ nếu không thể xác minh với server
+      return prefs.getInt('userId');
+    } catch (e) {
+      print('Error getting current user ID: $e');
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> register({

@@ -1,14 +1,30 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:talktalk_app/services/auth_service.dart';
+import 'dart:async';
+
+typedef MessageCallback = void Function(Map<String, dynamic> data);
 
 class SocketService {
+  static SocketService? _instance;
   late IO.Socket socket;
   final String? token;
-  int? _activeConversationId;
+  final AuthService _authService = AuthService();
+  bool _isConnected = false;
+  int? _authenticatedUserId;
 
-  SocketService({this.token}) {
+  // Singleton pattern
+  factory SocketService({String? token}) {
+    _instance ??= SocketService._internal(token);
+    return _instance!;
+  }
+
+  SocketService._internal(this.token) {
     _initialize();
   }
+
+  // Getter để kiểm tra kết nối
+  bool get isConnected => _isConnected;
 
   void _initialize() {
     final socketUrl = dotenv.env['SOCKET_BASE_URL'];
@@ -16,56 +32,198 @@ class SocketService {
       throw Exception('SOCKET_BASE_URL not set in .env');
     }
 
+    print('Initializing socket connection to $socketUrl');
+
     socket = IO.io(socketUrl, {
       'transports': ['websocket'],
       'autoConnect': false,
       'reconnection': true,
       'reconnectionDelay': 1000,
       'reconnectionAttempts': 5,
+      'extraHeaders': token != null ? {'Authorization': 'Bearer $token'} : {},
     });
 
     // Thiết lập các listener mặc định
-    socket.onConnect((_) => print('Socket kết nối thành công'));
-    socket.onConnectError((error) => print('Lỗi kết nối socket: $error'));
-    socket.onDisconnect((_) => print('Socket ngắt kết nối'));
+    socket.onConnect((_) {
+      print('Socket kết nối thành công: ${socket.id}');
+      _isConnected = true;
+
+      // IMPORTANT: Get the current token explicitly and send it for authentication
+      if (token != null) {
+        socket.emit('authenticate', {
+          'token': token,
+        }); // Make sure you're sending the token correctly
+        print('Đã gửi xác thực đến server với token');
+      } else {
+        print('WARNING: No token available for socket authentication');
+      }
+    });
+
+    socket.onConnectError((error) {
+      print('Lỗi kết nối socket: $error');
+      _isConnected = false;
+    });
+
+    socket.onDisconnect((_) {
+      print('Socket ngắt kết nối');
+      _isConnected = false;
+    });
+
     socket.onError((error) => print('Socket gặp lỗi: $error'));
+
+    // Xử lý sự kiện xác thực thành công
+    socket.on('authenticated', (data) {
+      print('Socket xác thực thành công: $data');
+    });
+
+    socket.on('auth_error', (data) {
+      print('Lỗi xác thực socket: $data');
+    });
   }
 
+  // Kết nối socket
   Future<void> connect() async {
-    socket.connect();
-    return Future.value(
-      socket.onConnect((_) {
-        print('Socket connected');
+    if (!socket.connected) {
+      try {
+        // Sử dụng singleton để tránh nhiều kết nối socket
+        socket.connect();
+
         if (token != null) {
-          socket.emit('authenticate', token);
+          socket.emit('authenticate', {'token': token});
         }
-      }),
-    );
+
+        // Ghi nhận ID người dùng đã xác thực
+        socket.once('authenticated', (data) {
+          _authenticatedUserId = data['userId'];
+          print('Socket authenticated with userId: $_authenticatedUserId');
+
+          // Thông báo để kiểm tra
+          _authService.getCurrentUserId().then((appUserId) {
+            if (appUserId != _authenticatedUserId) {
+              print(
+                'WARNING: Socket user ($_authenticatedUserId) differs from app user ($appUserId)',
+              );
+            }
+          });
+        });
+      } catch (e) {
+        print('Socket connection error: $e');
+      }
+    }
+  }
+
+  // Hỗ trợ cho các code đang sử dụng init
+  Future<void> init() async {
+    return connect();
   }
 
   void disconnect() {
-    socket.disconnect();
+    if (socket.connected) {
+      print('Ngắt kết nối socket');
+      socket.disconnect();
+      _isConnected = false;
+    }
   }
 
-  void setActiveConversation(int conversationId) {
-    _activeConversationId = conversationId;
+  Future<int?> getAuthenticatedUserId() async {
+    if (_authenticatedUserId != null) {
+      return _authenticatedUserId;
+    }
+    
+    return _authService.getCurrentUserId();
+  }
+
+  void joinConversation(int conversationId) {
+    print('Tham gia cuộc trò chuyện: $conversationId');
+    socket.emit('join_conversation', {'conversationId': conversationId});
   }
 
   void sendMessage({
     required int receiverId,
     required String content,
     required int conversationId,
-  }) {
-    final data = {
-      'receiverId': receiverId,
-      'content': content,
-      'conversationId': conversationId,
-    };
-    
-    socket.emit('send_message', data);
+  }) async {
+    try {
+      final currentUserId = await _authService.getCurrentUserId();
+
+      if (currentUserId == null) {
+        throw Exception('Người dùng chưa đăng nhập');
+      }
+
+      print('=== SENDING MESSAGE DETAILS ===');
+      print('- conversationId: $conversationId');
+      print('- senderId (current user): $currentUserId');
+      print('- receiverId: $receiverId');
+
+      if (receiverId == currentUserId) {
+        print('ERROR: receiverId giống với currentUserId - $receiverId');
+        throw Exception('Không thể gửi tin nhắn cho chính mình');
+      }
+
+      // Lưu thông tin tin nhắn để kiểm tra sau
+      final _lastSentMessage = {
+        'senderId': currentUserId,
+        'receiverId': receiverId,
+        'content': content,
+        'conversationId': conversationId,
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      };
+
+      // Thêm event listener để kiểm tra phản hồi
+      socket.once('message_sent', (data) {
+        // Kiểm tra tính nhất quán của dữ liệu
+        if (data['senderId'] != currentUserId) {
+          print(
+            'WARNING: Server changed senderId from $currentUserId to ${data['senderId']}',
+          );
+        }
+        if (data['receiverId'] != receiverId) {
+          print(
+            'WARNING: Server changed receiverId from $receiverId to ${data['receiverId']}',
+          );
+        }
+        if (data['conversationId'] != conversationId) {
+          print(
+            'WARNING: Server changed conversationId from $conversationId to ${data['conversationId']}',
+          );
+        }
+      });
+
+      final data = {
+        'senderId': currentUserId,
+        'receiverId': receiverId,
+        'content': content,
+        'conversationId': conversationId,
+      };
+
+      print('Emitting send_message: $data');
+      socket.emit('send_message', data);
+    } catch (e) {
+      print('Error sending message: $e');
+      throw e;
+    }
   }
 
-  // Event listeners - chỉ giữ các listener cần thiết
+  void sendReadStatus(int conversationId) {
+    print('Đánh dấu đã đọc: $conversationId');
+    socket.emit('read_messages', {'conversationId': conversationId});
+  }
+
+  void sendTypingStatus({
+    required int conversationId,
+    int? receiverId,
+    required bool isTyping,
+  }) {
+    final data = {'conversationId': conversationId, 'isTyping': isTyping};
+
+    if (receiverId != null) {
+      data['receiverId'] = receiverId;
+    }
+
+    socket.emit('typing', data);
+  }
+
+  // Event listeners
   void onAuthenticated(Function(dynamic) callback) {
     socket.on('authenticated', callback);
   }
@@ -73,9 +231,24 @@ class SocketService {
   void onMessageSent(Function(dynamic) callback) {
     socket.on('message_sent', callback);
   }
-  
+
   void onMessageReceived(Function(dynamic) callback) {
-    socket.on('new_message', callback);
+    socket.on('new_message', (data) {
+      print('Nhận tin nhắn mới: $data');
+      callback(data);
+    });
+  }
+
+  void onTypingEvent(Function(dynamic) callback) {
+    socket.on('user_typing', (data) {
+      callback(data);
+    });
+  }
+
+  void onMessagesRead(Function(dynamic) callback) {
+    socket.on('messages_read', (data) {
+      callback(data);
+    });
   }
 
   void onError(Function(dynamic) callback) {
