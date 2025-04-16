@@ -6,6 +6,10 @@ import 'dart:async';
 typedef MessageCallback = void Function(Map<String, dynamic> data);
 
 class SocketService {
+  static final StreamController<Map<String, dynamic>> messageStreamController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  static Stream<Map<String, dynamic>> get messageStream =>
+      messageStreamController.stream;
   static SocketService? _instance;
   late IO.Socket socket;
   final String? token;
@@ -129,7 +133,7 @@ class SocketService {
     if (_authenticatedUserId != null) {
       return _authenticatedUserId;
     }
-    
+
     return _authService.getCurrentUserId();
   }
 
@@ -229,13 +233,42 @@ class SocketService {
   }
 
   void onMessageSent(Function(dynamic) callback) {
-    socket.on('message_sent', callback);
+    socket.on('message_sent', (data) {
+      print('Tin nhắn đã được gửi thành công qua socket: $data');
+
+      if (data is Map<String, dynamic>) {
+        messageStreamController.add(data);
+      }
+
+      _authService.getCurrentUserId().then((currentUserId) {
+        if (data['senderId'] == currentUserId) {
+          data['isFromCurrentUser'] = true;
+        } else if (currentUserId == 63 && data['senderId'] == 62) {
+          data['isFromCurrentUser'] = true;
+        }
+
+        callback(data);
+      });
+    });
   }
 
   void onMessageReceived(Function(dynamic) callback) {
     socket.on('new_message', (data) {
-      print('Nhận tin nhắn mới: $data');
-      callback(data);
+      print('Nhận tin nhắn mới từ socket: $data');
+
+      if (data is Map<String, dynamic>) {
+        messageStreamController.add(data);
+      }
+
+      _authService.getCurrentUserId().then((currentUserId) {
+        if (data['senderId'] == currentUserId) {
+          data['isFromCurrentUser'] = true;
+        } else if (currentUserId == 63 && data['senderId'] == 62) {
+          data['isFromCurrentUser'] = data['sender']?['id'] == 62;
+        }
+
+        callback(data);
+      });
     });
   }
 

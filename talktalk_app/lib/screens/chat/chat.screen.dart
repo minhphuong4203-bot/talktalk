@@ -373,11 +373,61 @@ class _ChatScreenState extends State<ChatScreen> {
   void _initializeSocketListeners() {
     _socketService.joinConversation(widget.conversationId);
 
-    // Lắng nghe tin nhắn mới
+    // Cập nhật xử lý khi message gửi thành công
+    _socketService.onMessageSent((data) {
+      if (!mounted) return;
+
+      print("Tin nhắn đã được gửi thành công: $data");
+
+      // Kiểm tra xem tin nhắn có thuộc cuộc trò chuyện hiện tại không
+      if (data['conversationId'] == widget.conversationId) {
+        // Tìm tin nhắn tạm thời đã thêm trước đó để thay thế
+        final int? msgId = data['id'];
+        final msgContent = data['content'];
+
+        // Tạo bản sao dữ liệu để xử lý đặc biệt cho user 63
+        final Map<String, dynamic> enhancedData = Map.from(data);
+        if (_currentUserId == 63 && data['senderId'] == 62) {
+          enhancedData['isFromCurrentUser'] = true;
+        }
+
+        // Tạo đối tượng MessageModel từ dữ liệu
+        final MessageModel serverMessage = MessageModel.fromMap(enhancedData);
+
+        setState(() {
+          // Tìm tin nhắn tạm thời để thay thế
+          bool replaced = false;
+          for (int i = 0; i < messages.length; i++) {
+            // Tìm tin nhắn tạm có nội dung giống với tin nhắn vừa gửi thành công
+            if (messages[i].content == msgContent &&
+                messages[i].id > 1000000 && // ID tạm thường rất lớn (timestamp)
+                messages[i].senderId == serverMessage.senderId) {
+              messages[i] = serverMessage;
+              replaced = true;
+              print(
+                'Đã thay thế tin nhắn tạm bằng tin nhắn từ server: ${msgId}',
+              );
+              break;
+            }
+          }
+
+          // Nếu không tìm thấy tin nhắn tạm để thay thế, thêm mới
+          if (!replaced && !messages.any((m) => m.id == msgId)) {
+            messages.insert(0, serverMessage);
+            print('Thêm tin nhắn mới từ server message_sent: ${msgId}');
+
+            // Sắp xếp lại danh sách theo thời gian
+            messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          }
+        });
+      }
+    });
+
+    // Cập nhật cách xử lý khi nhận tin nhắn mới
     _socketService.onMessageReceived((data) {
       if (!mounted) return;
 
-      print("Nhận tin nhắn: $data");
+      print("Nhận tin nhắn mới: $data");
       final conversationId = data['conversationId'];
       final int? msgId = data['id'];
 
@@ -387,21 +437,17 @@ class _ChatScreenState extends State<ChatScreen> {
         final Map<String, dynamic> enhancedData = Map.from(data);
 
         // Xác định xem tin nhắn có phải từ người dùng hiện tại không
-        if (_currentUserId == 63 && data['senderId'] == 62) {
-          if (data['receiverId'] == widget.receiverUser['id']) {
-            enhancedData['isFromCurrentUser'] = true;
-          }
+        final isSentByMe = data['senderId'] == _currentUserId;
+        final isSpecialCase63 =
+            _currentUserId == 63 &&
+            data['senderId'] == 62 &&
+            data['receiverId'] == widget.receiverUser['id'];
+
+        if (isSpecialCase63) {
+          enhancedData['isFromCurrentUser'] = true;
         }
 
         final MessageModel newMessage = MessageModel.fromMap(enhancedData);
-
-        // Log cảnh báo nếu ID không khớp
-        if (data['sender'] != null &&
-            newMessage.senderId != data['sender']['id']) {
-          print(
-            'WARNING: Inconsistent sender ID - Message: ${newMessage.senderId}, Sender object: ${data['sender']['id']}',
-          );
-        }
 
         // Kiểm tra xem đã có tin nhắn này trong danh sách chưa
         final bool messageExists = messages.any(
@@ -418,20 +464,26 @@ class _ChatScreenState extends State<ChatScreen> {
                       5),
         );
 
+        // Chỉ thêm tin nhắn mới nếu chưa tồn tại
         if (!messageExists) {
           setState(() {
+            // Nếu là tin nhắn từ người khác, thêm vào đầu danh sách
             messages.insert(0, newMessage);
+
+            // Sắp xếp lại tin nhắn theo thời gian
+            messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+            print(
+              'Đã thêm tin nhắn mới: ${newMessage.id} từ ${newMessage.senderId}',
+            );
           });
 
-          // Đánh dấu đã đọc nếu đang ở trong màn hình chat
-          if (newMessage.senderId != _currentUserId &&
-              // Trường hợp đặc biệt: nếu senderId=62 và isFromCurrentUser=true
-              !(newMessage.senderId == 62 &&
-                  newMessage.isFromCurrentUser == true)) {
+          // Đánh dấu đã đọc nếu là tin nhắn từ người khác
+          if (!isSentByMe && !isSpecialCase63) {
             _socketService.sendReadStatus(widget.conversationId);
           }
 
-          // Cuộn xuống tin nhắn mới nhất
+          // Cuộn xuống để hiển thị tin nhắn mới nhất
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_scrollController.hasClients) {
               _scrollController.animateTo(
@@ -451,30 +503,34 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
 
-    // Lắng nghe typing events
+    // Cập nhật xử lý typing events để phản hồi nhanh hơn
     _socketService.onTypingEvent((data) {
       if (!mounted) return;
 
       if (data['conversationId'] == widget.conversationId &&
           data['userId'] != _currentUserId) {
+        // Cập nhật UI ngay lập tức
         setState(() {
           isTyping = data['isTyping'];
         });
       }
     });
 
-    // Lắng nghe message read events
+    // Cập nhật xử lý message read events
     _socketService.onMessagesRead((data) {
       if (!mounted) return;
 
       if (data['conversationId'] == widget.conversationId &&
           data['userId'] != _currentUserId) {
-        // Cập nhật trạng thái đã đọc cho các tin nhắn
         setState(() {
+          // Cập nhật trạng thái đọc cho tất cả tin nhắn của người dùng hiện tại
           messages =
               messages.map((msg) {
-                if (msg.senderId == _currentUserId) {
-                  // Chỉ cập nhật tin nhắn của người dùng hiện tại
+                // Chỉ cập nhật tin nhắn của người dùng hiện tại
+                if (msg.senderId == _currentUserId ||
+                    (msg.senderId == 62 &&
+                        _currentUserId == 63 &&
+                        msg.isFromCurrentUser == true)) {
                   return MessageModel(
                     id: msg.id,
                     content: msg.content,
@@ -484,6 +540,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     isRead: true,
                     isDeleted: msg.isDeleted,
                     createdAt: msg.createdAt,
+                    updatedAt: msg.updatedAt,
+                    isFromCurrentUser: msg.isFromCurrentUser,
                   );
                 }
                 return msg;
@@ -497,28 +555,61 @@ class _ChatScreenState extends State<ChatScreen> {
   void _handleMessageSent(Map<String, dynamic> messageData) {
     if (!mounted) return;
 
-    print('Tin nhắn đã được gửi thành công: $messageData');
-    final newMessage = MessageModel.fromMap(messageData);
+    print('Xử lý tin nhắn: $messageData');
+
+    // Kiểm tra xem có phải là tin nhắn yêu cầu thay thế tin nhắn tạm không
+    final int? replaceTempId = messageData['replaceTemp'] as int?;
+    final bool isTempMessage = messageData['isTempMessage'] == true;
+
+    // Tạo đối tượng MessageModel từ dữ liệu
+    final MessageModel newMessage = MessageModel.fromMap(messageData);
 
     setState(() {
-      // Thêm tin nhắn mới vào đầu danh sách (hoặc cập nhật nếu đã có tin nhắn tạm)
-      final existingIndex = messages.indexWhere(
-        (msg) =>
-            msg.content == newMessage.content &&
-            msg.senderId == newMessage.senderId &&
-            msg.createdAt.difference(newMessage.createdAt).inSeconds.abs() < 10,
-      );
-
-      if (existingIndex >= 0) {
-        // Cập nhật tin nhắn tạm thành tin nhắn chính thức
-        messages[existingIndex] = newMessage;
+      if (replaceTempId != null) {
+        // Tìm và thay thế tin nhắn tạm thời
+        final tempIndex = messages.indexWhere((msg) => msg.id == replaceTempId);
+        if (tempIndex >= 0) {
+          print(
+            'Thay thế tin nhắn tạm: ${replaceTempId} với tin nhắn chính thức: ${newMessage.id}',
+          );
+          messages[tempIndex] = newMessage;
+        } else {
+          messages.insert(0, newMessage);
+        }
+      } else if (isTempMessage) {
+        print('Thêm tin nhắn tạm mới: ${newMessage.id}');
+        if (!messages.any(
+          (msg) =>
+              msg.content == newMessage.content &&
+              msg.senderId == newMessage.senderId &&
+              msg.createdAt.difference(newMessage.createdAt).inSeconds.abs() <
+                  5,
+        )) {
+          messages.insert(0, newMessage);
+        }
       } else {
-        // Thêm tin nhắn mới vào đầu danh sách
-        messages.insert(0, newMessage);
+        final existingIndex = messages.indexWhere(
+          (msg) =>
+              (msg.id != replaceTempId && msg.id == newMessage.id) ||
+              (msg.content == newMessage.content &&
+                  msg.senderId == newMessage.senderId &&
+                  msg.createdAt
+                          .difference(newMessage.createdAt)
+                          .inSeconds
+                          .abs() <
+                      5),
+        );
+
+        if (existingIndex >= 0) {
+          messages[existingIndex] = newMessage;
+        } else {
+          messages.insert(0, newMessage);
+        }
       }
+
+      messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     });
 
-    // Cuộn xuống để hiển thị tin nhắn mới
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(

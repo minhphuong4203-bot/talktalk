@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talktalk_app/screens/chat/chat.screen.dart';
@@ -16,7 +18,7 @@ class ConversationsScreen extends StatefulWidget {
 }
 
 class ConversationsScreenState extends State<ConversationsScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RouteAware {
   final _userService = UserService();
   final _authService = AuthService();
   final _conversationService = ConversationService();
@@ -27,7 +29,8 @@ class ConversationsScreenState extends State<ConversationsScreen>
   final TextEditingController _searchController = TextEditingController();
   bool _isSearching = false;
   List<dynamic> _filteredConversations = [];
-
+  StreamSubscription? _messageSubscription;
+  final RouteObserver<PageRoute> _routeObserver = RouteObserver();
   @override
   void initState() {
     super.initState();
@@ -36,6 +39,13 @@ class ConversationsScreenState extends State<ConversationsScreen>
     _fetchConversations();
     _searchController.addListener(_filterConversations);
     _initializeSocket();
+
+    _messageSubscription = SocketService.messageStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện tin nhắn mới');
+        _fetchConversations();
+      }
+    });
   }
 
   @override
@@ -55,9 +65,15 @@ class ConversationsScreenState extends State<ConversationsScreen>
     _socketService = SocketService(token: token);
     await _socketService.connect();
 
-    // Lắng nghe sự kiện tin nhắn mới để cập nhật danh sách trò chuyện
     _socketService.onMessageReceived((data) {
       if (!mounted) return;
+      print('ConversationScreen: Nhận tin nhắn mới, cập nhật danh sách');
+      _fetchConversations();
+    });
+
+    _socketService.onMessageSent((data) {
+      if (!mounted) return;
+      print('ConversationScreen: Tin nhắn gửi thành công, cập nhật danh sách');
       _fetchConversations();
     });
   }
@@ -102,12 +118,27 @@ class ConversationsScreenState extends State<ConversationsScreen>
     }
   }
 
+  Timer? _debounceTimer;
+  int _lastFetch = 0;
   Future<void> _fetchConversations() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastFetch < 1000) {
+      _debounceTimer?.cancel();
+
+      _debounceTimer = Timer(Duration(seconds: 1), () {
+        _fetchConversationsActual();
+      });
+      return;
+    }
+
+    _fetchConversationsActual();
+  }
+
+  Future<void> _fetchConversationsActual() async {
     try {
       setState(() => _isLoading = true);
       final data = await _conversationService.getMyConversations();
 
-      // Sắp xếp theo tin nhắn mới nhất
       data.sort((a, b) {
         final aLastTime = a['lastMessage']?['createdAt'] ?? '';
         final bLastTime = b['lastMessage']?['createdAt'] ?? '';
@@ -120,16 +151,24 @@ class ConversationsScreenState extends State<ConversationsScreen>
         _conversations = data;
         _filteredConversations = data;
         _isLoading = false;
+        _lastFetch = DateTime.now().millisecondsSinceEpoch;
       });
     } catch (e) {
       setState(() => _isLoading = false);
+      _lastFetch = DateTime.now().millisecondsSinceEpoch;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Lỗi khi tải danh sách trò chuyện: $e'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text('Lỗi khi tải danh sách trò chuyện: $e')),
       );
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeObserver.subscribe(
+      this as RouteAware,
+      ModalRoute.of(context) as PageRoute,
+    );
   }
 
   @override
@@ -138,7 +177,16 @@ class ConversationsScreenState extends State<ConversationsScreen>
     _searchController.removeListener(_filterConversations);
     _searchController.dispose();
     _socketService.disconnect();
+    _messageSubscription?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    // Khi quay lại từ một màn hình khác, cập nhật danh sách
+    _fetchConversations();
+    // Call the parent implementation of didPopNext from RouteAware
+    _routeObserver.subscribe(this, ModalRoute.of(context) as PageRoute);
   }
 
   void _onSelectFriend(Map friend) async {
@@ -221,7 +269,9 @@ class ConversationsScreenState extends State<ConversationsScreen>
                   receiverUser: friend.cast<String, dynamic>(),
                 ),
           ),
-        ).then((_) => _fetchConversations());
+        ).then((_) {
+          _fetchConversations();
+        });
       }
     } catch (e) {
       setState(() => _isLoading = false);

@@ -8,7 +8,8 @@ class MessageModel {
   final bool isDeleted;
   final DateTime createdAt;
   final DateTime? updatedAt;
-  final bool? isFromCurrentUser; 
+  final bool? isFromCurrentUser;
+  final bool isTempMessage;
   MessageModel({
     required this.id,
     required this.content,
@@ -20,6 +21,7 @@ class MessageModel {
     required this.createdAt,
     this.updatedAt,
     this.isFromCurrentUser,
+    this.isTempMessage = false,
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) {
@@ -31,13 +33,14 @@ class MessageModel {
       conversationId: map['conversationId'],
       isRead: map['isRead'] ?? false,
       isDeleted: map['isDeleted'] ?? false,
-      createdAt: map['createdAt'] != null
-          ? DateTime.parse(map['createdAt'])
-          : DateTime.now(),
-      updatedAt: map['updatedAt'] != null
-          ? DateTime.parse(map['updatedAt'])
-          : null,
+      createdAt:
+          map['createdAt'] != null
+              ? DateTime.parse(map['createdAt'])
+              : DateTime.now(),
+      updatedAt:
+          map['updatedAt'] != null ? DateTime.parse(map['updatedAt']) : null,
       isFromCurrentUser: map['isFromCurrentUser'],
+      isTempMessage: map['isTempMessage'] ?? false,
     );
   }
 
@@ -52,6 +55,7 @@ class MessageModel {
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isFromCurrentUser,
+    bool? isTempMessage,
   }) {
     return MessageModel(
       id: id ?? this.id,
@@ -64,6 +68,23 @@ class MessageModel {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isFromCurrentUser: isFromCurrentUser ?? this.isFromCurrentUser,
+      isTempMessage: isTempMessage ?? this.isTempMessage,
     );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'content': content,
+      'senderId': senderId,
+      'receiverId': receiverId,
+      'conversationId': conversationId,
+      'isRead': isRead,
+      'isDeleted': isDeleted,
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt?.toIso8601String(),
+      'isFromCurrentUser': isFromCurrentUser,
+      'isTempMessage': isTempMessage,
+    };
   }
 }

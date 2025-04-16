@@ -75,24 +75,38 @@ class _MessageFormState extends State<MessageForm> {
         'receiverId': widget.receiverId,
         'conversationId': widget.conversationId,
         'isRead': false,
-        'createdAt': DateTime.now().toIso8601String(),
         'isDeleted': false,
+        'createdAt': DateTime.now().toIso8601String(),
+        'updatedAt': DateTime.now().toIso8601String(),
         'tempMessage': true,
       };
 
       // Hiển thị tin nhắn tạm thời
       widget.onMessageSent(tempMessage);
 
-      // Gửi tin nhắn qua REST API
-      final result = await _messageService.sendMessage(
-        content: content,
-        receiverId: widget.receiverId,
-        conversationId: widget.conversationId,
-      );
+      if (SocketService.messageStreamController.hasListener) {
+        SocketService.messageStreamController.add({
+          'type': 'temp_message',
+          'content': content,
+          'senderId': actualSenderId,
+          'receiverId': widget.receiverId,
+          'conversationId': widget.conversationId,
+        });
+      }
 
-      // Ẩn tin nhắn tạm và hiển thị tin nhắn thật
-      if (result != null) {
-        widget.onMessageSent(result);
+      // Gửi tin nhắn qua REST API
+      try {
+        final result = await _messageService.sendMessage(
+          content: content,
+          receiverId: widget.receiverId,
+          conversationId: widget.conversationId,
+        );
+
+        if (result != null) {
+          widget.onMessageSent({...result, 'replaceTemp': tempId});
+        }
+      } catch (apiError) {
+        print('Lỗi gửi tin nhắn qua API: $apiError');
       }
 
       // Cũng gửi qua socket để các thiết bị khác nhận được
