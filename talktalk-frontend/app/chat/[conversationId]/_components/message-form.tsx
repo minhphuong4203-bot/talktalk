@@ -6,8 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Form, FormControl, FormField, FormItem } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Paperclip, Send, ImageIcon, Loader2, Smile } from 'lucide-react'
-import { useState, useCallback, useRef } from 'react'
+import { ImageIcon, Loader2, Paperclip, Send, Smile } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
@@ -16,11 +16,7 @@ import { uploadMultipleMessageAttachments } from '@/actions/message'
 import { MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import data from '@emoji-mart/data'
-import Picker from '@emoji-mart/react'
-import { useTheme } from 'next-themes'
 
-// Define types for emoji-mart
 interface EmojiData {
   id: string
   name: string
@@ -30,11 +26,6 @@ interface EmojiData {
   shortcodes?: string
 }
 
-interface EmojiClickEvent extends MouseEvent {
-  shiftKey: boolean
-}
-
-// Schema aligned with Prisma Message model
 const formSchema = z.object({
   content: z.string(),
 })
@@ -55,6 +46,8 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const form = useForm<MessageFormData>({
     resolver: zodResolver(formSchema),
@@ -90,57 +83,43 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
     setFiles(prev => prev.filter((_, i) => i !== index))
   }
 
-  const handleEmojiSelect = (emoji: EmojiData) => {
-    form.setValue('content', form.getValues('content') + emoji.native)
-    inputRef.current?.focus()
-    if (onInputChange) {
-      onInputChange()
-    }
-  }
-
   const handleEmojiSend = (emoji: EmojiData) => {
-    // Send emoji immediately as a standalone message
     onSendMessage({
       content: emoji.native,
       conversationId,
     })
-    // Keep picker open for more quick reactions
-    setEmojiPickerOpen(true)
   }
 
   const handleSubmit = async (data: MessageFormData) => {
-    if (files.length === 0 && !data.content.trim()) {
-      return
-    }
+    if (files.length === 0 && !data.content.trim()) return
 
     setIsUploading(true)
 
     try {
-      // Handle file uploads if there are any
-      let mediaAttachments = undefined;
+      let mediaAttachments = undefined
 
       if (files.length > 0) {
-        // Use the server action instead of direct fetch
-        const { success, data: attachmentsData, message } = await uploadMultipleMessageAttachments(files);
+        const {
+          success,
+          data: attachmentsData,
+          message,
+        } = await uploadMultipleMessageAttachments(files)
 
         if (!success) {
           toast.error('Failed to upload files: ' + (message || 'Unknown error'))
         }
 
-        // Convert API MessageAttachment to MessageAttachmentType using our adapter
         if (attachmentsData) {
-          mediaAttachments = attachmentsData.map(attachment => adaptApiAttachment(attachment));
+          mediaAttachments = attachmentsData.map(attachment => adaptApiAttachment(attachment))
         }
       }
 
-      // Send message with attachments
       onSendMessage({
         content: data.content,
         conversationId,
         mediaAttachments,
-      });
+      })
 
-      // Reset form and files
       form.reset()
       setFiles([])
     } catch (error) {
@@ -242,54 +221,7 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
                 align='start'
                 sideOffset={16}
               >
-                <div className='p-2 bg-primary/10 border-b'>
-                  <p className='text-xs font-medium'>Click emojis above to insert into message</p>
-                </div>
-                <Picker
-                  data={data}
-                  theme={theme === 'dark' ? 'dark' : 'light'}
-                  onEmojiSelect={(emoji: EmojiData) => {
-                    // Get current content
-                    const currentContent = form.getValues('content')
-                    // Insert emoji into text input at cursor position or append to end
-                    form.setValue('content', currentContent + emoji.native)
-                    // Don't close the picker immediately to allow selecting multiple emojis
-                    setTimeout(() => {
-                      if (inputRef.current) {
-                        inputRef.current.focus()
-                        // Trigger typing indicator
-                        if (onInputChange) {
-                          onInputChange()
-                        }
-                      }
-                    }, 0)
-                  }}
-                  onClickOutside={() => setEmojiPickerOpen(false)}
-                  previewPosition='none'
-                  skinTonePosition='bottom'
-                  emojiButtonSize={36}
-                  emojiSize={20}
-                  perLine={8}
-                  navPosition='bottom'
-                  icons='solid'
-                  maxFrequentRows={1}
-                  categories={[
-                    'frequent',
-                    'people',
-                    'nature',
-                    'foods',
-                    'activity',
-                    'places',
-                    'objects',
-                    'symbols',
-                    'flags',
-                  ]}
-                  set='apple'
-                />
-                <div className='grid grid-cols-8 gap-1 p-2 bg-muted/30 border-t'>
-                  <div className='col-span-8 px-2 py-1 mb-1 text-xs font-medium text-primary bg-primary/10 rounded'>
-                    Quick send emoji reactions:
-                  </div>
+                <div className='grid grid-cols-8 gap-1 p-2 bg-muted/30'>
                   {['👍', '❤️', '😂', '👏', '🔥', '🎉', '😕', '🤔'].map(emoji => (
                     <button
                       key={emoji}
@@ -330,13 +262,11 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
                     }
                     {...field}
                     ref={e => {
-                      // This properly combines the refs without conflicts
                       field.ref(e)
                       inputRef.current = e
                     }}
                     onChange={e => {
                       field.onChange(e)
-                      // Trigger the typing indicator when user types
                       if (onInputChange) {
                         onInputChange()
                       }
