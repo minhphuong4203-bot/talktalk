@@ -16,15 +16,7 @@ import { uploadMultipleMessageAttachments } from '@/actions/message'
 import { MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-
-interface EmojiData {
-  id: string
-  name: string
-  native: string
-  unified: string
-  keywords: string[]
-  shortcodes?: string
-}
+import { QuickEmojiBar } from '@/app/chat/[conversationId]/_components/quick-emoji-bar'
 
 const formSchema = z.object({
   content: z.string(),
@@ -33,16 +25,11 @@ const formSchema = z.object({
 type MessageFormData = z.infer<typeof formSchema>
 
 type MessageFormProps = {
-  conversationId: number
-  onSendMessage: (data: {
-    content: string
-    conversationId: number
-    mediaAttachments?: MessageAttachmentType[]
-  }) => void
+  onSendMessage: (data: { content: string; mediaAttachments?: MessageAttachmentType[] }) => void
   onInputChange?: () => void
 }
 
-export function MessageForm({ conversationId, onSendMessage, onInputChange }: MessageFormProps) {
+export function MessageForm({ onSendMessage, onInputChange }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
@@ -83,13 +70,6 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
     setFiles(prev => prev.filter((_, i) => i !== index))
   }
 
-  const handleEmojiSend = (emoji: EmojiData) => {
-    onSendMessage({
-      content: emoji.native,
-      conversationId,
-    })
-  }
-
   const handleSubmit = async (data: MessageFormData) => {
     if (files.length === 0 && !data.content.trim()) return
 
@@ -116,7 +96,6 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
 
       onSendMessage({
         content: data.content,
-        conversationId,
         mediaAttachments,
       })
 
@@ -221,29 +200,7 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
                 align='start'
                 sideOffset={16}
               >
-                <div className='grid grid-cols-8 gap-1 p-2 bg-muted/30'>
-                  {['👍', '❤️', '😂', '👏', '🔥', '🎉', '😕', '🤔'].map(emoji => (
-                    <button
-                      key={emoji}
-                      type='button'
-                      className='flex items-center justify-center text-xl hover:bg-muted rounded-md h-8 w-8 transition-colors'
-                      onClick={() =>
-                        handleEmojiSend({
-                          id: emoji,
-                          name: emoji,
-                          native: emoji,
-                          unified: '',
-                          keywords: [],
-                        })
-                      }
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-                <div className='bg-muted p-2 text-xs text-center'>
-                  Click emoji above to send directly
-                </div>
+                <QuickEmojiBar onSendMessage={onSendMessage} />
               </PopoverContent>
             </Popover>
           </div>

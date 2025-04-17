@@ -1,6 +1,5 @@
 'use client'
 
-import { getConversations } from '@/actions/conversation'
 import { MessageForm } from '@/app/chat/[conversationId]/_components/message-form'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -9,7 +8,7 @@ import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { cn, formatMessageTime } from '@/lib/utils'
 import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
-import { CornerUpRight, ForwardIcon, Video } from 'lucide-react'
+import { ForwardIcon, Video } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
@@ -175,7 +174,6 @@ export function ChatPanel({
     mediaAttachments,
   }: {
     content: string
-    conversationId: number
     mediaAttachments?: MessageAttachmentType[]
   }) => {
     try {
@@ -383,11 +381,7 @@ export function ChatPanel({
 
       {/* Chat input with react-dropzone */}
       <div className='shrink-0'>
-        <MessageForm
-          conversationId={conversationId}
-          onSendMessage={handleSendMessage}
-          onInputChange={handleInputChange}
-        />
+        <MessageForm onSendMessage={handleSendMessage} onInputChange={handleInputChange} />
       </div>
     </div>
   )
