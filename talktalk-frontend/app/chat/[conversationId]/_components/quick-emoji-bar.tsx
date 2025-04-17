@@ -2,31 +2,47 @@
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { MessageAttachmentType } from '@/types'
 
 interface QuickEmojiBarProps {
-  onEmojiSelect: (emoji: string) => void
+  onSendMessage: (data: {
+    content: string
+    conversationId?: number
+    mediaAttachments?: MessageAttachmentType[]
+  }) => void
   className?: string
 }
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '👏', '🔥', '🎉', '😕', '🤔']
 
-export function QuickEmojiBar({ onEmojiSelect, className }: QuickEmojiBarProps) {
+export function QuickEmojiBar({ onSendMessage, className }: QuickEmojiBarProps) {
+  const handleEmojiSend = (emoji: string) => {
+    onSendMessage({
+      content: emoji,
+    })
+  }
+
   return (
-    <div className={cn(
-      'flex items-center gap-1 bg-background/80 backdrop-blur-sm p-1 rounded-full shadow-md',
-      className
-    )}>
-      {QUICK_EMOJIS.map(emoji => (
-        <Button
-          key={emoji}
-          variant="ghost"
-          size="sm"
-          className="hover:bg-accent rounded-full h-7 w-7 p-0 text-base"
-          onClick={() => onEmojiSelect(emoji)}
-        >
-          {emoji}
-        </Button>
-      ))}
-    </div>
+    <>
+      <div
+        className={cn(
+          'flex items-center gap-1 bg-background/80 backdrop-blur-sm p-1 rounded-full shadow-md',
+          className
+        )}
+      >
+        {QUICK_EMOJIS.map(emoji => (
+          <Button
+            key={emoji}
+            variant='ghost'
+            size='sm'
+            className='hover:bg-accent rounded-full h-7 w-7 p-0 text-base'
+            onClick={() => handleEmojiSend(emoji)}
+          >
+            {emoji}
+          </Button>
+        ))}
+      </div>
+      <div className='bg-muted p-2 text-xs text-center'>Click emoji above to send directly</div>
+    </>
   )
 }
