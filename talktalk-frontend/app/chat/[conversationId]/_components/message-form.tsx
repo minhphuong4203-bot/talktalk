@@ -12,7 +12,7 @@ import { useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
 import { toast } from 'sonner'
-import { uploadMultipleMessageAttachments } from '@/actions/message'
+import { sendMessage, uploadMultipleMessageAttachments } from '@/actions/message'
 import { MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -25,11 +25,15 @@ const formSchema = z.object({
 type MessageFormData = z.infer<typeof formSchema>
 
 type MessageFormProps = {
-  onSendMessage: (data: { content: string; mediaAttachments?: MessageAttachmentType[] }) => void
   onInputChange?: () => void
+  handleSendMessage: (data: {
+    content: string
+    conversationId?: number
+    mediaAttachments?: MessageAttachmentType[]
+  }) => void
 }
 
-export function MessageForm({ onSendMessage, onInputChange }: MessageFormProps) {
+export function MessageForm({ onInputChange, handleSendMessage }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
@@ -94,7 +98,7 @@ export function MessageForm({ onSendMessage, onInputChange }: MessageFormProps) 
         }
       }
 
-      onSendMessage({
+      handleSendMessage({
         content: data.content,
         mediaAttachments,
       })
@@ -200,7 +204,7 @@ export function MessageForm({ onSendMessage, onInputChange }: MessageFormProps) 
                 align='start'
                 sideOffset={16}
               >
-                <QuickEmojiBar onSendMessage={onSendMessage} />
+                <QuickEmojiBar onSendMessage={handleSendMessage} />
               </PopoverContent>
             </Popover>
           </div>
@@ -212,11 +216,6 @@ export function MessageForm({ onSendMessage, onInputChange }: MessageFormProps) 
               <FormItem className='flex-1'>
                 <FormControl>
                   <Input
-                    placeholder={
-                      files.length > 0
-                        ? 'Add a message or send without text...'
-                        : 'Type a message...'
-                    }
                     {...field}
                     ref={e => {
                       field.ref(e)

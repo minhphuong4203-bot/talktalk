@@ -100,7 +100,7 @@ export function MediaPreview({ file, onRemove }: MediaPreviewProps) {
         </Button>
       </div>
       
-      <div className="absolute -bottom-2 left-0 right-0 text-[10px] text-gray-500 text-center">
+      <div className="absolute -bottom-4 left-0 right-0 text-[10px] text-gray-500 text-center">
         {formatFileSize(file.size)}
       </div>
     </div>
