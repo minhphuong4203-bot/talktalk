@@ -41,7 +41,13 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
     const messages = await db.message.findMany({
       where: {
         conversationId: Number(conversationId),
-        // Include all messages, including those marked as deleted (unsent)
+        // Filter out messages that have been deleted for this user
+        userStates: {
+          none: {
+            userId: userId,
+            isDeletedForUser: true,
+          },
+        },
       },
       include: {
         sender: {
@@ -586,5 +592,188 @@ export const likeMessage = async (req: CustomRequest, res: Response) => {
   } catch (error) {
     console.error('Like message error:', error)
     sendErrorResponse(res, 'Failed to like message')
+  }
+}
+
+export const deleteSenderMessageById = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { messageId } = req.params
+
+    // Check if user is authenticated
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Validate messageId
+    if (!messageId || isNaN(parseInt(messageId))) {
+      return sendBadRequestResponse(res, 'Invalid message ID')
+    }
+
+    // Find the message
+    const message = await db.message.findUnique({
+      where: {
+        id: parseInt(messageId),
+      },
+      include: {
+        conversation: {
+          select: {
+            id: true,
+            participants: {
+              select: {
+                id: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Check if message exists
+    if (!message) {
+      return sendBadRequestResponse(res, 'Message not found')
+    }
+
+    // Check if user is the sender of the message
+    if (message.senderId !== userId) {
+      return sendUnauthorizedResponse(
+        res,
+        'You are not authorized to delete this message for yourself'
+      )
+    }
+
+    // Check if user is a participant in the conversation
+    const isParticipant = message.conversation.participants.some(
+      participant => participant.id === userId
+    )
+    if (!isParticipant) {
+      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
+    }
+
+    // Create or update MessageUserState to mark this message as deleted for the sender
+    await db.messageUserState.upsert({
+      where: {
+        messageId_userId: {
+          messageId: parseInt(messageId),
+          userId: userId,
+        },
+      },
+      update: {
+        isDeletedForUser: true,
+        updatedAt: new Date(),
+      },
+      create: {
+        messageId: parseInt(messageId),
+        userId: userId,
+        isDeletedForUser: true,
+        updatedAt: new Date(),
+      },
+    })
+
+    // Emit socket event to notify the sender's clients about the deleted message
+    io.to(`user_${userId}`).emit('message_deleted_for_sender', {
+      messageId: parseInt(messageId),
+      conversationId: message.conversationId,
+      userId: userId,
+    })
+
+    // Return success response
+    sendSuccessResponse(res, null, 'Message deleted for you successfully')
+  } catch (error) {
+    console.error('Delete message for sender error:', error)
+    sendErrorResponse(res, 'Failed to delete message for sender')
+  }
+}
+
+/**
+ * Delete a message for the receiver only, without affecting the sender's view
+ */
+export const deleteReceiverMessageById = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { messageId } = req.params
+
+    // Check if user is authenticated
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Validate messageId
+    if (!messageId || isNaN(parseInt(messageId))) {
+      return sendBadRequestResponse(res, 'Invalid message ID')
+    }
+
+    // Find the message
+    const message = await db.message.findUnique({
+      where: {
+        id: parseInt(messageId),
+      },
+      include: {
+        conversation: {
+          select: {
+            id: true,
+            participants: {
+              select: {
+                id: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Check if message exists
+    if (!message) {
+      return sendBadRequestResponse(res, 'Message not found')
+    }
+
+    // Check if user is the receiver of the message
+    if (message.receiverId !== userId) {
+      return sendUnauthorizedResponse(
+        res,
+        'You are not authorized to delete this message for yourself'
+      )
+    }
+
+    // Check if user is a participant in the conversation
+    const isParticipant = message.conversation.participants.some(
+      participant => participant.id === userId
+    )
+    if (!isParticipant) {
+      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
+    }
+
+    // Create or update MessageUserState to mark this message as deleted for the receiver
+    await db.messageUserState.upsert({
+      where: {
+        messageId_userId: {
+          messageId: parseInt(messageId),
+          userId: userId,
+        },
+      },
+      update: {
+        isDeletedForUser: true,
+        updatedAt: new Date(),
+      },
+      create: {
+        messageId: parseInt(messageId),
+        userId: userId,
+        isDeletedForUser: true,
+        updatedAt: new Date(),
+      },
+    })
+
+    // Emit socket event to notify the receiver's clients about the deleted message
+    io.to(`user_${userId}`).emit('message_deleted_for_receiver', {
+      messageId: parseInt(messageId),
+      conversationId: message.conversationId,
+      userId: userId,
+    })
+
+    // Return success response
+    sendSuccessResponse(res, null, 'Message deleted for you successfully!')
+  } catch (error) {
+    console.error('Delete message for receiver error:', error)
+    sendErrorResponse(res, 'Failed to delete message for receiver')
   }
 }

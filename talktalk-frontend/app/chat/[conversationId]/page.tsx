@@ -1,4 +1,4 @@
-import { ChatPanel } from '@/app/chat/_components/chat-panel'
+import { ChatPanel } from '@/app/chat/[conversationId]/_components/chat-panel'
 import { getMyInfo } from '@/actions/user/user'
 import { cookies } from 'next/headers'
 import { getMessagesByConversationId } from '@/actions/message'

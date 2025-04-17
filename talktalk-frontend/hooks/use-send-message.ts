@@ -2,10 +2,9 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { Message } from '@/types'
+import type { Message, MessageAttachmentType } from '@/types'
 import { sendMessage as sendMessageAPI, uploadMultipleMessageAttachments } from '@/actions/message'
 import { Socket } from 'socket.io-client'
-import type { MessageAttachmentType } from '@/app/chat/_components/message-attachment'
 
 type SendMessageParams = {
   content: string

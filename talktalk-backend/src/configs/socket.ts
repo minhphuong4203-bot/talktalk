@@ -27,6 +27,9 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
         // Add the new socket connection
         global.onlineUsers.push({ socketId: socket.id, userId })
 
+        // Add the socket to a user-specific room
+        socket.join(`user_${userId}`)
+
         console.log(`User ${userId} authenticated with socket ${socket.id}`)
         console.log('Online users:', global.onlineUsers.length)
 
@@ -184,6 +187,9 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
       if (user) {
         // Remove user from online users
         global.onlineUsers = global.onlineUsers.filter(u => u.socketId !== socket.id)
+
+        // Leave the user-specific room
+        socket.leave(`user_${user.userId}`)
 
         // Broadcast to others that this user is offline
         io.emit('user_status', { userId: user.userId, status: 'offline' })

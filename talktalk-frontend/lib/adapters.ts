@@ -1,5 +1,4 @@
 import type { MessageAttachmentType } from '@/types'
-import type { MessageAttachmentType } from '@/app/chat/_components/message-attachment'
 
 /**
  * Adapts a MessageAttachment from the API into a MessageAttachmentType for UI components
