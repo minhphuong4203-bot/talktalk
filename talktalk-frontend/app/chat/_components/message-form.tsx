@@ -62,16 +62,17 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
     },
   })
 
+  const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
+
   // Setup react-dropzone
   const onDrop = useCallback((acceptedFiles: File[]) => {
-    // Filter out files that are too large (20MB)
-    const validFiles = acceptedFiles.filter(file => file.size <= 20 * 1024 * 1024)
-    const oversizedFiles = acceptedFiles.filter(file => file.size > 20 * 1024 * 1024)
-    
+    const validFiles = acceptedFiles.filter(file => file.size <= MAX_FILE_SIZE)
+    const oversizedFiles = acceptedFiles.filter(file => file.size > MAX_FILE_SIZE)
+
     if (oversizedFiles.length > 0) {
       toast.error(`${oversizedFiles.length} file(s) exceed the 20MB limit and were not added`)
     }
-    
+
     setFiles(prev => [...prev, ...validFiles])
     setDropzoneActive(false)
   }, [])
@@ -221,7 +222,7 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
             >
               <ImageIcon size={20} />
             </Button>
-            
+
             <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
               <PopoverTrigger asChild>
                 <Button
@@ -234,9 +235,9 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
                   <Smile size={20} />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent 
-                className="w-auto p-0 border-none shadow-lg" 
-                side="top" 
+              <PopoverContent
+                className="w-auto p-0 border-none shadow-lg"
+                side="top"
                 align="start"
                 sideOffset={16}
               >
@@ -285,12 +286,12 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
                       key={emoji}
                       type="button"
                       className="flex items-center justify-center text-xl hover:bg-muted rounded-md h-8 w-8 transition-colors"
-                      onClick={() => handleEmojiSend({ 
-                        id: emoji, 
-                        name: emoji, 
-                        native: emoji, 
-                        unified: '', 
-                        keywords: [] 
+                      onClick={() => handleEmojiSend({
+                        id: emoji,
+                        name: emoji,
+                        native: emoji,
+                        unified: '',
+                        keywords: []
                       })}
                     >
                       {emoji}
@@ -310,15 +311,14 @@ export function MessageForm({ conversationId, onSendMessage, onInputChange }: Me
             render={({ field }) => (
               <FormItem className="flex-1">
                 <FormControl>
-                  <Input 
-                    placeholder={files.length > 0 ? "Add a message or send without text..." : "Type a message..."}
-                    {...field} 
+                  <Input
+                    {...field}
                     ref={(e) => {
                       // This properly combines the refs without conflicts
                       field.ref(e);
                       inputRef.current = e;
                     }}
-                    onChange={(e) => {
+                    onChange={e => {
                       field.onChange(e)
                       // Trigger the typing indicator when user types
                       if (onInputChange) {
