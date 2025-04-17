@@ -17,6 +17,114 @@ const router = express.Router()
 
 /**
  * @swagger
+ * components:
+ *   schemas:
+ *     MessageAttachment:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *           description: Unique identifier for the attachment
+ *         messageId:
+ *           type: integer
+ *           description: ID of the message this attachment belongs to
+ *         url:
+ *           type: string
+ *           format: uri
+ *           description: URL to access the attachment file
+ *         thumbnailUrl:
+ *           type: string
+ *           format: uri
+ *           description: URL for thumbnail preview (for images/videos)
+ *         fileName:
+ *           type: string
+ *           description: Original filename of the attachment
+ *         fileType:
+ *           type: string
+ *           description: MIME type of the file
+ *         fileSize:
+ *           type: integer
+ *           description: Size of the file in bytes
+ *       required:
+ *         - id
+ *         - messageId
+ *         - url
+ *
+ *     Message:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *           description: Unique identifier for the message
+ *         content:
+ *           type: string
+ *           description: Text content of the message
+ *         senderId:
+ *           type: integer
+ *           description: ID of the user who sent the message
+ *         conversationId:
+ *           type: integer
+ *           description: ID of the conversation this message belongs to
+ *         likeCount:
+ *           type: integer
+ *           description: Number of likes the message has received
+ *         isRead:
+ *           type: boolean
+ *           description: Whether the message has been read by the recipient
+ *         isDeleted:
+ *           type: boolean
+ *           description: Whether the message has been deleted
+ *         isEdited:
+ *           type: boolean
+ *           description: Whether the message has been edited
+ *         isForwarded:
+ *           type: boolean
+ *           description: Whether the message has been forwarded from another message
+ *         originalMessageId:
+ *           type: integer
+ *           description: ID of the original message if this is a forwarded message
+ *         deletedAt:
+ *           type: string
+ *           format: date-time
+ *           description: When the message was deleted
+ *         editedAt:
+ *           type: string
+ *           format: date-time
+ *           description: When the message was last edited
+ *         createdAt:
+ *           type: string
+ *           format: date-time
+ *           description: When the message was created
+ *         updatedAt:
+ *           type: string
+ *           format: date-time
+ *           description: When the message was last updated
+ *         replyToId:
+ *           type: integer
+ *           description: ID of the message this is a reply to
+ *         sender:
+ *           type: object
+ *           properties:
+ *             id:
+ *               type: integer
+ *             name:
+ *               type: string
+ *             avatar:
+ *               type: string
+ *         mediaAttachments:
+ *           type: array
+ *           items:
+ *             $ref: '#/components/schemas/MessageAttachment'
+ *       required:
+ *         - id
+ *         - content
+ *         - senderId
+ *         - conversationId
+ *         - createdAt
+ */
+
+/**
+ * @swagger
  * /api/messages/conversation/{conversationId}:
  *   get:
  *     summary: Get all messages by conversationId with pagination
@@ -92,12 +200,12 @@ router.get('/conversation/:conversationId', protectAuth, getMessagesByConversati
  *           schema:
  *             type: object
  *             required:
- *               - receiverId
+ *               - conversationId
  *               - content
  *             properties:
- *               receiverId:
+ *               conversationId:
  *                 type: integer
- *                 description: The ID of the message recipient
+ *                 description: The ID of the conversation to send the message to
  *                 example: 2
  *               content:
  *                 type: string
@@ -111,32 +219,7 @@ router.get('/conversation/:conversationId', protectAuth, getMessagesByConversati
  *                 type: array
  *                 description: Optional media files attached to the message
  *                 items:
- *                   type: object
- *                   required:
- *                     - url
- *                   properties:
- *                     url:
- *                       type: string
- *                       format: uri
- *                       description: S3 URL of the uploaded file
- *                       example: "https://bucket-name.s3.region.amazonaws.com/file-uuid.jpg"
- *                     fileName:
- *                       type: string
- *                       description: Original name of the file
- *                       example: "vacation.jpg"
- *                     fileType:
- *                       type: string
- *                       description: MIME type of the file
- *                       example: "image/jpeg"
- *                     fileSize:
- *                       type: integer
- *                       description: Size of file in bytes
- *                       example: 2048000
- *                     thumbnailUrl:
- *                       type: string
- *                       format: uri
- *                       description: Optional thumbnail URL for images/videos
- *                       example: "https://bucket-name.s3.region.amazonaws.com/thumb-uuid.jpg"
+ *                   $ref: '#/components/schemas/MessageAttachment'
  *     responses:
  *       200:
  *         description: Message sent successfully
@@ -149,34 +232,7 @@ router.get('/conversation/:conversationId', protectAuth, getMessagesByConversati
  *                   type: boolean
  *                   example: true
  *                 data:
- *                   type: object
- *                   properties:
- *                     id:
- *                       type: integer
- *                     content:
- *                       type: string
- *                     senderId:
- *                       type: integer
- *                     receiverId:
- *                       type: integer
- *                     conversationId:
- *                       type: integer
- *                     createdAt:
- *                       type: string
- *                       format: date-time
- *                     sender:
- *                       type: object
- *                       properties:
- *                         id:
- *                           type: integer
- *                         name:
- *                           type: string
- *                         avatar:
- *                           type: string
- *                     mediaAttachments:
- *                       type: array
- *                       items:
- *                         $ref: '#/components/schemas/MessageAttachment'
+ *                   $ref: '#/components/schemas/Message'
  *       400:
  *         description: Invalid request data
  *       401:
@@ -256,7 +312,7 @@ router.post(
  * @swagger
  * /api/messages/forward:
  *   post:
- *     summary: Forward a message to another conversation/user
+ *     summary: Forward a message to another conversation
  *     tags: [Messages]
  *     security:
  *       - bearerAuth: []
@@ -268,15 +324,15 @@ router.post(
  *             type: object
  *             required:
  *               - messageId
- *               - receiverId
+ *               - conversationId
  *             properties:
  *               messageId:
  *                 type: integer
  *                 description: The ID of the message to forward
  *                 example: 123
- *               receiverId:
+ *               conversationId:
  *                 type: integer
- *                 description: The ID of the recipient user
+ *                 description: The ID of the conversation to forward the message to
  *                 example: 2
  *     responses:
  *       200:

@@ -9,9 +9,9 @@ const mediaAttachmentSchema = z.object({
 })
 
 const sendMessageSchema = z.object({
-  receiverId: z.number({
-    required_error: 'Receiver ID is required',
-    invalid_type_error: 'Receiver ID must be a number',
+  conversationId: z.number({
+    required_error: 'Conversation ID is required',
+    invalid_type_error: 'Conversation ID must be a number',
   }),
   content: z.string().min(1, 'Message content cannot be empty'),
   replyToId: z.number().optional(),
@@ -23,9 +23,9 @@ const forwardMessageSchema = z.object({
     required_error: 'Message ID is required',
     invalid_type_error: 'Message ID must be a number',
   }),
-  receiverId: z.number({
-    required_error: 'Receiver ID is required',
-    invalid_type_error: 'Receiver ID must be a number',
+  conversationId: z.number({
+    required_error: 'Conversation ID is required',
+    invalid_type_error: 'Conversation ID must be a number',
   }),
 })
 

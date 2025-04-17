@@ -22,10 +22,24 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
       return sendBadRequestResponse(res, 'Cannot start a conversation with yourself')
     }
 
+    // Create conversation with owner field and add participants through ConversationParticipant
     const conversation = await db.conversation.create({
       data: {
+        ownerId: userId,
         participants: {
-          connect: [{ id: userId }, { id: receiveId }],
+          createMany: {
+            data: [
+              { userId: userId, role: 'OWNER' },
+              { userId: receiveId, role: 'MEMBER' },
+            ],
+          },
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: true,
+          },
         },
       },
     })
@@ -49,12 +63,22 @@ export const getMyConversations = async (req: CustomRequest, res: Response) => {
       where: {
         participants: {
           some: {
-            id: userId,
+            userId: userId,
           },
         },
       },
       include: {
-        participants: true,
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
         lastMessage: true,
       },
       orderBy: {
@@ -84,12 +108,22 @@ export const getConversationByUser = async (req: CustomRequest, res: Response) =
       where: {
         participants: {
           some: {
-            id: targetUserId,
+            userId: targetUserId,
           },
         },
       },
       include: {
-        participants: true,
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
         lastMessage: true,
       },
       orderBy: {
@@ -118,11 +152,23 @@ export const getConversationById = async (req: CustomRequest, res: Response) => 
       where: {
         id: Number(conversationId),
         participants: {
-          some: { id: userId },
+          some: {
+            userId: userId,
+          },
         },
       },
       include: {
-        participants: true,
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
         lastMessage: true,
       },
     })
@@ -157,8 +203,8 @@ export const deleteConversationById = async (req: CustomRequest, res: Response) 
       },
       include: {
         participants: {
-          select: {
-            id: true,
+          where: {
+            userId: userId,
           },
         },
       },
@@ -168,12 +214,15 @@ export const deleteConversationById = async (req: CustomRequest, res: Response) 
       return sendBadRequestResponse(res, 'Conversation not found')
     }
 
-    const isParticipant = conversation.participants.some(participant => participant.id === userId)
-    if (!isParticipant) {
+    // Check if user is a participant
+    if (conversation.participants.length === 0) {
       return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
     }
 
-    console.log(`User ${userId} is deleting conversation ${conversationId}`)
+    // Check if user is the owner
+    if (conversation.ownerId !== userId) {
+      return sendUnauthorizedResponse(res, 'Only the owner can delete the conversation')
+    }
 
     await db.conversation.delete({
       where: {

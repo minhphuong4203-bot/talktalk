@@ -49,7 +49,7 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
       'send_message',
       async (data: {
         content: string
-        receiverId: number
+        conversationId: number
         mediaAttachments?: MediaAttachment[]
         replyToId?: number
       }) => {
@@ -62,34 +62,42 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
             return
           }
 
-          const { content, receiverId, mediaAttachments, replyToId } = data
+          const { content, conversationId, mediaAttachments, replyToId } = data
 
-          // Find or create the conversation between these users
-          let conversation = await prisma.conversation.findFirst({
+          // Verify the conversation exists and the user is a participant
+          const conversation = await prisma.conversation.findFirst({
             where: {
+              id: conversationId,
               participants: {
-                every: {
-                  id: { in: [sender.userId, receiverId] },
+                some: {
+                  userId: sender.userId,
+                },
+              },
+            },
+            include: {
+              participants: {
+                include: {
+                  user: {
+                    select: {
+                      id: true,
+                      name: true,
+                      avatar: true,
+                    },
+                  },
                 },
               },
             },
           })
 
           if (!conversation) {
-            conversation = await prisma.conversation.create({
-              data: {
-                participants: {
-                  connect: [{ id: sender.userId }, { id: receiverId }],
-                },
-              },
-            })
+            socket.emit('error', { message: 'Conversation not found or you are not a participant' })
+            return
           }
 
           // Create the message
           const newMessage = await prisma.message.create({
             data: {
               senderId: sender.userId,
-              receiverId,
               conversationId: conversation.id,
               content,
               replyToId: replyToId || null,
@@ -119,15 +127,25 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
           })
 
           // Send the message to the sender's socket
-          socket.emit('message_sent', newMessage)
+          socket.emit('message_sent', {
+            ...newMessage,
+            conversation,
+          })
 
-          // Find receiver's socket and send them the message
-          const receiverSocket = global.onlineUsers.find(user => user.userId === receiverId)
-          if (receiverSocket) {
-            io.to(receiverSocket.socketId).emit('new_message', {
-              ...newMessage,
-              conversation: { id: conversation.id },
-            })
+          // Find and notify all recipients (other participants in the conversation)
+          const recipients = conversation.participants.filter(p => p.userId !== sender.userId)
+
+          for (const participant of recipients) {
+            const recipientSocket = global.onlineUsers.find(
+              user => user.userId === participant.userId
+            )
+
+            if (recipientSocket) {
+              io.to(recipientSocket.socketId).emit('new_message', {
+                ...newMessage,
+                conversation,
+              })
+            }
           }
         } catch (error) {
           console.error('Socket message error:', error)
@@ -158,11 +176,11 @@ export const setupSocketHandlers = (io: Server, prisma: PrismaClient) => {
         const user = global.onlineUsers.find(user => user.socketId === socket.id)
         if (!user) return
 
-        // Mark messages as read
+        // Mark messages as read - correctly using conversation participants
         await prisma.message.updateMany({
           where: {
             conversationId: Number(conversationId),
-            receiverId: user.userId,
+            senderId: { not: user.userId }, // Only mark messages sent by others as read
             isRead: false,
           },
           data: { isRead: true },

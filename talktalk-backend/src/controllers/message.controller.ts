@@ -12,6 +12,31 @@ import { uploadFileToS3 } from '@/services/s3.service'
 import { getSocketIO } from '../lib/socket'
 import { io } from '@/server'
 
+/**
+ * Helper function to get all recipients (non-sender participants) of a message in a conversation
+ */
+async function getMessageRecipients(conversationId: number, senderId: number) {
+  const participants = await db.conversationParticipant.findMany({
+    where: {
+      conversationId,
+      userId: {
+        not: senderId, // Exclude the sender
+      },
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          avatar: true,
+        },
+      },
+    },
+  })
+
+  return participants.map(p => p.user)
+}
+
 export const getMessagesByConversationId = async (req: CustomRequest, res: Response) => {
   try {
     const { conversationId } = req.params
@@ -27,7 +52,7 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
       where: {
         id: Number(conversationId),
         participants: {
-          some: { id: userId },
+          some: { userId },
         },
       },
     })
@@ -75,7 +100,7 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
     await db.message.updateMany({
       where: {
         conversationId: Number(conversationId),
-        receiverId: userId,
+        senderId: { not: userId },
         isRead: false,
       },
       data: { isRead: true },
@@ -96,13 +121,13 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
 }
 
 export const sendMessage = async (req: CustomRequest, res: Response) => {
-  const { receiverId, content, replyToId, mediaAttachments } = req.body
+  const { conversationId, content, replyToId, mediaAttachments } = req.body
   const userId = req.userId
 
   try {
     // Validate request
     const validationResult = sendMessageSchema.safeParse({
-      receiverId,
+      conversationId,
       content,
       replyToId,
       mediaAttachments,
@@ -111,32 +136,39 @@ export const sendMessage = async (req: CustomRequest, res: Response) => {
       return sendBadRequestResponse(res, 'Invalid request data')
     }
 
-    // Find or create conversation
-    let conversation = await db.conversation.findFirst({
+    // Verify that the conversation exists and the user is a participant
+    const conversation = await db.conversation.findFirst({
       where: {
+        id: conversationId,
         participants: {
-          every: {
-            id: { in: [userId, receiverId] },
+          some: {
+            userId: userId,
+          },
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
           },
         },
       },
     })
 
     if (!conversation) {
-      conversation = await db.conversation.create({
-        data: {
-          participants: {
-            connect: [{ id: userId }, { id: receiverId }],
-          },
-        },
-      })
+      return sendUnauthorizedResponse(res, 'Conversation not found or you are not a participant')
     }
 
     // Create the message
     const newMessage = await db.message.create({
       data: {
         senderId: userId,
-        receiverId,
         conversationId: conversation.id,
         content,
         replyToId: replyToId || null,
@@ -171,7 +203,34 @@ export const sendMessage = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    sendSuccessResponse(res, newMessage)
+    // Get all recipients of this message
+    const recipients = await getMessageRecipients(conversation.id, userId)
+
+    // Get the socket.io instance for real-time notifications
+    const io = getSocketIO()
+    if (io) {
+      // Get online users from socket config
+      const onlineUsers = global.onlineUsers || []
+
+      // Notify all online recipients about the new message
+      recipients.forEach(recipient => {
+        const recipientSocket = onlineUsers.find(user => user.userId === recipient.id)
+        if (recipientSocket) {
+          io.to(recipientSocket.socketId).emit('new_message', {
+            ...newMessage,
+            conversation: {
+              id: conversation.id,
+              participants: conversation.participants,
+            },
+          })
+        }
+      })
+    }
+
+    sendSuccessResponse(res, {
+      ...newMessage,
+      recipients, // Include recipients information in the response
+    })
   } catch (error) {
     console.error('Send message error:', error)
     sendErrorResponse(res, 'Failed to send message')
@@ -217,12 +276,12 @@ export const uploadMultipleMessageAttachments = async (req: CustomRequest, res: 
 export const forwardMessage = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { messageId, receiverId } = req.body
+    const { messageId, conversationId } = req.body
 
     // Validate request
     const validationResult = forwardMessageSchema.safeParse({
       messageId,
-      receiverId,
+      conversationId,
     })
 
     if (!validationResult.success || !userId) {
@@ -243,49 +302,60 @@ export const forwardMessage = async (req: CustomRequest, res: Response) => {
       return sendBadRequestResponse(res, 'Message not found', 404)
     }
 
-    // Find or create conversation
-    let conversation = await db.conversation.findFirst({
+    // Verify that the conversation exists and the user is a participant
+    const conversation = await db.conversation.findFirst({
       where: {
+        id: conversationId,
         participants: {
-          every: {
-            id: { in: [userId, receiverId] },
+          some: {
+            userId: userId,
+          },
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
           },
         },
       },
     })
 
     if (!conversation) {
-      conversation = await db.conversation.create({
-        data: {
-          participants: {
-            connect: [{ id: userId }, { id: receiverId }],
-          },
-        },
-      })
+      return sendUnauthorizedResponse(res, 'Conversation not found or you are not a participant')
     }
 
-    // Create the forwarded message
+    // Prepare media attachments data if needed
+    let mediaAttachmentsData
+    if (originalMessage.mediaAttachments && originalMessage.mediaAttachments.length > 0) {
+      mediaAttachmentsData = {
+        createMany: {
+          data: originalMessage.mediaAttachments.map(attachment => ({
+            url: attachment.url,
+            fileName: attachment.fileName,
+            fileType: attachment.fileType,
+            fileSize: attachment.fileSize,
+            thumbnailUrl: attachment.thumbnailUrl,
+          })),
+        },
+      }
+    }
+
+    // Create the forwarded message with explicit data structure
     const newMessage = await db.message.create({
       data: {
         senderId: userId,
-        receiverId,
         conversationId: conversation.id,
         content: originalMessage.content,
         isForwarded: true,
         originalMessageId: messageId,
-        ...(originalMessage.mediaAttachments.length > 0 && {
-          mediaAttachments: {
-            createMany: {
-              data: originalMessage.mediaAttachments.map(attachment => ({
-                url: attachment.url,
-                fileName: attachment.fileName,
-                fileType: attachment.fileType,
-                fileSize: attachment.fileSize,
-                thumbnailUrl: attachment.thumbnailUrl,
-              })),
-            },
-          },
-        }),
+        mediaAttachments: mediaAttachmentsData,
       },
       include: {
         sender: {
@@ -304,23 +374,36 @@ export const forwardMessage = async (req: CustomRequest, res: Response) => {
       },
     })
 
+    // Get all recipients of this message
+    const recipients = await getMessageRecipients(conversation.id, userId)
+
     // Get the socket.io instance
     const io = getSocketIO()
     if (io) {
       // Get online users from socket config
       const onlineUsers = global.onlineUsers || []
 
-      // Find receiver's socket and send them the message
-      const receiverSocket = onlineUsers.find(user => user.userId === receiverId)
-      if (receiverSocket) {
-        io.to(receiverSocket.socketId).emit('new_message', {
-          ...newMessage,
-          conversation: { id: conversation.id },
-        })
-      }
+      // Notify all online recipients about the new message
+      recipients.forEach(recipient => {
+        const recipientSocket = onlineUsers.find(user => user.userId === recipient.id)
+        if (recipientSocket) {
+          io.to(recipientSocket.socketId).emit('new_message', {
+            ...newMessage,
+            conversation: {
+              id: conversation.id,
+              participants: conversation.participants,
+              isForwarded: true,
+              originalMessageId: messageId,
+            },
+          })
+        }
+      })
     }
 
-    sendSuccessResponse(res, newMessage)
+    sendSuccessResponse(res, {
+      ...newMessage,
+      recipients,
+    })
   } catch (error) {
     console.error('Forward message error:', error)
     sendErrorResponse(res, 'Failed to forward message')
@@ -332,28 +415,25 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
     const userId = req.userId
     const { messageId } = req.params
 
-    // Kiểm tra xem người dùng đã đăng nhập chưa
     if (!userId) {
       return sendUnauthorizedResponse(res)
     }
 
-    // Kiểm tra xem messageId hợp lệ
     if (!messageId || isNaN(parseInt(messageId))) {
       return sendBadRequestResponse(res, 'Invalid message ID')
     }
 
-    // Tìm tin nhắn
+    // Find message with conversation details
     const message = await db.message.findUnique({
       where: {
         id: parseInt(messageId),
       },
       include: {
         conversation: {
-          select: {
-            lastMessageId: true,
+          include: {
             participants: {
-              select: {
-                id: true,
+              where: {
+                userId: userId,
               },
             },
           },
@@ -361,25 +441,22 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    // Kiểm tra xem tin nhắn có tồn tại
+    // Check if message exists
     if (!message) {
       return sendBadRequestResponse(res, 'Message not found')
     }
 
-    // Kiểm tra xem người dùng có phải là người gửi tin nhắn
+    // Check if user is the sender of the message
     if (message.senderId !== userId) {
       return sendUnauthorizedResponse(res, 'You are not authorized to delete this message')
     }
 
-    // Kiểm tra xem người dùng có trong cuộc hội thoại
-    const isParticipant = message.conversation.participants.some(
-      participant => participant.id === userId
-    )
-    if (!isParticipant) {
+    // Check if user is a participant in the conversation
+    if (message.conversation.participants.length === 0) {
       return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
     }
 
-    // Nếu tin nhắn là lastMessage của cuộc hội thoại, tìm tin nhắn trước đó để cập nhật
+    // If message is lastMessage of conversation, find previous message to update
     if (message.conversation.lastMessageId === message.id) {
       const previousMessage = await db.message.findFirst({
         where: {
@@ -394,7 +471,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
         },
       })
 
-      // Cập nhật lastMessageId của cuộc hội thoại
+      // Update conversation's lastMessageId
       await db.conversation.update({
         where: {
           id: message.conversationId,
@@ -406,7 +483,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       })
     }
 
-    // Xóa tin nhắn
+    // Delete the message
     await db.message.delete({
       where: {
         id: parseInt(messageId),
@@ -419,7 +496,6 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       conversationId: message.conversationId,
     })
 
-    // Trả về phản hồi thành công
     sendSuccessResponse(res, null, 'Message deleted successfully')
   } catch (error) {
     console.error('Delete message error:', error)
@@ -453,8 +529,8 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
             id: true,
             lastMessageId: true,
             participants: {
-              select: {
-                id: true,
+              where: {
+                userId: userId,
               },
             },
           },
@@ -473,10 +549,7 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
     }
 
     // Check if user is a participant in the conversation
-    const isParticipant = message.conversation.participants.some(
-      participant => participant.id === userId
-    )
-    if (!isParticipant) {
+    if (message.conversation.participants.length === 0) {
       return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
     }
 
@@ -539,11 +612,10 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
 
 export const likeMessage = async (req: CustomRequest, res: Response) => {
   try {
-    // Lấy messageId từ params và userId từ req (được thêm bởi protectAuth middleware)
     const { messageId } = req.params
     const userId = req.userId
 
-    // Kiểm tra xem các tham số cần thiết có tồn tại và hợp lệ không
+    // Validate input parameters
     if (!messageId || isNaN(Number(messageId))) {
       return sendBadRequestResponse(res, 'Invalid message ID')
     }
@@ -551,43 +623,40 @@ export const likeMessage = async (req: CustomRequest, res: Response) => {
       return sendUnauthorizedResponse(res, 'User not authenticated')
     }
 
-    // Tìm tin nhắn với thông tin cuộc hội thoại và danh sách người tham gia
+    // Find message and check if user is a participant
     const message = await db.message.findUnique({
       where: { id: Number(messageId) },
-      select: {
-        id: true,
-        isDeleted: true,
+      include: {
         conversation: {
-          select: {
+          include: {
             participants: {
-              select: { id: true },
+              where: {
+                userId: userId,
+              },
             },
           },
         },
       },
     })
 
-    // Kiểm tra xem tin nhắn có tồn tại và chưa bị xóa không
+    // Check if message exists and is not deleted
     if (!message || message.isDeleted) {
       return sendBadRequestResponse(res, 'Message not found or has been deleted')
     }
 
-    // Kiểm tra xem người dùng có phải là thành viên của cuộc hội thoại không
-    const isParticipant = message.conversation.participants.some(
-      participant => participant.id === userId
-    )
-    if (!isParticipant) {
+    // Check if user is a participant in the conversation
+    if (message.conversation.participants.length === 0) {
       return sendUnauthorizedResponse(res, 'You are not authorized to like this message')
     }
 
-    // Tăng likeCount một cách an toàn bằng cách sử dụng toán tử increment của Prisma
+    // Increment like count
     const updatedMessage = await db.message.update({
       where: { id: Number(messageId) },
       data: { likeCount: { increment: 1 } },
       select: { likeCount: true },
     })
 
-    // Trả về phản hồi thành công với likeCount mới
+    // Return success response
     sendSuccessResponse(res, { likeCount: updatedMessage.likeCount })
   } catch (error) {
     console.error('Like message error:', error)
@@ -617,11 +686,10 @@ export const deleteSenderMessageById = async (req: CustomRequest, res: Response)
       },
       include: {
         conversation: {
-          select: {
-            id: true,
+          include: {
             participants: {
-              select: {
-                id: true,
+              where: {
+                userId: userId,
               },
             },
           },
@@ -643,10 +711,7 @@ export const deleteSenderMessageById = async (req: CustomRequest, res: Response)
     }
 
     // Check if user is a participant in the conversation
-    const isParticipant = message.conversation.participants.some(
-      participant => participant.id === userId
-    )
-    if (!isParticipant) {
+    if (message.conversation.participants.length === 0) {
       return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
     }
 
@@ -710,11 +775,10 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
       },
       include: {
         conversation: {
-          select: {
-            id: true,
+          include: {
             participants: {
-              select: {
-                id: true,
+              where: {
+                userId: userId,
               },
             },
           },
@@ -727,20 +791,17 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
       return sendBadRequestResponse(res, 'Message not found')
     }
 
-    // Check if user is the receiver of the message
-    if (message.receiverId !== userId) {
-      return sendUnauthorizedResponse(
-        res,
-        'You are not authorized to delete this message for yourself'
-      )
+    // Check if user is a participant in the conversation
+    if (message.conversation.participants.length === 0) {
+      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
     }
 
-    // Check if user is a participant in the conversation
-    const isParticipant = message.conversation.participants.some(
-      participant => participant.id === userId
-    )
-    if (!isParticipant) {
-      return sendUnauthorizedResponse(res, 'You are not a participant of this conversation')
+    // Check if user is NOT the sender of the message
+    if (message.senderId === userId) {
+      return sendBadRequestResponse(
+        res,
+        'This method is for receivers. Use deleteSenderMessageById for your own messages'
+      )
     }
 
     // Create or update MessageUserState to mark this message as deleted for the receiver
