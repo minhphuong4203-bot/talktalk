@@ -23,7 +23,7 @@ export function MessageAttachmentView({ url, fileName, fileType }: MessageAttach
             alt={fileName || 'Attachment'}
             fill
             className='object-cover'
-            sizes="200px"
+            sizes='200px'
           />
         </div>
       </a>
@@ -31,11 +31,18 @@ export function MessageAttachmentView({ url, fileName, fileType }: MessageAttach
   }
 
   if (fileType?.startsWith('video/')) {
-    return <video className='w-full max-h-[300px] min-w-[200px]' controls src={url} />
+    return (
+      <video
+        className='w-full max-h-[300px] min-w-[200px]'
+        controls
+        src={url}
+        suppressHydrationWarning={true}
+      />
+    )
   }
 
   if (fileType?.startsWith('audio/')) {
-    return <audio className='w-full h-auto' controls src={url} />
+    return <audio className='w-full h-auto' controls src={url} suppressHydrationWarning={true} />
   }
 
   return (
