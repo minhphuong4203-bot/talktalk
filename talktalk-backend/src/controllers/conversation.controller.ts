@@ -13,7 +13,8 @@ import {
 export const addConversation = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { participantIds } = req.body
+    const { participantIds, name, avatar } = req.body
+    const isGroup = participantIds.length > 1
 
     if (!userId) {
       return sendUnauthorizedResponse(res)
@@ -41,8 +42,10 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
     const conversation = await db.conversation.create({
       data: {
         ownerId: userId,
-        // Set isGroup to true if there are more than 1 other participant
-        isGroup: participantIds.length > 1,
+        isGroup,
+        // Include name and avatar if provided (both are optional)
+        ...(name && { name }),
+        ...(avatar && { avatar }),
         participants: {
           createMany: {
             data: participantsData

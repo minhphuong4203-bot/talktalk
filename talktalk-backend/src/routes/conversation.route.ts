@@ -30,6 +30,14 @@ const router = express.Router()
  *                 items:
  *                   type: integer
  *                 description: Array of user IDs to include as participants in the conversation
+ *               name:
+ *                 type: string
+ *                 description: Name of the conversation (required for group chats)
+ *               avatar:
+ *                 type: string
+ *                 description: Avatar image URL for the conversation (optional)
+ *             required:
+ *               - participantIds
  *     responses:
  *       200:
  *         description: Conversation created successfully
