@@ -33,9 +33,6 @@ const router = express.Router()
  *               name:
  *                 type: string
  *                 description: Name of the conversation (required for group chats)
- *               avatar:
- *                 type: string
- *                 description: Avatar image URL for the conversation (optional)
  *             required:
  *               - participantIds
  *     responses:
