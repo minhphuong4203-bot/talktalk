@@ -13,7 +13,8 @@ import {
 export const addConversation = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { participantIds } = req.body
+    const { participantIds, name } = req.body
+    const isGroup = participantIds.length > 1
 
     if (!userId) {
       return sendUnauthorizedResponse(res)
@@ -25,27 +26,39 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
 
     // Check if user is trying to add themselves as a participant
     if (participantIds.includes(userId)) {
-      return sendBadRequestResponse(res, 'You are automatically added to the conversation, no need to include yourself in participants')
+      return sendBadRequestResponse(
+        res,
+        'You are automatically added to the conversation, no need to include yourself in participants'
+      )
     }
 
     // Create an array of participants including the owner and all other participants
     const participantsData = [
       { userId: userId, role: ParticipantRole.OWNER },
-      ...participantIds.map(participantId => ({ 
-        userId: participantId, 
-        role: ParticipantRole.MEMBER 
-      }))
+      ...participantIds.map(participantId => ({
+        userId: participantId,
+        role: ParticipantRole.MEMBER,
+      })),
     ]
+
+    // Set default avatar for group conversations
+    let avatar = undefined
+    if (isGroup && name) {
+      avatar = `https://ui-avatars.com/api/?name=${name.replace(/\s+/g, '+')}`
+    }
 
     // Create conversation with owner field and add participants through ConversationParticipant
     const conversation = await db.conversation.create({
       data: {
         ownerId: userId,
-        // Set isGroup to true if there are more than 1 other participant
-        isGroup: participantIds.length > 1,
+        isGroup,
+        // Include name if provided
+        ...(name && { name }),
+        // Include avatar if it's a group chat
+        ...(avatar && { avatar }),
         participants: {
           createMany: {
-            data: participantsData
+            data: participantsData,
           },
         },
       },
