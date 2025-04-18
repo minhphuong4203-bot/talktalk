@@ -1,4 +1,5 @@
 import { Response } from 'express'
+import { ParticipantRole } from '@prisma/client'
 
 import { db } from '@/lib/db'
 import { CustomRequest } from '@/types/auth.type'
@@ -12,26 +13,39 @@ import {
 export const addConversation = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { receiveId } = req.body
+    const { participantIds } = req.body
 
     if (!userId) {
       return sendUnauthorizedResponse(res)
     }
 
-    if (userId === receiveId) {
-      return sendBadRequestResponse(res, 'Cannot start a conversation with yourself')
+    if (!participantIds || !Array.isArray(participantIds) || participantIds.length === 0) {
+      return sendBadRequestResponse(res, 'You must provide at least one participant ID')
     }
+
+    // Check if user is trying to add themselves as a participant
+    if (participantIds.includes(userId)) {
+      return sendBadRequestResponse(res, 'You are automatically added to the conversation, no need to include yourself in participants')
+    }
+
+    // Create an array of participants including the owner and all other participants
+    const participantsData = [
+      { userId: userId, role: ParticipantRole.OWNER },
+      ...participantIds.map(participantId => ({ 
+        userId: participantId, 
+        role: ParticipantRole.MEMBER 
+      }))
+    ]
 
     // Create conversation with owner field and add participants through ConversationParticipant
     const conversation = await db.conversation.create({
       data: {
         ownerId: userId,
+        // Set isGroup to true if there are more than 1 other participant
+        isGroup: participantIds.length > 1,
         participants: {
           createMany: {
-            data: [
-              { userId: userId, role: 'OWNER' },
-              { userId: receiveId, role: 'MEMBER' },
-            ],
+            data: participantsData
           },
         },
       },
