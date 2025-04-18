@@ -14,7 +14,7 @@ const router = express.Router()
  * @swagger
  * /api/conversations/new:
  *   post:
- *     summary: Add a conversation with a friend
+ *     summary: Add a new conversation with one or more participants
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
@@ -25,14 +25,16 @@ const router = express.Router()
  *           schema:
  *             type: object
  *             properties:
- *               receiveId:
- *                 type: integer
- *                 description: ID of the friend to start the conversation with
+ *               participantIds:
+ *                 type: array
+ *                 items:
+ *                   type: integer
+ *                 description: Array of user IDs to include as participants in the conversation
  *     responses:
  *       200:
  *         description: Conversation created successfully
  *       400:
- *         description: Bad request
+ *         description: Bad request - Invalid or missing participant IDs
  *       401:
  *         description: Unauthorized
  */
