@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { deleteMessage, unsendMessage, deleteSenderMessage, deleteReceiverMessage } from '@/actions/message'
+import { deleteMessage, unsendMessage } from '@/actions/message'
 
 interface MessageActionsMenuProps {
   messageId: number
@@ -57,12 +57,8 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender }: MessageAc
     try {
       setIsDeleteForMePending(true)
       
-      // Call the appropriate method based on whether user is sender or receiver
-      if (isSender) {
-        await deleteSenderMessage(messageId)
-      } else {
-        await deleteReceiverMessage(messageId)
-      }
+      // Use deleteSenderMessage for both sender and receiver cases
+      await deleteMessage(messageId)
       
       toast.success('Message deleted for you')
       // The UI update will happen via the socket event listener

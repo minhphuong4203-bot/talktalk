@@ -62,12 +62,11 @@ export async function unsendMessage(messageId: number) {
 }
 
 /**
- * Permanently delete a message - note that based on the backend implementation
- * this will likely need to be implemented in the backend first
+ * Delete a message for the current user only
+ * @param messageId ID of the message to delete
+ * @returns API response with success status and message
  */
 export async function deleteMessage(messageId: number) {
-  // Since there's no dedicated "hard delete" endpoint in the backend yet,
-  // we'll use the delete-sender endpoint which is closest in functionality
   const { payload } = await http.put<{ success: boolean; message: string }>(
     `/messages/delete/${messageId}`,
     JSON.stringify({})
@@ -76,30 +75,5 @@ export async function deleteMessage(messageId: number) {
   return payload
 }
 
-/**
- * Delete a message from sender side only without removing it for receivers
- * @param messageId ID of the message to delete
- * @returns API response with success status and message
- */
-export async function deleteSenderMessage(messageId: number) {
-  const { payload } = await http.put<{ success: boolean; message: string }>(
-    `/messages/delete/${messageId}`, // Fixed: using correct endpoint path
-    JSON.stringify({})
-  )
-  revalidateTag('messages')
-  return payload
-}
-
-/**
- * Delete a message from receiver side only without removing it for the sender
- * @param messageId ID of the message to delete
- * @returns API response with success status and message
- */
-export async function deleteReceiverMessage(messageId: number) {
-  const { payload } = await http.put<{ success: boolean; message: string }>(
-    `/messages/delete-receiver/${messageId}`,
-    JSON.stringify({})
-  )
-  revalidateTag('messages')
-  return payload
-}
+// For backward compatibility, point old functions to the new unified one
+export const deleteSenderMessage = deleteMessage
