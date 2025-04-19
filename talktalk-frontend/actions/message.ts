@@ -61,9 +61,16 @@ export async function unsendMessage(messageId: number) {
   return payload
 }
 
+/**
+ * Permanently delete a message - note that based on the backend implementation
+ * this will likely need to be implemented in the backend first
+ */
 export async function deleteMessage(messageId: number) {
-  const { payload } = await http.delete<{ success: boolean; message: string }>(
-    `/messages/delete/${messageId}`
+  // Since there's no dedicated "hard delete" endpoint in the backend yet,
+  // we'll use the delete-sender endpoint which is closest in functionality
+  const { payload } = await http.put<{ success: boolean; message: string }>(
+    `/messages/delete/${messageId}`,
+    JSON.stringify({})
   )
   revalidateTag('messages')
   return payload
@@ -76,7 +83,7 @@ export async function deleteMessage(messageId: number) {
  */
 export async function deleteSenderMessage(messageId: number) {
   const { payload } = await http.put<{ success: boolean; message: string }>(
-    `/messages/delete-sender/${messageId}`,
+    `/messages/delete/${messageId}`, // Fixed: using correct endpoint path
     JSON.stringify({})
   )
   revalidateTag('messages')
