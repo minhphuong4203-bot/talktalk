@@ -11,7 +11,6 @@ type SendMessageParams = {
   conversationId: number
   mediaAttachments?: MessageAttachmentType[]
   replyToId?: number
-  receiverId: number
 }
 
 type UseSendMessageProps = {

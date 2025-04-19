@@ -95,36 +95,66 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
 
                       <div className={cn('flex items-start', !isCurrentUserMessage && 'gap-2')}>
                         {!isCurrentUserMessage && (
-                          <Avatar className='h-6 w-6 shrink-0'>
-                            <AvatarImage
-                              src={message.sender?.avatar || '/profile-default.svg'}
-                              alt='Sender'
-                            />
-                          </Avatar>
+                          <div className="flex flex-col items-start">
+                            <div className="flex items-center gap-2">
+                              <Avatar className='h-6 w-6 shrink-0'>
+                                <AvatarImage
+                                  src={message.sender?.avatar || '/profile-default.svg'}
+                                  alt='Sender'
+                                />
+                              </Avatar>
+                              <span className="text-xs font-medium text-blue-500">
+                                {message.sender?.name || 'Unknown'}
+                              </span>
+                            </div>
+                            <div className="mt-1 pl-8"> {/* Add left padding to align content under the avatar */}
+                              {message.isDeleted ? (
+                                <p className='italic text-gray-300 text-sm'>This message was unsent</p>
+                              ) : (
+                                <>
+                                  <p>{message.content}</p>
+                                  {message.mediaAttachments && message.mediaAttachments.length > 0 && (
+                                    <div className='mt-2 flex flex-wrap gap-2'>
+                                      {message.mediaAttachments.map((attachment, index) => (
+                                        <MessageAttachmentView
+                                          key={index}
+                                          url={attachment.url}
+                                          fileName={attachment.fileName}
+                                          fileType={attachment.fileType}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
                         )}
 
-                        <div>
-                          {message.isDeleted ? (
-                            <p className='italic text-gray-300 text-sm'>This message was unsent</p>
-                          ) : (
-                            <>
-                              <p>{message.content}</p>
+                        {isCurrentUserMessage && (
+                          <div>
+                            {message.isDeleted ? (
+                              <p className='italic text-gray-300 text-sm'>This message was unsent</p>
+                            ) : (
+                              <>
+                                <p>{message.content}</p>
 
-                              {message.mediaAttachments && message.mediaAttachments.length > 0 && (
-                                <div className='mt-2 flex flex-wrap gap-2'>
-                                  {message.mediaAttachments.map((attachment, index) => (
-                                    <MessageAttachmentView
-                                      key={index}
-                                      url={attachment.url}
-                                      fileName={attachment.fileName}
-                                      fileType={attachment.fileType}
-                                    />
-                                  ))}
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </div>
+                                {message.mediaAttachments && message.mediaAttachments.length > 0 && (
+                                  <div className='mt-2 flex flex-wrap gap-2'>
+                                    {message.mediaAttachments.map((attachment, index) => (
+                                      <MessageAttachmentView
+                                        key={index}
+                                        url={attachment.url}
+                                        fileName={attachment.fileName}
+                                        fileType={attachment.fileType}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className='flex justify-between items-center mt-1'>

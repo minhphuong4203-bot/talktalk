@@ -178,7 +178,6 @@ export function ChatPanel({
       await sendMessage({
         content,
         conversationId,
-        receiverId: otherParticipant.userId, // Use userId instead of id
         mediaAttachments,
       })
     } catch (error) {

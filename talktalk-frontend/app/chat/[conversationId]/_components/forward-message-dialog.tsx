@@ -41,12 +41,12 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
     fetchConversations().then(() => {})
   }, [])
 
-  const handleForward = async (receiverId: number) => {
+  const handleForward = async (conversationId: number) => {
     try {
       setIsLoading(true)
       await forwardMessage({
         messageId,
-        receiverId,
+        conversationId, // Using conversationId instead of receiverId
       })
 
       setIsOpen(false)
@@ -81,26 +81,39 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
           ) : (
             <div className='space-y-2'>
               {conversations.map(conversation => {
-                const otherUser =
-                  conversation.participants.find(user => user.id !== userId) ||
-                  conversation.participants[0]
+                // Get the other participant in a conversation (not the current user)
+                const otherParticipant = conversation.participants.find(
+                  participant => participant.userId !== userId
+                )
+                
+                // Access the user object for name and avatar
+                const otherUser = otherParticipant?.user
+                
+                // For group chats, use conversation name/avatar directly
+                const displayName = conversation.isGroup 
+                  ? conversation.name 
+                  : otherUser?.name || 'Unknown User'
+                  
+                const displayAvatar = conversation.isGroup
+                  ? conversation.avatar
+                  : otherUser?.avatar || './profile-default.svg'
 
                 return (
                   <Button
                     key={conversation.id}
                     variant='ghost'
                     className='w-full justify-start px-2 py-6 hover:bg-accent'
-                    onClick={() => handleForward(otherUser?.id)}
+                    onClick={() => handleForward(conversation.id)}
                     disabled={isLoading}
                   >
                     <div className='flex items-center gap-3'>
                       <Avatar>
                         <AvatarImage
-                          src={otherUser?.avatar || './profile-default.svg'}
-                          alt={`${otherUser?.name}'s Avatar`}
+                          src={displayAvatar || './profile-default.svg'}
+                          alt={`${displayName}'s Avatar`}
                         />
                       </Avatar>
-                      <span className='font-medium'>{otherUser?.name}</span>
+                      <span className='font-medium'>{displayName}</span>
                     </div>
                   </Button>
                 )

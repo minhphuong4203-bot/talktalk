@@ -46,7 +46,7 @@ export async function sendMessage(data: {
   return payload
 }
 
-export async function forwardMessage(data: { messageId: number; receiverId: number }) {
+export async function forwardMessage(data: { messageId: number; conversationId: number }) {
   const { payload } = await http.post<MessageResponse>('/messages/forward', JSON.stringify(data))
   revalidateTag('messages')
   return payload
