@@ -16,9 +16,21 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
   const params = useParams()
   const isSelected = params.conversationId === conversation.id.toString()
 
-  const otherParticipant =
-    conversation.participants.find(participant => participant.id !== currentUser.id) ||
-    conversation.participants[0]
+  // Handle display info differently based on whether it's a group chat or not
+  let displayName = conversation.name || 'Conversation'
+  let displayAvatar = conversation.avatar || './profile-default.svg'
+  
+  // For non-group chats, get the other participant's info
+  if (!conversation.isGroup) {
+    const otherParticipant = conversation.participants.find(
+      participant => participant.userId !== currentUser.id
+    )?.user
+    
+    if (otherParticipant) {
+      displayName = otherParticipant.name
+      displayAvatar = otherParticipant.avatar || './profile-default.svg'
+    }
+  }
 
   return (
     <Link href={`/chat/${conversation.id}`}>
@@ -31,13 +43,13 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
         <div className='flex items-center gap-3'>
           <Avatar>
             <AvatarImage
-              src={otherParticipant?.avatar || './profile-default.svg'}
-              alt={`${otherParticipant.name}'s Avatar`}
+              src={displayAvatar}
+              alt={`${displayName}'s Avatar`}
             />
           </Avatar>
           <div className='flex-1'>
             <div className='flex justify-between items-center'>
-              <div className='font-medium'>{otherParticipant.name}</div>
+              <div className='font-medium'>{displayName}</div>
               {conversation.lastMessage?.createdAt && (
                 <div className='text-xs text-gray-500'>
                   {formatDistanceToNow(new Date(conversation.lastMessage.createdAt), {

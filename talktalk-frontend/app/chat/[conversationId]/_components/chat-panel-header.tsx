@@ -3,21 +3,21 @@
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Video } from 'lucide-react'
-import { Conversation, User } from '@/types'
+import { Conversation } from '@/types'
 
 interface ChatPanelHeaderProps {
   conversation: Conversation
-  otherParticipant?: User
+  otherParticipant?: any // Using any temporarily to handle ConversationParticipant
 }
 
 export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHeaderProps) {
   const displayName = conversation?.isGroup
     ? conversation.name
-    : otherParticipant?.name || 'Conversation'
+    : otherParticipant?.user?.name || conversation.name || 'Conversation'
 
   const displayAvatar = conversation?.isGroup
-    ? conversation.avatar || './profile-default.svg'
-    : otherParticipant?.avatar || './profile-default.svg'
+    ? conversation.avatar || '/profile-default.svg'
+    : otherParticipant?.user?.avatar || conversation.avatar || '/profile-default.svg'
 
   return (
     <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>

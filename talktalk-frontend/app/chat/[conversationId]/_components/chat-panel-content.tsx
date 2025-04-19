@@ -97,7 +97,7 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                         {!isCurrentUserMessage && (
                           <Avatar className='h-6 w-6 shrink-0'>
                             <AvatarImage
-                              src={message.sender?.avatar || './profile-default.svg'}
+                              src={message.sender?.avatar || '/profile-default.svg'}
                               alt='Sender'
                             />
                           </Avatar>

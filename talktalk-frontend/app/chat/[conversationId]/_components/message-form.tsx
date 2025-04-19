@@ -12,7 +12,7 @@ import { useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
 import { toast } from 'sonner'
-import { sendMessage, uploadMultipleMessageAttachments } from '@/actions/message'
+import { uploadMultipleMessageAttachments } from '@/actions/message'
 import { MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -26,14 +26,15 @@ type MessageFormData = z.infer<typeof formSchema>
 
 type MessageFormProps = {
   onInputChange?: () => void
+  conversationId: number // Add conversationId to props
   handleSendMessage: (data: {
     content: string
-    conversationId?: number
+    conversationId: number // Make conversationId required
     mediaAttachments?: MessageAttachmentType[]
   }) => void
 }
 
-export function MessageForm({ onInputChange, handleSendMessage }: MessageFormProps) {
+export function MessageForm({ onInputChange, conversationId, handleSendMessage }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
@@ -98,8 +99,10 @@ export function MessageForm({ onInputChange, handleSendMessage }: MessageFormPro
         }
       }
 
+      // Pass the conversationId to the handleSendMessage function
       handleSendMessage({
         content: data.content,
+        conversationId,
         mediaAttachments,
       })
 
@@ -204,7 +207,11 @@ export function MessageForm({ onInputChange, handleSendMessage }: MessageFormPro
                 align='start'
                 sideOffset={16}
               >
-                <QuickEmojiBar onSendMessage={handleSendMessage} />
+                <QuickEmojiBar onSendMessage={(data) => handleSendMessage({
+                  content: data.content,
+                  conversationId,
+                  mediaAttachments: data.mediaAttachments
+                })} />
               </PopoverContent>
             </Popover>
           </div>
@@ -228,6 +235,8 @@ export function MessageForm({ onInputChange, handleSendMessage }: MessageFormPro
                       }
                     }}
                     disabled={isUploading}
+                    placeholder="Type a message..."
+                    className="focus-visible:ring-0 border-0 focus-visible:ring-offset-0"
                   />
                 </FormControl>
               </FormItem>
@@ -238,6 +247,7 @@ export function MessageForm({ onInputChange, handleSendMessage }: MessageFormPro
             type='submit'
             size='icon'
             className={cn('rounded-full', isUploading && 'animate-pulse')}
+            disabled={isUploading}
           >
             {isUploading ? (
               <Loader2 className='h-4 w-4 animate-spin' />

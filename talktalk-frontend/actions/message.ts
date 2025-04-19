@@ -36,7 +36,7 @@ export async function uploadMultipleMessageAttachments(files: File[]) {
 }
 
 export async function sendMessage(data: {
-  receiverId: number
+  conversationId: number // Add this parameter
   content: string
   replyToId?: number
   mediaAttachments?: MessageAttachmentType[]

@@ -113,7 +113,29 @@ export const getMyConversations = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    sendSuccessResponse(res, conversations)
+    // Format conversations to display correct name and avatar for single chats
+    const formattedConversations = conversations.map(conversation => {
+      // If it's a group chat, keep data as is
+      if (conversation.isGroup) {
+        return conversation
+      }
+
+      // For single chats, find the other participant (not current user)
+      const otherParticipant = conversation.participants.find(p => p.userId !== userId)?.user
+
+      if (otherParticipant) {
+        // Create a new conversation object with the other participant's info
+        return {
+          ...conversation,
+          name: otherParticipant.name,
+          avatar: otherParticipant.avatar,
+        }
+      }
+
+      return conversation
+    })
+
+    sendSuccessResponse(res, formattedConversations)
   } catch (error) {
     console.error('Get conversations error:', error)
     sendErrorResponse(res, 'Failed to fetch conversations')
@@ -202,6 +224,18 @@ export const getConversationById = async (req: CustomRequest, res: Response) => 
 
     if (!conversation) {
       return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
+    }
+
+    // For non-group chats, set name and avatar to the other participant's details
+    if (!conversation.isGroup) {
+      // Find the other participant (not the current user)
+      const otherParticipant = conversation.participants.find(p => p.userId !== userId)?.user
+
+      if (otherParticipant) {
+        // Update conversation with recipient info
+        conversation.name = otherParticipant.name
+        conversation.avatar = otherParticipant.avatar
+      }
     }
 
     sendSuccessResponse(res, conversation)

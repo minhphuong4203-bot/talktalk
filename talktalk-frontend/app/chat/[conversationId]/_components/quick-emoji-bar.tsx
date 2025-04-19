@@ -19,6 +19,8 @@ export function QuickEmojiBar({ onSendMessage, className }: QuickEmojiBarProps) 
   const handleEmojiSend = (emoji: string) => {
     onSendMessage({
       content: emoji,
+      // We don't need to add conversationId here since the parent component 
+      // will handle adding it when it calls handleSendMessage
     })
   }
 
