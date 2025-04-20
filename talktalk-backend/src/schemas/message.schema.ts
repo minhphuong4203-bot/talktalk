@@ -30,5 +30,14 @@ const forwardMessageSchema = z.object({
 })
 
 type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
+type SendMessage = z.infer<typeof sendMessageSchema>
+type ForwardMessage = z.infer<typeof forwardMessageSchema>
 
-export { sendMessageSchema, mediaAttachmentSchema, MediaAttachment, forwardMessageSchema }
+export {
+  sendMessageSchema,
+  mediaAttachmentSchema,
+  forwardMessageSchema,
+  MediaAttachment,
+  SendMessage,
+  ForwardMessage,
+}
