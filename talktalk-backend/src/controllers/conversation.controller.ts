@@ -9,6 +9,7 @@ import {
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
+import { uploadFileToS3 } from '@/services/s3.service'
 
 export const addConversation = async (req: CustomRequest, res: Response) => {
   try {
@@ -575,26 +576,26 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
     }
 
     if (!conversationId || !targetUserId || !newRole) {
-      return sendBadRequestResponse(res, 'Conversation ID, target user ID, and new role are required')
+      return sendBadRequestResponse(
+        res,
+        'Conversation ID, target user ID, and new role are required'
+      )
     }
 
     // Validate that newRole is a valid ParticipantRole (excluding OWNER)
-    if (
-      newRole !== ParticipantRole.ADMIN && 
-      newRole !== ParticipantRole.MEMBER
-    ) {
+    if (newRole !== ParticipantRole.ADMIN && newRole !== ParticipantRole.MEMBER) {
       return sendBadRequestResponse(res, 'Invalid role. Role must be either ADMIN or MEMBER')
     }
 
     // Check if the conversation exists and is a group
     const conversation = await db.conversation.findUnique({
-      where: { 
+      where: {
         id: conversationId,
-        isGroup: true
+        isGroup: true,
       },
       include: {
-        participants: true
-      }
+        participants: true,
+      },
     })
 
     if (!conversation) {
@@ -638,12 +639,12 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
     // Get user names for the system message
     const currentUser = await db.user.findUnique({
       where: { id: userId },
-      select: { name: true }
+      select: { name: true },
     })
 
     const targetUser = await db.user.findUnique({
       where: { id: targetUserId },
-      select: { name: true }
+      select: { name: true },
     })
 
     if (!currentUser || !targetUser) {
@@ -655,8 +656,8 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
       where: {
         userId_conversationId: {
           userId: targetUserId,
-          conversationId: conversationId
-        }
+          conversationId: conversationId,
+        },
       },
       data: { role: newRole },
       include: {
@@ -665,10 +666,10 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
             id: true,
             name: true,
             email: true,
-            avatar: true
-          }
-        }
-      }
+            avatar: true,
+          },
+        },
+      },
     })
 
     // Create a system message indicating the role change
@@ -677,15 +678,137 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
         content: `${targetUser.name} is now a ${newRole.toLowerCase()} of the conversation`,
         senderId: userId,
         conversationId: conversationId,
-      }
+      },
     })
 
-    sendSuccessResponse(res, { 
+    sendSuccessResponse(res, {
       participant: updatedParticipant,
-      message: `User role changed to ${newRole} successfully` 
+      message: `User role changed to ${newRole} successfully`,
     })
   } catch (error) {
     console.error('Change user role error:', error)
     sendErrorResponse(res, 'Failed to change user role')
+  }
+}
+
+export const updateGroupInfo = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId, name } = req.body
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId) {
+      return sendBadRequestResponse(res, 'Conversation ID is required')
+    }
+
+    // Convert conversationId to integer
+    const conversationIdInt = parseInt(conversationId, 10)
+
+    if (isNaN(conversationIdInt)) {
+      return sendBadRequestResponse(res, 'Invalid conversation ID format')
+    }
+
+    // Check if the conversation exists and is a group
+    const conversation = await db.conversation.findUnique({
+      where: {
+        id: conversationIdInt,
+        isGroup: true,
+      },
+      include: {
+        participants: true,
+      },
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Group conversation not found')
+    }
+
+    // Check if the requesting user is a participant
+    const requestingUserParticipant = conversation.participants.find(
+      participant => participant.userId === userId
+    )
+
+    if (!requestingUserParticipant) {
+      return sendBadRequestResponse(res, 'You are not a participant in this conversation', 403)
+    }
+
+    // Any participant can update group information now
+    // No role check needed as we're removing the restriction
+
+    // Prepare update data
+    const updateData: any = {}
+
+    // Add name to update data if provided
+    if (name) {
+      updateData.name = name
+    }
+
+    // Process avatar upload if file is provided
+    if (req.file) {
+      const avatarKey = await uploadFileToS3(req.file)
+      updateData.avatar = avatarKey
+    }
+
+    // If nothing to update, return error
+    if (Object.keys(updateData).length === 0) {
+      return sendBadRequestResponse(res, 'No updates provided')
+    }
+
+    // Update the conversation
+    const updatedConversation = await db.conversation.update({
+      where: { id: conversationIdInt },
+      data: updateData,
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Create a system message about the update
+    const currentUser = await db.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    })
+
+    if (currentUser) {
+      let updateMessage = `${currentUser.name} updated the group`
+
+      if (name && req.file) {
+        updateMessage = `${currentUser.name} updated the group name and avatar`
+      } else if (name) {
+        updateMessage = `${currentUser.name} updated the group name to "${name}"`
+      } else if (req.file) {
+        updateMessage = `${currentUser.name} updated the group avatar`
+      }
+
+      await db.message.create({
+        data: {
+          content: updateMessage,
+          senderId: userId,
+          conversationId: conversationIdInt,
+        },
+      })
+    }
+
+    sendSuccessResponse(res, {
+      conversation: updatedConversation,
+      message: 'Group information updated successfully',
+    })
+  } catch (error) {
+    console.error('Update group info error:', error)
+    sendErrorResponse(res, 'Failed to update group information')
   }
 }
