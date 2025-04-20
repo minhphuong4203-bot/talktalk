@@ -76,7 +76,7 @@ router.post('/', protectAuth, addConversation)
  *       500:
  *         description: Internal server error
  */
-router.get('/', protectAuth, getMyConversations)
+router.get('/me', protectAuth, getMyConversations)
 
 /**
  * @swagger

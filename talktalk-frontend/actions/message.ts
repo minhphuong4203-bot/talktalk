@@ -36,7 +36,7 @@ export async function uploadMultipleMessageAttachments(files: File[]) {
 }
 
 export async function sendMessage(data: {
-  conversationId: number // Add this parameter
+  conversationId: number
   content: string
   replyToId?: number
   mediaAttachments?: MessageAttachmentType[]
@@ -74,6 +74,3 @@ export async function deleteMessage(messageId: number) {
   revalidateTag('messages')
   return payload
 }
-
-// For backward compatibility, point old functions to the new unified one
-export const deleteSenderMessage = deleteMessage
