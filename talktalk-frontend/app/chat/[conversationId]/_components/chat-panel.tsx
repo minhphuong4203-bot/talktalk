@@ -25,19 +25,10 @@ export function ChatPanel({
   listMessages,
   accessToken,
 }: ChatPanelProps) {
-  // Initialize socket connection
-  const { socket, isConnected } = useSocket({
-    accessToken,
-    enabled: !!accessToken,
-  })
+  const { socket, isConnected } = useSocket({ accessToken })
 
   // Initialize chat events (messages, typing indicators, etc.)
-  const { 
-    messages, 
-    isTyping, 
-    initializeMessages, 
-    addMessage 
-  } = useChatEvents({
+  const { messages, isTyping, initializeMessages, addMessage } = useChatEvents({
     socket,
     isConnected,
     conversationId,
@@ -72,50 +63,49 @@ export function ChatPanel({
   }, [cleanupTypingIndicator])
 
   // Handle sending a new message with optimized flow
-  const handleSendMessage = useCallback(async ({
-    content,
-    conversationId,
-    mediaAttachments,
-  }: {
-    content: string
-    conversationId: number
-    mediaAttachments?: MessageAttachmentType[]
-  }) => {
-    try {
-      // Clean up any active typing indicator
-      cleanupTypingIndicator();
+  const handleSendMessage = useCallback(
+    async ({
+      content,
+      conversationId,
+      mediaAttachments,
+    }: {
+      content: string
+      conversationId: number
+      mediaAttachments?: MessageAttachmentType[]
+    }) => {
+      try {
+        // Clean up any active typing indicator
+        cleanupTypingIndicator()
 
-      // Send the message through socket
-      await sendMessage({
-        content,
-        conversationId,
-        mediaAttachments,
-      });
-      
-      // Message state update is handled by the onSendMessage callback in useSendMessage
-    } catch (error) {
-      console.error('Error sending message:', error);
-    }
-  }, [cleanupTypingIndicator, sendMessage]);
+        // Send the message through socket
+        await sendMessage({
+          content,
+          conversationId,
+          mediaAttachments,
+        })
+
+        // Message state update is handled by the onSendMessage callback in useSendMessage
+      } catch (error) {
+        console.error('Error sending message:', error)
+      }
+    },
+    [cleanupTypingIndicator, sendMessage]
+  )
 
   return (
     <div className='flex flex-col h-screen'>
-      <ChatPanelHeader 
-        conversation={conversation} 
-        otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)} 
+      <ChatPanelHeader
+        conversation={conversation}
+        otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
       />
 
       <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent 
-          messages={messages} 
-          isTyping={isTyping} 
-          user={user} 
-        />
+        <ChatPanelContent messages={messages} isTyping={isTyping} user={user} />
       </div>
 
       <div className='shrink-0'>
-        <MessageForm 
-          onInputChange={handleInputChange} 
+        <MessageForm
+          onInputChange={handleInputChange}
           handleSendMessage={handleSendMessage}
           conversationId={Number(conversationId)}
         />
