@@ -5,6 +5,7 @@ import {
   getConversationByUser,
   getMyConversations,
   deleteConversationById,
+  addUserToGroup,
 } from '@/controllers/conversation.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 
@@ -139,5 +140,57 @@ router.get('/:conversationId', protectAuth, getConversationById)
  *         description: Internal server error
  */
 router.delete('/delete/:conversationId', protectAuth, deleteConversationById)
+
+/**
+ * @swagger
+ * /api/conversations/group/add-user:
+ *   post:
+ *     summary: Add a user to a group conversation
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - conversationId
+ *               - userIdToAdd
+ *             properties:
+ *               conversationId:
+ *                 type: integer
+ *                 description: ID of the group conversation
+ *               userIdToAdd:
+ *                 type: integer
+ *                 description: ID of the user to add to the group
+ *     responses:
+ *       200:
+ *         description: User added to conversation successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     participant:
+ *                       type: object
+ *                     message:
+ *                       type: string
+ *       400:
+ *         description: Bad request - invalid input or user already in group
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - requesting user is not a participant
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/group/add-user', protectAuth, addUserToGroup)
 
 export default router

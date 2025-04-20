@@ -297,3 +297,108 @@ export const deleteConversationById = async (req: CustomRequest, res: Response) 
     sendErrorResponse(res, 'Failed to delete conversation')
   }
 }
+
+export const addUserToGroup = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId, userIdToAdd } = req.body
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId || !userIdToAdd) {
+      return sendBadRequestResponse(res, 'Conversation ID and User ID are required')
+    }
+
+    // Check if the conversation exists and is a group
+    const conversation = await db.conversation.findUnique({
+      where: {
+        id: conversationId,
+        isGroup: true,
+      },
+      include: {
+        participants: true,
+      },
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Group conversation not found')
+    }
+
+    // Check if the requesting user is a participant in the conversation
+    const requestingUserParticipant = conversation.participants.find(
+      participant => participant.userId === userId
+    )
+
+    if (!requestingUserParticipant) {
+      return sendBadRequestResponse(res, 'You are not a participant in this conversation', 403)
+    }
+
+    // Check if the user to add exists
+    const userToAdd = await db.user.findUnique({
+      where: { id: userIdToAdd },
+    })
+
+    if (!userToAdd) {
+      return sendBadRequestResponse(res, 'User to add not found')
+    }
+
+    // Get the current user's information
+    const currentUser = await db.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    })
+
+    if (!currentUser) {
+      return sendBadRequestResponse(res, 'Current user information not found')
+    }
+
+    // Check if the user is already a participant
+    const isAlreadyParticipant = conversation.participants.some(
+      participant => participant.userId === userIdToAdd
+    )
+
+    if (isAlreadyParticipant) {
+      return sendBadRequestResponse(res, 'User is already a participant in this conversation')
+    }
+
+    // Add the user to the conversation
+    const newParticipant = await db.conversationParticipant.create({
+      data: {
+        userId: userIdToAdd,
+        conversationId: conversationId,
+        role: 'MEMBER',
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+      },
+    })
+
+    // Create a system message indicating the user was added
+    await db.message.create({
+      data: {
+        content: `${userToAdd.name} was added to the conversation by ${currentUser.name}`,
+        senderId: userId,
+        conversationId: conversationId,
+      },
+    })
+
+    sendSuccessResponse(res, {
+      participant: newParticipant,
+      message: 'User added to conversation successfully',
+    })
+  } catch (error) {
+    console.error('Add user to group error:', error)
+    sendErrorResponse(res, 'Failed to add user to conversation')
+  }
+}
