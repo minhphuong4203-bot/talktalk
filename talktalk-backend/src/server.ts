@@ -11,7 +11,7 @@ import { setSocketIO } from '@/lib/socket'
 import authRoutes from '@/routes/auth.routes'
 import userRoutes from '@/routes/user.routes'
 import conversationRoutes from '@/routes/conversation.routes'
-import messageRoutes from '@/routes/message.route'
+import messageRoutes from '@/routes/message.routes'
 
 dotenv.config()
 

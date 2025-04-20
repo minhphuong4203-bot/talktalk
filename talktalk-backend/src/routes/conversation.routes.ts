@@ -7,6 +7,7 @@ import {
   deleteConversationById,
   addUserToGroup,
   removeUserFromGroup,
+  changeUserRole,
 } from '@/controllers/conversation.controller'
 
 import { protectAuth } from '@/middlewares/auth.middleware'
@@ -15,6 +16,13 @@ const router = express.Router()
 
 /**
  * @swagger
+ * components:
+ *   schemas:
+ *     ParticipantRole:
+ *       type: string
+ *       enum: [ADMIN, MEMBER]
+ *       description: The role of a participant in a conversation (excluding OWNER which is handled separately)
+ *
  * /api/conversations:
  *   post:
  *     summary: Create a new conversation
@@ -245,5 +253,60 @@ router.post('/group/add-user', protectAuth, addUserToGroup)
  *         description: Internal server error
  */
 router.post('/group/remove-user', protectAuth, removeUserFromGroup)
+
+/**
+ * @swagger
+ * /api/conversations/group/change-role:
+ *   post:
+ *     summary: Change a user's role in a group conversation
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - conversationId
+ *               - targetUserId
+ *               - newRole
+ *             properties:
+ *               conversationId:
+ *                 type: integer
+ *                 description: ID of the group conversation
+ *               targetUserId:
+ *                 type: integer
+ *                 description: ID of the user whose role will be changed
+ *               newRole:
+ *                 $ref: '#/components/schemas/ParticipantRole'
+ *     responses:
+ *       200:
+ *         description: User role changed successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     participant:
+ *                       type: object
+ *                     message:
+ *                       type: string
+ *       400:
+ *         description: Bad request - invalid input or user already has that role
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - requesting user is not the owner
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/group/change-role', protectAuth, changeUserRole)
 
 export default router

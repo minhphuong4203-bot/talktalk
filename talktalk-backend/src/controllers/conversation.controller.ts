@@ -564,3 +564,128 @@ export const removeUserFromGroup = async (req: CustomRequest, res: Response) => 
     sendErrorResponse(res, 'Failed to remove user from conversation')
   }
 }
+
+export const changeUserRole = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId, targetUserId, newRole } = req.body
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId || !targetUserId || !newRole) {
+      return sendBadRequestResponse(res, 'Conversation ID, target user ID, and new role are required')
+    }
+
+    // Validate that newRole is a valid ParticipantRole (excluding OWNER)
+    if (
+      newRole !== ParticipantRole.ADMIN && 
+      newRole !== ParticipantRole.MEMBER
+    ) {
+      return sendBadRequestResponse(res, 'Invalid role. Role must be either ADMIN or MEMBER')
+    }
+
+    // Check if the conversation exists and is a group
+    const conversation = await db.conversation.findUnique({
+      where: { 
+        id: conversationId,
+        isGroup: true
+      },
+      include: {
+        participants: true
+      }
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Group conversation not found')
+    }
+
+    // Check if the requesting user is a participant in the conversation
+    const requestingUserParticipant = conversation.participants.find(
+      participant => participant.userId === userId
+    )
+
+    if (!requestingUserParticipant) {
+      return sendBadRequestResponse(res, 'You are not a participant in this conversation', 403)
+    }
+
+    // Check if the requesting user has permission to change roles
+    // Only OWNER can change roles
+    if (requestingUserParticipant.role !== ParticipantRole.OWNER) {
+      return sendBadRequestResponse(res, 'Only the group owner can change user roles', 403)
+    }
+
+    // Check if the target user exists in the conversation
+    const targetUserParticipant = conversation.participants.find(
+      participant => participant.userId === targetUserId
+    )
+
+    if (!targetUserParticipant) {
+      return sendBadRequestResponse(res, 'Target user is not a participant in this conversation')
+    }
+
+    // Cannot change the role of the conversation owner
+    if (targetUserId === conversation.ownerId) {
+      return sendBadRequestResponse(res, 'Cannot change the role of the conversation owner', 403)
+    }
+
+    // If the role is already set to the requested role, return early
+    if (targetUserParticipant.role === newRole) {
+      return sendBadRequestResponse(res, `User is already a ${newRole}`)
+    }
+
+    // Get user names for the system message
+    const currentUser = await db.user.findUnique({
+      where: { id: userId },
+      select: { name: true }
+    })
+
+    const targetUser = await db.user.findUnique({
+      where: { id: targetUserId },
+      select: { name: true }
+    })
+
+    if (!currentUser || !targetUser) {
+      return sendBadRequestResponse(res, 'User information not found')
+    }
+
+    // Update the role
+    const updatedParticipant = await db.conversationParticipant.update({
+      where: {
+        userId_conversationId: {
+          userId: targetUserId,
+          conversationId: conversationId
+        }
+      },
+      data: { role: newRole },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            avatar: true
+          }
+        }
+      }
+    })
+
+    // Create a system message indicating the role change
+    await db.message.create({
+      data: {
+        content: `${targetUser.name} is now a ${newRole.toLowerCase()} of the conversation`,
+        senderId: userId,
+        conversationId: conversationId,
+      }
+    })
+
+    sendSuccessResponse(res, { 
+      participant: updatedParticipant,
+      message: `User role changed to ${newRole} successfully` 
+    })
+  } catch (error) {
+    console.error('Change user role error:', error)
+    sendErrorResponse(res, 'Failed to change user role')
+  }
+}
