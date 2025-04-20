@@ -43,9 +43,15 @@ export const ResetPasswordSchema = z.object({
   newPassword: z.string().min(6, { message: 'New password must be at least 6 characters.' }),
 })
 
+export const CreateGroupSchema = z.object({
+  name: z.string().min(3, { message: 'Group name must be at least 3 characters.' }),
+  participantIds: z.array(z.number()).min(2, { message: 'Please select at least 2 participants.' }),
+})
+
 export type RegisterSchemaType = z.infer<typeof RegisterSchema>
 export type LoginSchemaType = z.infer<typeof LoginSchema>
 export type VerifyEmailSchemaType = z.infer<typeof VerifyEmailSchema>
 export type ForgetPasswordSchemaType = z.infer<typeof ForgetPasswordSchema>
 export type ChangePasswordSchemaType = z.infer<typeof ChangePasswordSchema>
 export type ResetPasswordSchemaType = z.infer<typeof ResetPasswordSchema>
+export type CreateGroupSchemaType = z.infer<typeof CreateGroupSchema>

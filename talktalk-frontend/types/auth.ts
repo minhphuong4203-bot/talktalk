@@ -7,7 +7,7 @@ export interface TokenResponse {
   }
 }
 
-export interface MessageResponse {
+export interface ApiMessageResponse {
   success: boolean
   message: string
 }

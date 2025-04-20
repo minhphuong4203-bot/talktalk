@@ -236,7 +236,6 @@ export function MessageForm({ onInputChange, conversationId, handleSendMessage }
                     }}
                     disabled={isUploading}
                     placeholder="Type a message..."
-                    className="focus-visible:ring-0 border-0 focus-visible:ring-offset-0"
                   />
                 </FormControl>
               </FormItem>

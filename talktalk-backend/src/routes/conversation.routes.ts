@@ -25,7 +25,7 @@ const router = express.Router()
  *       enum: [ADMIN, MEMBER]
  *       description: The role of a participant in a conversation (excluding OWNER which is handled separately)
  *
- * /api/conversations:
+ * /api/conversations/new:
  *   post:
  *     summary: Create a new conversation
  *     tags: [Conversation]
@@ -58,11 +58,11 @@ const router = express.Router()
  *       500:
  *         description: Internal server error
  */
-router.post('/', protectAuth, addConversation)
+router.post('/new', protectAuth, addConversation)
 
 /**
  * @swagger
- * /api/conversations:
+ * /api/conversations/me:
  *   get:
  *     summary: Get all conversations for the current user
  *     tags: [Conversation]
@@ -76,7 +76,7 @@ router.post('/', protectAuth, addConversation)
  *       500:
  *         description: Internal server error
  */
-router.get('/', protectAuth, getMyConversations)
+router.get('/me', protectAuth, getMyConversations)
 
 /**
  * @swagger

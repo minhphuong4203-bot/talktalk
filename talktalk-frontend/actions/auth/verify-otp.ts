@@ -2,10 +2,10 @@
 
 import { VerifyEmailSchemaType } from '@/schemas/auth'
 import http from '@/lib/http'
-import { MessageResponse } from '@/types'
+import { ApiMessageResponse } from '@/types'
 
 export const sendEmailOTP = async (email: string) => {
-  await http.post<MessageResponse>(
+  await http.post<ApiMessageResponse>(
     `/users/profile/send-email-verify`,
     JSON.stringify({
       email,
@@ -17,7 +17,7 @@ export const sendEmailOTP = async (email: string) => {
 }
 
 export const verifyOTP = async (data: VerifyEmailSchemaType) => {
-  const { payload } = await http.post<MessageResponse>(
+  const { payload } = await http.post<ApiMessageResponse>(
     `/users/profile/verify-otp`,
     JSON.stringify(data),
     {
