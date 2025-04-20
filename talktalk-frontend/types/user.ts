@@ -17,6 +17,7 @@ export interface User {
 }
 
 export interface UserResponse extends ApiResponse<User> {}
+export interface UsersResponse extends ApiResponse<User[]> {}
 
 export interface Friend {
   id: number

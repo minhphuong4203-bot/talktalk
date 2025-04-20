@@ -11,15 +11,17 @@ import {
 import { LogoutButton } from '@/app/chat/_components/logout-button'
 import { UserInfoDialog } from '@/app/chat/_components/user-info-dialog'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
-import { Settings, UserIcon, UsersIcon } from 'lucide-react'
-import { getFriendRequests } from '@/actions/user/friend'
+import { Settings, UserIcon, Users, UsersIcon } from 'lucide-react'
+import { getFriendRequests, getMyFriends } from '@/actions/user/friend'
 import { FriendRequestDialog } from '@/app/chat/_components/friend-request-dialog'
 import { Button } from '@/components/ui/button'
 import { SettingsDialog } from './settings-dialog'
+import { CreateGroupDialog } from './create-group-dialog'
 
 export async function ConversationsHeader() {
   const { data: user } = await getMyInfo()
   const { data: friendRequests } = await getFriendRequests()
+  const { data: friends } = await getMyFriends()
 
   return (
     <div className='p-4 flex items-center justify-between'>
@@ -63,14 +65,18 @@ export async function ConversationsHeader() {
         <TypographyLarge>{user.name}</TypographyLarge>
       </div>
 
-      <Dialog>
-        <DialogTrigger asChild>
-          <Button variant='ghost' size='icon'>
-            <Settings size={20} />
-          </Button>
-        </DialogTrigger>
-        <SettingsDialog />
-      </Dialog>
+      <div className='flex items-center gap-2'>
+        <CreateGroupDialog friends={friends} />
+
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant='ghost' size='icon'>
+              <Settings size={20} />
+            </Button>
+          </DialogTrigger>
+          <SettingsDialog />
+        </Dialog>
+      </div>
     </div>
   )
 }

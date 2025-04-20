@@ -3,9 +3,16 @@
 import http from '@/lib/http'
 import { revalidateTag } from 'next/cache'
 import { ConversationResponse, ConversationsResponse } from '@/types'
+import { CreateGroupSchemaType } from '@/schemas/auth'
 
 export const createConversation = async (receiveId: number) => {
   const { payload } = await http.post<ConversationResponse>('/conversations/new', JSON.stringify({ receiveId }))
+  revalidateTag('/chat')
+  return payload
+}
+
+export const createGroupConversation = async (values: CreateGroupSchemaType) => {
+  const { payload } = await http.post<ConversationResponse>('/conversations/new', JSON.stringify(values))
   revalidateTag('/chat')
   return payload
 }

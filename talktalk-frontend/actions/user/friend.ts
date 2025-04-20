@@ -1,7 +1,7 @@
 'use server'
 
 import http from '@/lib/http'
-import { FriendResponse, FriendsResponse } from '@/types'
+import { FriendResponse, FriendsResponse, UsersResponse } from '@/types'
 import { revalidateTag } from 'next/cache'
 
 type FriendStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED'
@@ -31,5 +31,10 @@ export async function getFriendRequests() {
 export async function deleteFriendRequest(requestId: number) {
   const { payload } = await http.delete<FriendResponse>(`/users/friend/delete/${requestId}`)
   revalidateTag('/chat')
+  return payload
+}
+
+export async function getMyFriends() {
+  const { payload } = await http.get<UsersResponse>('/users/friends/me')
   return payload
 }
