@@ -1,4 +1,5 @@
 import { NextFunction, Response } from 'express'
+import { TokenExpiredError } from 'jsonwebtoken'
 
 import { db } from '@/lib/db'
 import { verifyToken } from '@/lib/jwt'
@@ -13,25 +14,31 @@ const protectAuth = async (req: CustomRequest, res: Response, next: NextFunction
       return sendBadRequestResponse(res, 'Access token is missing')
     }
 
-    const decoded = verifyToken(accessToken)
+    try {
+      const decoded = verifyToken(accessToken)
 
-    if (!decoded) {
-      return sendUnauthorizedResponse(res)
+      if (!decoded) {
+        return sendUnauthorizedResponse(res, 'Invalid token')
+      }
+
+      const user = await db.user.findUnique({
+        where: {
+          id: decoded.id,
+        },
+      })
+
+      if (!user) {
+        return sendUnauthorizedResponse(res, 'User not found')
+      }
+
+      req.userId = user.id
+      next()
+    } catch (tokenError) {
+      if (tokenError instanceof TokenExpiredError) {
+        return sendUnauthorizedResponse(res, 'Access token has expired')
+      }
+      return sendUnauthorizedResponse(res, 'Invalid token')
     }
-
-    const user = await db.user.findUnique({
-      where: {
-        id: decoded.id,
-      },
-    })
-
-    if (!user) {
-      return sendUnauthorizedResponse(res)
-    }
-
-    req.userId = user.id
-
-    next()
   } catch (error: unknown) {
     next(error)
   }
