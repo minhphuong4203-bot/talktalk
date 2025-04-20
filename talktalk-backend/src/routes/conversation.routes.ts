@@ -1,21 +1,23 @@
 import express from 'express'
 import {
   addConversation,
-  getConversationById,
-  getConversationByUser,
   getMyConversations,
+  getConversationByUser,
+  getConversationById,
   deleteConversationById,
   addUserToGroup,
+  removeUserFromGroup,
 } from '@/controllers/conversation.controller'
+
 import { protectAuth } from '@/middlewares/auth.middleware'
 
 const router = express.Router()
 
 /**
  * @swagger
- * /api/conversations/new:
+ * /api/conversations:
  *   post:
- *     summary: Add a new conversation with one or more participants
+ *     summary: Create a new conversation
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
@@ -25,50 +27,52 @@ const router = express.Router()
  *         application/json:
  *           schema:
  *             type: object
+ *             required:
+ *               - participantIds
  *             properties:
  *               participantIds:
  *                 type: array
  *                 items:
  *                   type: integer
- *                 description: Array of user IDs to include as participants in the conversation
+ *                 description: Array of participant user IDs
  *               name:
  *                 type: string
- *                 description: Name of the conversation (required for group chats)
- *             required:
- *               - participantIds
+ *                 description: Group name (optional, for group chats)
  *     responses:
  *       200:
  *         description: Conversation created successfully
- *       400:
- *         description: Bad request - Invalid or missing participant IDs
  *       401:
  *         description: Unauthorized
+ *       400:
+ *         description: Bad request
+ *       500:
+ *         description: Internal server error
  */
-router.post('/new', protectAuth, addConversation)
+router.post('/', protectAuth, addConversation)
 
 /**
  * @swagger
- * /api/conversations/me:
+ * /api/conversations:
  *   get:
- *     summary: Get all conversations for the current authenticated user
+ *     summary: Get all conversations for the current user
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: List of conversations retrieved successfully
+ *         description: Conversations retrieved successfully
  *       401:
  *         description: Unauthorized
  *       500:
  *         description: Internal server error
  */
-router.get('/me', protectAuth, getMyConversations)
+router.get('/', protectAuth, getMyConversations)
 
 /**
  * @swagger
- * /api/conversations/get-conversations/{userId}:
+ * /api/conversations/user/{userId}:
  *   get:
- *     summary: Get all conversations of a user
+ *     summary: Get conversations for a specific user
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
@@ -78,22 +82,21 @@ router.get('/me', protectAuth, getMyConversations)
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID of the user to get conversations for.
  *     responses:
  *       200:
- *         description: List of conversations retrieved successfully
+ *         description: Conversations retrieved successfully
  *       401:
  *         description: Unauthorized
  *       500:
  *         description: Internal server error
  */
-router.get('/get-conversations/:userId', protectAuth, getConversationByUser)
+router.get('/user/:userId', protectAuth, getConversationByUser)
 
 /**
  * @swagger
  * /api/conversations/{conversationId}:
  *   get:
- *     summary: Get a conversation by its ID
+ *     summary: Get a conversation by ID
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
@@ -103,14 +106,13 @@ router.get('/get-conversations/:userId', protectAuth, getConversationByUser)
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID of the conversation to retrieve.
  *     responses:
  *       200:
- *         description: Conversation details retrieved successfully
+ *         description: Conversation retrieved successfully
  *       401:
  *         description: Unauthorized
- *       404:
- *         description: Conversation not found
+ *       400:
+ *         description: Bad request
  *       500:
  *         description: Internal server error
  */
@@ -118,9 +120,9 @@ router.get('/:conversationId', protectAuth, getConversationById)
 
 /**
  * @swagger
- * /api/conversations/delete/{conversationId}:
+ * /api/conversations/{conversationId}:
  *   delete:
- *     summary: Delete a conversation by ID
+ *     summary: Delete a conversation
  *     tags: [Conversation]
  *     security:
  *       - bearerAuth: []
@@ -130,16 +132,17 @@ router.get('/:conversationId', protectAuth, getConversationById)
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID of the conversation to delete.
  *     responses:
  *       200:
  *         description: Conversation deleted successfully
  *       401:
  *         description: Unauthorized
+ *       400:
+ *         description: Bad request
  *       500:
  *         description: Internal server error
  */
-router.delete('/delete/:conversationId', protectAuth, deleteConversationById)
+router.delete('/:conversationId', protectAuth, deleteConversationById)
 
 /**
  * @swagger
@@ -192,5 +195,55 @@ router.delete('/delete/:conversationId', protectAuth, deleteConversationById)
  *         description: Internal server error
  */
 router.post('/group/add-user', protectAuth, addUserToGroup)
+
+/**
+ * @swagger
+ * /api/conversations/group/remove-user:
+ *   post:
+ *     summary: Remove a user from a group conversation
+ *     tags: [Conversation]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - conversationId
+ *               - userIdToRemove
+ *             properties:
+ *               conversationId:
+ *                 type: integer
+ *                 description: ID of the group conversation
+ *               userIdToRemove:
+ *                 type: integer
+ *                 description: ID of the user to remove from the group
+ *     responses:
+ *       200:
+ *         description: User removed from conversation successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     message:
+ *                       type: string
+ *       400:
+ *         description: Bad request - invalid input or user not in group
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - requesting user doesn't have permission
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/group/remove-user', protectAuth, removeUserFromGroup)
 
 export default router

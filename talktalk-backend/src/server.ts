@@ -10,7 +10,7 @@ import { setupSocketHandlers } from '@/configs/socket'
 import { setSocketIO } from '@/lib/socket'
 import authRoutes from '@/routes/auth.routes'
 import userRoutes from '@/routes/user.routes'
-import conversationRoutes from '@/routes/conversation.route'
+import conversationRoutes from '@/routes/conversation.routes'
 import messageRoutes from '@/routes/message.route'
 
 dotenv.config()

@@ -402,3 +402,165 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
     sendErrorResponse(res, 'Failed to add user to conversation')
   }
 }
+
+export const removeUserFromGroup = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId, userIdToRemove } = req.body
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId || !userIdToRemove) {
+      return sendBadRequestResponse(res, 'Conversation ID and User ID are required')
+    }
+
+    // Check if the conversation exists and is a group
+    const conversation = await db.conversation.findUnique({
+      where: {
+        id: conversationId,
+        isGroup: true,
+      },
+      include: {
+        participants: true,
+      },
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Group conversation not found')
+    }
+
+    // Check if the requesting user is a participant in the conversation
+    const requestingUserParticipant = conversation.participants.find(
+      participant => participant.userId === userId
+    )
+
+    if (!requestingUserParticipant) {
+      return sendBadRequestResponse(res, 'You are not a participant in this conversation', 403)
+    }
+
+    // Check if the requesting user has permission to remove users
+    // Only OWNER or ADMIN can remove users
+    if (
+      requestingUserParticipant.role !== ParticipantRole.OWNER &&
+      requestingUserParticipant.role !== ParticipantRole.ADMIN &&
+      userId !== userIdToRemove // Users can always remove themselves
+    ) {
+      return sendBadRequestResponse(
+        res,
+        'You do not have permission to remove users from this conversation',
+        403
+      )
+    }
+
+    // Check if the user to remove exists in the conversation
+    const userToRemoveParticipant = conversation.participants.find(
+      participant => participant.userId === userIdToRemove
+    )
+
+    if (!userToRemoveParticipant) {
+      return sendBadRequestResponse(res, 'User is not a participant in this conversation')
+    }
+
+    // Cannot remove the owner unless it's the owner themselves leaving
+    if (userIdToRemove === conversation.ownerId && userId !== conversation.ownerId) {
+      return sendBadRequestResponse(res, 'Cannot remove the owner of the conversation', 403)
+    }
+
+    // Get names for system message
+    const userToRemove = await db.user.findUnique({
+      where: { id: userIdToRemove },
+      select: { name: true },
+    })
+
+    const currentUser = await db.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    })
+
+    if (!userToRemove || !currentUser) {
+      return sendBadRequestResponse(res, 'User information not found')
+    }
+
+    // Remove the participant
+    await db.conversationParticipant.delete({
+      where: {
+        userId_conversationId: {
+          userId: userIdToRemove,
+          conversationId: conversationId,
+        },
+      },
+    })
+
+    // Create a system message indicating the user was removed
+    let systemMessageContent = ''
+    if (userId === userIdToRemove) {
+      systemMessageContent = `${userToRemove.name} left the conversation`
+    } else {
+      systemMessageContent = `${userToRemove.name} was removed from the conversation by ${currentUser.name}`
+    }
+
+    await db.message.create({
+      data: {
+        content: systemMessageContent,
+        senderId: userId,
+        conversationId: conversationId,
+      },
+    })
+
+    // If the owner is leaving, transfer ownership to another participant if any remain
+    if (userIdToRemove === conversation.ownerId) {
+      const remainingParticipants = conversation.participants.filter(
+        participant => participant.userId !== userIdToRemove
+      )
+
+      if (remainingParticipants.length > 0) {
+        // Find an admin to promote first, or default to the first remaining member
+        const newOwner =
+          remainingParticipants.find(p => p.role === ParticipantRole.ADMIN) ||
+          remainingParticipants[0]
+
+        // Update conversation with new owner
+        await db.conversation.update({
+          where: { id: conversationId },
+          data: { ownerId: newOwner.userId },
+        })
+
+        // Update the new owner's role
+        await db.conversationParticipant.update({
+          where: {
+            userId_conversationId: {
+              userId: newOwner.userId,
+              conversationId: conversationId,
+            },
+          },
+          data: { role: ParticipantRole.OWNER },
+        })
+
+        // Add system message about ownership transfer
+        const newOwnerUser = await db.user.findUnique({
+          where: { id: newOwner.userId },
+          select: { name: true },
+        })
+
+        if (newOwnerUser) {
+          await db.message.create({
+            data: {
+              content: `${newOwnerUser.name} is now the owner of the conversation`,
+              senderId: userId,
+              conversationId: conversationId,
+            },
+          })
+        }
+      }
+    }
+
+    sendSuccessResponse(res, {
+      message: 'User removed from conversation successfully',
+    })
+  } catch (error) {
+    console.error('Remove user from group error:', error)
+    sendErrorResponse(res, 'Failed to remove user from conversation')
+  }
+}
