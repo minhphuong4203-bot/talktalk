@@ -9,8 +9,6 @@ import {
 } from '@/utils/apiResponse'
 import { MediaAttachment, sendMessageSchema, forwardMessageSchema } from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
-import { getSocketIO } from '../lib/socket'
-import { io } from '@/server'
 
 /**
  * Helper function to get all recipients (non-sender participants) of a message in a conversation
@@ -206,30 +204,9 @@ export const sendMessage = async (req: CustomRequest, res: Response) => {
     // Get all recipients of this message
     const recipients = await getMessageRecipients(conversation.id, userId)
 
-    // Get the socket.io instance for real-time notifications
-    const io = getSocketIO()
-    if (io) {
-      // Get online users from socket config
-      const onlineUsers = global.onlineUsers || []
-
-      // Notify all online recipients about the new message
-      recipients.forEach(recipient => {
-        const recipientSocket = onlineUsers.find(user => user.userId === recipient.id)
-        if (recipientSocket) {
-          io.to(recipientSocket.socketId).emit('new_message', {
-            ...newMessage,
-            conversation: {
-              id: conversation.id,
-              participants: conversation.participants,
-            },
-          })
-        }
-      })
-    }
-
     sendSuccessResponse(res, {
       ...newMessage,
-      recipients, // Include recipients information in the response
+      recipients,
     })
   } catch (error) {
     console.error('Send message error:', error)
@@ -377,29 +354,6 @@ export const forwardMessage = async (req: CustomRequest, res: Response) => {
     // Get all recipients of this message
     const recipients = await getMessageRecipients(conversation.id, userId)
 
-    // Get the socket.io instance
-    const io = getSocketIO()
-    if (io) {
-      // Get online users from socket config
-      const onlineUsers = global.onlineUsers || []
-
-      // Notify all online recipients about the new message
-      recipients.forEach(recipient => {
-        const recipientSocket = onlineUsers.find(user => user.userId === recipient.id)
-        if (recipientSocket) {
-          io.to(recipientSocket.socketId).emit('new_message', {
-            ...newMessage,
-            conversation: {
-              id: conversation.id,
-              participants: conversation.participants,
-              isForwarded: true,
-              originalMessageId: messageId,
-            },
-          })
-        }
-      })
-    }
-
     sendSuccessResponse(res, {
       ...newMessage,
       recipients,
@@ -488,12 +442,6 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       where: {
         id: parseInt(messageId),
       },
-    })
-
-    // Emit socket event to notify clients about the deleted message
-    io.emit('message_deleted', {
-      messageId: parseInt(messageId),
-      conversationId: message.conversationId,
     })
 
     sendSuccessResponse(res, null, 'Message deleted successfully')
@@ -594,12 +542,6 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
         content: 'This message has been unsent', // Replace the content
         updatedAt: now, // Also update the updatedAt timestamp
       },
-    })
-
-    // Emit socket event to notify clients about the unsent message
-    io.emit('message_unsent', {
-      messageId: parseInt(messageId),
-      conversationId: message.conversationId,
     })
 
     // Return success response
@@ -735,13 +677,6 @@ export const deleteSenderMessageById = async (req: CustomRequest, res: Response)
       },
     })
 
-    // Emit socket event to notify the sender's clients about the deleted message
-    io.to(`user_${userId}`).emit('message_deleted_for_sender', {
-      messageId: parseInt(messageId),
-      conversationId: message.conversationId,
-      userId: userId,
-    })
-
     // Return success response
     sendSuccessResponse(res, null, 'Message deleted for you successfully')
   } catch (error) {
@@ -822,13 +757,6 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
         isDeletedForUser: true,
         updatedAt: new Date(),
       },
-    })
-
-    // Emit socket event to notify the receiver's clients about the deleted message
-    io.to(`user_${userId}`).emit('message_deleted_for_receiver', {
-      messageId: parseInt(messageId),
-      conversationId: message.conversationId,
-      userId: userId,
     })
 
     // Return success response
