@@ -36,7 +36,7 @@ export async function uploadMultipleMessageAttachments(files: File[]) {
 }
 
 export async function sendMessage(data: {
-  receiverId: number
+  conversationId: number // Add this parameter
   content: string
   replyToId?: number
   mediaAttachments?: MessageAttachmentType[]
@@ -46,7 +46,7 @@ export async function sendMessage(data: {
   return payload
 }
 
-export async function forwardMessage(data: { messageId: number; receiverId: number }) {
+export async function forwardMessage(data: { messageId: number; conversationId: number }) {
   const { payload } = await http.post<MessageResponse>('/messages/forward', JSON.stringify(data))
   revalidateTag('messages')
   return payload
@@ -61,38 +61,19 @@ export async function unsendMessage(messageId: number) {
   return payload
 }
 
+/**
+ * Delete a message for the current user only
+ * @param messageId ID of the message to delete
+ * @returns API response with success status and message
+ */
 export async function deleteMessage(messageId: number) {
-  const { payload } = await http.delete<{ success: boolean; message: string }>(
-    `/messages/delete/${messageId}`
-  )
-  revalidateTag('messages')
-  return payload
-}
-
-/**
- * Delete a message from sender side only without removing it for receivers
- * @param messageId ID of the message to delete
- * @returns API response with success status and message
- */
-export async function deleteSenderMessage(messageId: number) {
   const { payload } = await http.put<{ success: boolean; message: string }>(
-    `/messages/delete-sender/${messageId}`,
+    `/messages/delete/${messageId}`,
     JSON.stringify({})
   )
   revalidateTag('messages')
   return payload
 }
 
-/**
- * Delete a message from receiver side only without removing it for the sender
- * @param messageId ID of the message to delete
- * @returns API response with success status and message
- */
-export async function deleteReceiverMessage(messageId: number) {
-  const { payload } = await http.put<{ success: boolean; message: string }>(
-    `/messages/delete-receiver/${messageId}`,
-    JSON.stringify({})
-  )
-  revalidateTag('messages')
-  return payload
-}
+// For backward compatibility, point old functions to the new unified one
+export const deleteSenderMessage = deleteMessage

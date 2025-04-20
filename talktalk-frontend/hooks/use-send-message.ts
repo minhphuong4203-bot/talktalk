@@ -8,7 +8,7 @@ import { Socket } from 'socket.io-client'
 
 type SendMessageParams = {
   content: string
-  receiverId: number
+  conversationId: number
   mediaAttachments?: MessageAttachmentType[]
   replyToId?: number
 }
@@ -21,11 +21,11 @@ type UseSendMessageProps = {
 export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = {}) {
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSendMessage = async ({
+  const sendMessage = async ({
     content,
-    receiverId,
+    conversationId,
     mediaAttachments,
-    replyToId
+    replyToId,
   }: SendMessageParams) => {
     if (!content.trim() && (!mediaAttachments || mediaAttachments.length === 0)) {
       return toast.error('Message cannot be empty')
@@ -36,7 +36,7 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
 
       // If socket is connected, send message via socket with REST API fallback
       if (socket && socket.connected) {
-        return new Promise<{ success: boolean }>((resolve) => {
+        return new Promise<{ success: boolean }>(resolve => {
           // Listen for confirmation
           const onMessageSentHandler = (message: Message) => {
             // Only handle this once
@@ -74,9 +74,9 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
           // Send message via socket
           socket.emit('send_message', {
             content,
-            receiverId,
+            conversationId,
             replyToId,
-            mediaAttachments
+            mediaAttachments,
           })
 
           // Set timeout for fallback
@@ -90,9 +90,9 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
             // Fallback to REST API if socket times out
             sendMessageAPI({
               content,
-              receiverId,
+              conversationId,
               replyToId,
-              mediaAttachments
+              mediaAttachments,
             }).then(({ success, data, message }) => {
               if (!success) {
                 toast.error(message || 'Failed to send message')
@@ -114,9 +114,9 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
         // Fallback to REST API if socket isn't available
         const { success, data, message } = await sendMessageAPI({
           content,
-          receiverId,
+          conversationId,
           replyToId,
-          mediaAttachments
+          mediaAttachments,
         })
 
         if (!success) {
@@ -138,7 +138,7 @@ export function useSendMessage({ socket, onMessageSent }: UseSendMessageProps = 
   }
 
   return {
-    sendMessage: handleSendMessage,
-    isLoading
+    sendMessage,
+    isLoading,
   }
 }

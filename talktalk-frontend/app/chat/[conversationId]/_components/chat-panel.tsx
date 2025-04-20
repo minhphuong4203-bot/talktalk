@@ -149,13 +149,19 @@ export function ChatPanel({
     }, 2000)
   }
 
-  const otherParticipant = conversation?.participants?.find(p => p.id !== user.id)
+  // Updated: Extract other participant - participants are of type ConversationParticipant, not User
+  // We need to find the participant whose userId is not the current user's id
+  const otherParticipant = conversation?.participants?.find(
+    p => p.userId !== user.id
+  )
 
   const handleSendMessage = async ({
     content,
+    conversationId,
     mediaAttachments,
   }: {
     content: string
+    conversationId: number
     mediaAttachments?: MessageAttachmentType[]
   }) => {
     try {
@@ -171,7 +177,7 @@ export function ChatPanel({
 
       await sendMessage({
         content,
-        receiverId: otherParticipant.id,
+        conversationId,
         mediaAttachments,
       })
     } catch (error) {
@@ -188,7 +194,11 @@ export function ChatPanel({
       </div>
 
       <div className='shrink-0'>
-        <MessageForm onInputChange={handleInputChange} handleSendMessage={handleSendMessage} />
+        <MessageForm 
+          onInputChange={handleInputChange} 
+          handleSendMessage={handleSendMessage}
+          conversationId={Number(conversationId)} // Pass the conversationId as a number
+        />
       </div>
     </div>
   )
