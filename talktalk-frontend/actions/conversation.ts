@@ -35,3 +35,27 @@ export const deleteConversation = async (conversationId: number) => {
   revalidateTag('/chat')
   return payload
 }
+
+// Updated to use http utility for file upload
+export const updateGroupConversation = async (formData: FormData) => {
+  try {
+    // Use the http utility which already has the correct API URL and auth headers
+    const { payload } = await http.post<ApiMessageResponse>(
+      '/conversations/group/update',
+      formData,
+      { isFileUpload: true } // This flag ensures proper headers for file upload
+    )
+    
+    // Revalidate the conversation data
+    const conversationId = formData.get('conversationId')
+    if (conversationId) {
+      revalidateTag(`conversation-${conversationId}`)
+      revalidateTag('/chat')
+    }
+    
+    return payload
+  } catch (error) {
+    console.error('Error updating conversation:', error)
+    throw error
+  }
+}
