@@ -2,7 +2,7 @@
 
 import http from '@/lib/http'
 import { revalidateTag } from 'next/cache'
-import { ConversationResponse, ConversationsResponse } from '@/types'
+import { ApiMessageResponse, ConversationResponse, ConversationsResponse } from '@/types'
 import { CreateGroupSchemaType } from '@/schemas/auth'
 
 export const createConversation = async (receiveId: number) => {
@@ -27,5 +27,11 @@ export const getConversationById = async (conversationId: number) => {
     `/conversations/${conversationId}`,
     { next: { tags: [`conversation-${conversationId}`] } }
   )
+  return payload
+}
+
+export const deleteConversation = async (conversationId: number) => {
+  const { payload } = await http.delete<ApiMessageResponse>(`/conversations/${conversationId}`)
+  revalidateTag('/chat')
   return payload
 }
