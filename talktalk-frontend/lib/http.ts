@@ -55,48 +55,20 @@ const request = async <Response>(
 
   const baseUrl = options?.baseUrl ?? envConfig.NEXT_PUBLIC_API_ENDPOINT
 
-  try {
-    const res = await fetch(formatUrl(url, baseUrl), {
-      ...options,
-      headers: {
-        ...baseHeaders,
-        ...options?.headers,
-      } as Headers,
-      body,
-      method,
-    })
+  const res = await fetch(formatUrl(url, baseUrl), {
+    ...options,
+    headers: {
+      ...baseHeaders,
+      ...options?.headers,
+    } as Headers,
+    body,
+    method,
+  })
+  const payload: Response = await res.json()
 
-    // Check if response is JSON before trying to parse
-    const contentType = res.headers.get('content-type')
-    let payload: Response
-
-    if (contentType && contentType.includes('application/json')) {
-      payload = await res.json()
-    } else {
-      // For non-JSON responses, create a fallback payload
-      const text = await res.text()
-      payload = {
-        success: res.ok,
-        message: text.substring(0, 100), // Include first 100 chars of response for debugging
-        data: null,
-      } as unknown as Response
-    }
-
-    return {
-      status: res.status,
-      payload,
-    }
-  } catch (error) {
-    console.error(`HTTP ${method} error for ${url}:`, error)
-    // Return a standardized error response
-    return {
-      status: 500,
-      payload: {
-        success: false,
-        message: error instanceof Error ? error.message : 'Unknown error occurred',
-        data: null,
-      } as unknown as Response,
-    }
+  return {
+    status: res.status,
+    payload,
   }
 }
 
