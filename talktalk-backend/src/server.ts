@@ -4,10 +4,8 @@ import cors from 'cors'
 import dotenv from 'dotenv'
 import swaggerUi from 'swagger-ui-express'
 import { specs } from '@/configs/swagger'
-import { db } from '@/lib/db'
 import { Server } from 'socket.io'
 import { setupSocketHandlers } from '@/configs/socket'
-import { setSocketIO } from '@/lib/socket'
 import authRoutes from '@/routes/auth.routes'
 import userRoutes from '@/routes/user.routes'
 import conversationRoutes from '@/routes/conversation.routes'
@@ -15,7 +13,7 @@ import messageRoutes from '@/routes/message.routes'
 
 dotenv.config()
 
-// Get the allowed origins from environment or use defaults
+// Get the allowed origins from the environment or use defaults
 const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000'
 const allowedOrigins = [clientUrl]
 
@@ -29,22 +27,10 @@ const io = new Server(server, {
   },
 })
 
-// Export the io instance for use in other modules
-export { io }
-
 // Express CORS middleware
 app.use(
   cors({
-    origin: function (origin, callback) {
-      // Allow requests with no origin (like mobile apps or curl requests)
-      if (!origin) return callback(null, true)
-
-      if (allowedOrigins.indexOf(origin) !== -1) {
-        callback(null, true)
-      } else {
-        callback(null, true) // Allow all origins for now, can restrict later
-      }
-    },
+    origin: process.env.CLIENT_URL,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
@@ -65,13 +51,7 @@ app.use('/api/conversations', conversationRoutes)
 app.use('/api/messages', messageRoutes)
 
 // Setup Socket.io
-const socketServer = setupSocketHandlers(io, db)
-setSocketIO(socketServer)
-
-// Make onlineUsers accessible globally for other modules
-declare global {
-  var onlineUsers: Array<{ socketId: string; userId: number }>
-}
+setupSocketHandlers(io)
 
 // Health check endpoint
 app.get('/health', (req, res) => res.status(200).json({ message: 'Server is running' }))
