@@ -109,7 +109,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   }
   
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="sm:max-w-[800px]">
       <DialogHeader>
         <DialogTitle>Conversation Details</DialogTitle>
       </DialogHeader>
