@@ -5,14 +5,22 @@ import { revalidateTag } from 'next/cache'
 import { ApiMessageResponse, ConversationResponse, ConversationsResponse } from '@/types'
 import { CreateGroupSchemaType } from '@/schemas/auth'
 
-export const createConversation = async (receiveId: number) => {
-  const { payload } = await http.post<ConversationResponse>('/conversations/new', JSON.stringify({ receiveId }))
+export const createConversation = async (participantIds: number | number[]) => {
+  const participantsArray = Array.isArray(participantIds) ? participantIds : [participantIds];
+  
+  const { payload } = await http.post<ConversationResponse>(
+    '/conversations/new', 
+    JSON.stringify({ participantIds: participantsArray })
+  )
   revalidateTag('/chat')
   return payload
 }
 
 export const createGroupConversation = async (values: CreateGroupSchemaType) => {
-  const { payload } = await http.post<ConversationResponse>('/conversations/new', JSON.stringify(values))
+  const { payload } = await http.post<ConversationResponse>(
+    '/conversations/new',
+    JSON.stringify(values)
+  )
   revalidateTag('/chat')
   return payload
 }
@@ -23,10 +31,9 @@ export const getConversations = async () => {
 }
 
 export const getConversationById = async (conversationId: number) => {
-  const { payload } = await http.get<ConversationResponse>(
-    `/conversations/${conversationId}`,
-    { next: { tags: [`conversation-${conversationId}`] } }
-  )
+  const { payload } = await http.get<ConversationResponse>(`/conversations/${conversationId}`, {
+    next: { tags: [`conversation-${conversationId}`] },
+  })
   return payload
 }
 
@@ -45,17 +52,39 @@ export const updateGroupConversation = async (formData: FormData) => {
       formData,
       { isFileUpload: true } // This flag ensures proper headers for file upload
     )
-    
+
     // Revalidate the conversation data
     const conversationId = formData.get('conversationId')
     if (conversationId) {
       revalidateTag(`conversation-${conversationId}`)
       revalidateTag('/chat')
     }
-    
+
     return payload
   } catch (error) {
     console.error('Error updating conversation:', error)
+    throw error
+  }
+}
+
+export const changeUserRole = async (conversationId: number, targetUserId: number, newRole: string) => {
+  try {
+    const { payload } = await http.post<ApiMessageResponse>(
+      '/conversations/group/change-role',
+      JSON.stringify({ 
+        conversationId, 
+        targetUserId, 
+        newRole 
+      })
+    )
+    
+    // Revalidate conversation data
+    revalidateTag(`conversation-${conversationId}`)
+    revalidateTag('/chat')
+    
+    return payload
+  } catch (error) {
+    console.error('Error changing user role:', error)
     throw error
   }
 }

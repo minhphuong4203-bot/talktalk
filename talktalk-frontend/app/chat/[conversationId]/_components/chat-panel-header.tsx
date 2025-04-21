@@ -40,7 +40,9 @@ export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHea
   return (
     <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>
       <div className='flex items-center gap-3'>
-        <Dialog>
+        
+        {conversation.isGroup ? (
+          <Dialog>
           <DialogTrigger asChild>
             <Avatar className="cursor-pointer hover:opacity-80 transition-opacity">
               <AvatarImage src={displayAvatar} alt='Conversation Avatar' />
@@ -48,6 +50,11 @@ export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHea
           </DialogTrigger>
           <ConversationDetailsDialog conversation={conversation} currentUserId={currentUserId} />
         </Dialog>
+        ) : (
+          <Avatar className="cursor-pointer hover:opacity-80 transition-opacity">
+            <AvatarImage src={displayAvatar} alt='User Avatar' />
+          </Avatar>
+        )}
         <div>
           <p className='font-medium'>{displayName}</p>
         </div>

@@ -10,12 +10,19 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Conversation } from '@/types'
 import { useEffect, useState } from 'react'
-import { Pencil, Check, X, Upload } from 'lucide-react'
+import { Pencil, Check, X, Upload, MoreVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
-import { updateGroupConversation } from '@/actions/conversation'
+import { changeUserRole, updateGroupConversation } from '@/actions/conversation'
+import { Badge } from '@/components/ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 
 interface ConversationDetailsDialogProps {
   conversation: Conversation
@@ -29,6 +36,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState('')
+  const [changingRole, setChangingRole] = useState(false)
   
   // Determine if it's a group chat or individual chat
   const isGroupChat = conversation?.isGroup || false
@@ -36,6 +44,9 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   // Get display name and avatar
   const displayName = conversation?.name || 'Conversation'
   const displayAvatar = conversation?.avatar || '/profile-default.svg'
+  
+  // Check if current user is owner
+  const isOwner = conversation?.ownerId === currentUserId
   
   useEffect(() => {
     setNameInput(displayName)
@@ -108,8 +119,34 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     setAvatarFile(null)
   }
   
+  // Function to handle role change
+  const handleRoleChange = async (targetUserId: number, newRole: string) => {
+    try {
+      setChangingRole(true)
+      await changeUserRole(conversation.id, targetUserId, newRole)
+      toast.success(`User role changed to ${newRole.toLowerCase()}`)
+      // Refresh to update the UI
+      router.refresh()
+    } catch (error) {
+      console.error('Error changing user role:', error)
+      toast.error(error instanceof Error ? error.message : 'Failed to change user role')
+    } finally {
+      setChangingRole(false)
+    }
+  }
+  
+  // Function to render role badge
+  const getRoleBadge = (role: string) => {
+    if (role === 'OWNER') {
+      return <Badge variant="default" className="ml-2 bg-amber-500 hover:bg-amber-600">Owner</Badge>
+    } else if (role === 'ADMIN') {
+      return <Badge variant="outline" className="ml-2 border-blue-500 text-blue-500">Admin</Badge>
+    }
+    return null;
+  }
+  
   return (
-    <DialogContent className="sm:max-w-[800px]">
+    <DialogContent className="sm:max-w-[450px]">
       <DialogHeader>
         <DialogTitle>Conversation Details</DialogTitle>
       </DialogHeader>
@@ -202,6 +239,8 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
         <div className="max-h-60 overflow-y-auto space-y-3">
           {conversation?.participants?.map((participant) => {
             const isCurrentUser = participant.userId === currentUserId
+            const isParticipantOwner = participant.role === 'OWNER'
+            
             return (
               <div key={participant.userId} className="flex items-center space-x-3">
                 <Avatar className="h-8 w-8">
@@ -210,11 +249,46 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
                     alt={`${participant.user?.name}'s Avatar`}
                   />
                 </Avatar>
-                <div>
-                  <p className="text-sm font-medium">
-                    {participant.user?.name} {isCurrentUser && '(You)'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{participant.user?.phoneNumber}</p>
+                <div className="flex items-center flex-1 justify-between">
+                  <div>
+                    <p className="text-sm font-medium flex items-center">
+                      {participant.user?.name} 
+                      {isCurrentUser && <span className="ml-1 text-xs text-gray-500">(You)</span>}
+                      {participant.role !== 'MEMBER' && getRoleBadge(participant.role)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{participant.user?.phoneNumber}</p>
+                  </div>
+                  
+                  {/* Role change dropdown - shown only if current user is owner and participant isn't owner */}
+                  {isOwner && !isParticipantOwner && !isCurrentUser && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-7 w-7"
+                          disabled={changingRole}
+                        >
+                          <MoreVertical size={16} />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {participant.role === 'MEMBER' ? (
+                          <DropdownMenuItem 
+                            onClick={() => handleRoleChange(participant.userId, 'ADMIN')}
+                          >
+                            Make admin
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem 
+                            onClick={() => handleRoleChange(participant.userId, 'MEMBER')}
+                          >
+                            Remove admin
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
               </div>
             )
