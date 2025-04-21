@@ -2,8 +2,12 @@
 
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import { Video } from 'lucide-react'
 import { Conversation } from '@/types'
+import { ConversationDetailsDialog } from './conversation-details-dialog'
+import { useEffect, useState } from 'react'
+import { getMyInfo } from '@/actions/user/user'
 
 interface ChatPanelHeaderProps {
   conversation: Conversation
@@ -11,6 +15,20 @@ interface ChatPanelHeaderProps {
 }
 
 export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHeaderProps) {
+  const [currentUserId, setCurrentUserId] = useState<number>(0)
+  
+  useEffect(() => {
+    // Get current user ID
+    const getCurrentUser = async () => {
+      const { data } = await getMyInfo()
+      if (data?.id) {
+        setCurrentUserId(data.id)
+      }
+    }
+    
+    getCurrentUser()
+  }, [])
+  
   const displayName = conversation?.isGroup
     ? conversation.name
     : otherParticipant?.user?.name || conversation.name || 'Conversation'
@@ -22,9 +40,21 @@ export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHea
   return (
     <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>
       <div className='flex items-center gap-3'>
-        <Avatar>
-          <AvatarImage src={displayAvatar} alt='Conversation Avatar' />
-        </Avatar>
+        
+        {conversation.isGroup ? (
+          <Dialog>
+          <DialogTrigger asChild>
+            <Avatar className="cursor-pointer hover:opacity-80 transition-opacity">
+              <AvatarImage src={displayAvatar} alt='Conversation Avatar' />
+            </Avatar>
+          </DialogTrigger>
+          <ConversationDetailsDialog conversation={conversation} currentUserId={currentUserId} />
+        </Dialog>
+        ) : (
+          <Avatar className="cursor-pointer hover:opacity-80 transition-opacity">
+            <AvatarImage src={displayAvatar} alt='User Avatar' />
+          </Avatar>
+        )}
         <div>
           <p className='font-medium'>{displayName}</p>
         </div>
