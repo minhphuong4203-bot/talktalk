@@ -16,7 +16,7 @@ import { uploadMultipleMessageAttachments } from '@/actions/message'
 import { MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { QuickEmojiBar } from '@/app/chat/[conversationId]/_components/quick-emoji-bar'
+import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react'
 
 const formSchema = z.object({
   content: z.string(),
@@ -34,7 +34,11 @@ type MessageFormProps = {
   }) => void
 }
 
-export function MessageForm({ onInputChange, conversationId, handleSendMessage }: MessageFormProps) {
+export function MessageForm({
+  onInputChange,
+  conversationId,
+  handleSendMessage,
+}: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
@@ -73,6 +77,35 @@ export function MessageForm({ onInputChange, conversationId, handleSendMessage }
 
   const removeFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const handleEmojiSelect = (emojiData: EmojiClickData) => {
+    if (inputRef.current) {
+      const start = inputRef.current.selectionStart || 0
+      const end = inputRef.current.selectionEnd || 0
+      const currentContent = form.getValues('content')
+      const newContent =
+        currentContent.substring(0, start) + emojiData.emoji + currentContent.substring(end)
+
+      form.setValue('content', newContent)
+
+      // Trigger onInputChange if provided
+      if (onInputChange) {
+        onInputChange()
+      }
+
+      // Close emoji picker after selection
+      setEmojiPickerOpen(false)
+
+      // Set cursor position after the inserted emoji
+      setTimeout(() => {
+        if (inputRef.current) {
+          const newCursorPos = start + emojiData.emoji.length
+          inputRef.current.focus()
+          inputRef.current.setSelectionRange(newCursorPos, newCursorPos)
+        }
+      }, 0)
+    }
   }
 
   const handleSubmit = async (data: MessageFormData) => {
@@ -192,7 +225,6 @@ export function MessageForm({ onInputChange, conversationId, handleSendMessage }
             <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
               <PopoverTrigger asChild>
                 <Button
-                  type='button'
                   variant='ghost'
                   size='icon'
                   className='text-gray-500 hover:text-gray-700 rounded-full'
@@ -201,17 +233,14 @@ export function MessageForm({ onInputChange, conversationId, handleSendMessage }
                   <Smile size={20} />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent
-                className='w-auto p-0 border-none shadow-lg'
-                side='top'
-                align='start'
-                sideOffset={16}
-              >
-                <QuickEmojiBar onSendMessage={(data) => handleSendMessage({
-                  content: data.content,
-                  conversationId,
-                  mediaAttachments: data.mediaAttachments
-                })} />
+              <PopoverContent className='p-0' align='start' side='top' sideOffset={16}>
+                <EmojiPicker
+                  onEmojiClick={handleEmojiSelect}
+                  searchPlaceHolder='Search emoji...'
+                  width={320}
+                  height={400}
+                  previewConfig={{ showPreview: false }}
+                />
               </PopoverContent>
             </Popover>
           </div>
@@ -235,7 +264,7 @@ export function MessageForm({ onInputChange, conversationId, handleSendMessage }
                       }
                     }}
                     disabled={isUploading}
-                    placeholder="Type a message..."
+                    placeholder='Type a message...'
                   />
                 </FormControl>
               </FormItem>
@@ -245,14 +274,11 @@ export function MessageForm({ onInputChange, conversationId, handleSendMessage }
           <Button
             type='submit'
             size='icon'
-            className={cn('rounded-full', isUploading && 'animate-pulse')}
+            className='rounded-full'
             disabled={isUploading}
+            loading={isUploading}
           >
-            {isUploading ? (
-              <Loader2 className='h-4 w-4 animate-spin' />
-            ) : (
-              <Send className='h-4 w-4' />
-            )}
+            <Send className='h-4 w-4' />
           </Button>
         </form>
       </Form>
