@@ -7,7 +7,12 @@ import {
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
-import { MediaAttachment, sendMessageSchema, forwardMessageSchema, replyMessageSchema } from '@/schemas/message.schema'
+import {
+  MediaAttachment,
+  sendMessageSchema,
+  forwardMessageSchema,
+  replyMessageSchema,
+} from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
 
 /**
@@ -779,7 +784,7 @@ export const replyToMessage = async (req: CustomRequest, res: Response) => {
       replyToId,
       mediaAttachments,
     })
-    
+
     if (!validationResult.success || !userId) {
       return sendBadRequestResponse(res, 'Invalid request data')
     }
