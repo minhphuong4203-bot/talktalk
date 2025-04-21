@@ -1,0 +1,168 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { toast } from 'sonner'
+import { useRouter } from 'next/navigation'
+import { User } from '@/types'
+import { getMyFriends } from '@/actions/user/friend'
+import { addUserToGroup, getConversationById } from '@/actions/conversation'
+
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Avatar, AvatarImage } from '@/components/ui/avatar'
+import { UserPlus } from 'lucide-react'
+
+interface AddFriendToGroupDialogProps {
+  conversationId: number
+}
+
+export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialogProps) {
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [friends, setFriends] = useState<User[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [isPending, startTransition] = useTransition()
+
+  // Fetch friends when dialog opens
+  const handleOpenChange = (open: boolean) => {
+    setOpen(open)
+    if (open) {
+      fetchFriendsNotInGroup()
+    } else {
+      setSearchQuery('')
+    }
+  }
+
+  const fetchFriendsNotInGroup = async () => {
+    setIsLoading(true)
+    try {
+      // Get all friends
+      const friendsResponse = await getMyFriends()
+      
+      // Get conversation details to get participants
+      const conversationResponse = await getConversationById(conversationId)
+      
+      if (friendsResponse.success && conversationResponse.success) {
+        // Get all participant user IDs from the conversation
+        const participantIds = conversationResponse.data.participants.map(
+          participant => participant.userId
+        )
+        
+        // Filter out friends who are already participants
+        const availableFriends = friendsResponse.data.filter(
+          friend => !participantIds.includes(friend.id)
+        )
+        
+        setFriends(availableFriends)
+      }
+    } catch (error) {
+      console.error('Error fetching friends:', error)
+      toast.error('Failed to fetch friends')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleAddToGroup = async (friendId: number) => {
+    startTransition(async () => {
+      try {
+        const { success, message } = await addUserToGroup(conversationId, friendId)
+        
+        if (success) {
+          toast.success('Friend added to group successfully!')
+          router.refresh() // Refresh the page to update the participants list
+          setOpen(false)
+        } else {
+          toast.error(message || 'Failed to add friend to group')
+        }
+      } catch (error) {
+        console.error('Error adding friend to group:', error)
+        toast.error('Failed to add friend to group')
+      }
+    })
+  }
+
+  // Filter friends based on search query
+  const filteredFriends = searchQuery
+    ? friends.filter(
+        friend =>
+          friend.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (friend.phoneNumber && friend.phoneNumber.includes(searchQuery))
+      )
+    : friends
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 rounded-full hover:bg-gray-100"
+          title="Add friend to group"
+        >
+          <UserPlus size={16} />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add friend to group</DialogTitle>
+        </DialogHeader>
+
+        <div className="mt-4 space-y-4">
+          {/* Search box */}
+          <Input
+            placeholder="Search friends..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="border rounded-md px-3 py-2"
+          />
+
+          {/* Friends list */}
+          <div className="max-h-[300px] overflow-y-auto space-y-2">
+            {isLoading ? (
+              <p className="text-center py-4 text-muted-foreground">Loading...</p>
+            ) : filteredFriends.length === 0 ? (
+              <p className="text-center py-4 text-muted-foreground">
+                {searchQuery 
+                  ? 'No matching friends found' 
+                  : 'All your friends are already in this group or you have no friends to add'}
+              </p>
+            ) : (
+              filteredFriends.map(friend => (
+                <div
+                  key={friend.id}
+                  className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-md"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-10 w-10">
+                      <AvatarImage src={friend.avatar || '/profile-default.svg'} alt={friend.name} />
+                    </Avatar>
+                    <div>
+                      <p className="font-medium">{friend.name}</p>
+                      <p className="text-sm text-gray-500">{friend.phoneNumber}</p>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => handleAddToGroup(friend.id)}
+                    disabled={isPending}
+                  >
+                    Add
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

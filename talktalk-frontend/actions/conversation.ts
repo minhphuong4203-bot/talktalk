@@ -88,3 +88,24 @@ export const changeUserRole = async (conversationId: number, targetUserId: numbe
     throw error
   }
 }
+
+export const addUserToGroup = async (conversationId: number, userIdToAdd: number) => {
+  try {
+    const { payload } = await http.post<ApiMessageResponse>(
+      '/conversations/group/add-user',
+      JSON.stringify({ 
+        conversationId, 
+        userIdToAdd
+      })
+    )
+    
+    // Revalidate conversation data
+    revalidateTag(`conversation-${conversationId}`)
+    revalidateTag('/chat')
+    
+    return payload
+  } catch (error) {
+    console.error('Error adding user to group:', error)
+    throw error
+  }
+}
