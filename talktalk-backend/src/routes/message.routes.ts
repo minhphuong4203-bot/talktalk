@@ -8,6 +8,7 @@ import {
   likeMessage,
   unsendMessageById,
   deleteSenderMessageById,
+  replyToMessage, // Added the new controller function
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -546,5 +547,63 @@ router.put('/unsend/:messageId', protectAuth, unsendMessageById)
  *                   example: Failed to like message
  */
 router.post('/:messageId/like', protectAuth, likeMessage)
+
+/**
+ * @swagger
+ * /api/messages/reply:
+ *   post:
+ *     summary: Reply to a specific message
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - conversationId
+ *               - content
+ *               - replyToId
+ *             properties:
+ *               conversationId:
+ *                 type: integer
+ *                 description: The ID of the conversation where the message is being sent
+ *                 example: 2
+ *               content:
+ *                 type: string
+ *                 description: The text content of the reply message
+ *                 example: "This is my reply to your message"
+ *               replyToId:
+ *                 type: integer
+ *                 description: ID of the message being replied to
+ *                 example: 123
+ *               mediaAttachments:
+ *                 type: array
+ *                 description: Optional media files attached to the reply message
+ *                 items:
+ *                   $ref: '#/components/schemas/MessageAttachment'
+ *     responses:
+ *       200:
+ *         description: Reply message sent successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Message'
+ *       400:
+ *         description: Invalid request data or referenced message not found
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Server error
+ */
+router.post('/reply', protectAuth, replyToMessage)
 
 export default router
