@@ -9,19 +9,20 @@ import {
 } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
 import { Conversation } from '@/types'
-import { useEffect, useState } from 'react'
-import { Pencil, Check, X, Upload, MoreVertical } from 'lucide-react'
+import { useEffect, useState, useTransition } from 'react'
+import { Pencil, Check, X, Upload, MoreVertical, UserX, Shield, ShieldOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
-import { changeUserRole, updateGroupConversation } from '@/actions/conversation'
+import { changeUserRole, updateGroupConversation, removeUserFromGroup } from '@/actions/conversation'
 import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 
 interface ConversationDetailsDialogProps {
@@ -37,6 +38,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState('')
   const [changingRole, setChangingRole] = useState(false)
+  const [isPending, startTransition] = useTransition()
   
   // Determine if it's a group chat or individual chat
   const isGroupChat = conversation?.isGroup || false
@@ -45,8 +47,11 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const displayName = conversation?.name || 'Conversation'
   const displayAvatar = conversation?.avatar || '/profile-default.svg'
   
-  // Check if current user is owner
+  // Check if current user is owner or admin
   const isOwner = conversation?.ownerId === currentUserId
+  const isAdmin = conversation?.participants?.find(
+    (p) => p.userId === currentUserId && (p.role === 'ADMIN' || p.role === 'OWNER')
+  ) != null
   
   useEffect(() => {
     setNameInput(displayName)
@@ -132,6 +137,22 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
       toast.error(error instanceof Error ? error.message : 'Failed to change user role')
     } finally {
       setChangingRole(false)
+    }
+  }
+  
+  // Function to handle removing a user from the group
+  const handleRemoveUser = (targetUserId: number, userName: string) => {
+    if (window.confirm(`Are you sure you want to remove ${userName} from this group?`)) {
+      startTransition(async () => {
+        try {
+          await removeUserFromGroup(conversation.id, targetUserId)
+          toast.success(`${userName} removed from the group`)
+          router.refresh()
+        } catch (error) {
+          console.error('Error removing user from group:', error)
+          toast.error(error instanceof Error ? error.message : 'Failed to remove user from group')
+        }
+      })
     }
   }
   
@@ -240,6 +261,11 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
           {conversation?.participants?.map((participant) => {
             const isCurrentUser = participant.userId === currentUserId
             const isParticipantOwner = participant.role === 'OWNER'
+            // Determine if user can be removed (can't remove yourself or the owner)
+            const canRemove = (isOwner || isAdmin) && 
+                             !isParticipantOwner && 
+                             !isCurrentUser && 
+                             participant.userId !== conversation.ownerId
             
             return (
               <div key={participant.userId} className="flex items-center space-x-3">
@@ -259,31 +285,50 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
                     <p className="text-xs text-muted-foreground">{participant.user?.phoneNumber}</p>
                   </div>
                   
-                  {/* Role change dropdown - shown only if current user is owner and participant isn't owner */}
-                  {isOwner && !isParticipantOwner && !isCurrentUser && (
+                  {/* Actions dropdown menu - for owners and admins */}
+                  {((isOwner && !isParticipantOwner && !isCurrentUser) || canRemove) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button 
                           variant="ghost" 
                           size="icon" 
                           className="h-7 w-7"
-                          disabled={changingRole}
+                          disabled={changingRole || isPending}
                         >
                           <MoreVertical size={16} />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {participant.role === 'MEMBER' ? (
+                        {/* Role change options - only for owner */}
+                        {isOwner && !isParticipantOwner && !isCurrentUser && (
+                          <>
+                            {participant.role === 'MEMBER' ? (
+                              <DropdownMenuItem 
+                                onClick={() => handleRoleChange(participant.userId, 'ADMIN')}
+                              >
+                                <Shield size={16} className="mr-2" />
+                                Make admin
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem 
+                                onClick={() => handleRoleChange(participant.userId, 'MEMBER')}
+                              >
+                                <ShieldOff size={16} className="mr-2" />
+                                Remove admin
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
+                          </>
+                        )}
+                        
+                        {/* Remove user option - for owners and admins */}
+                        {canRemove && (
                           <DropdownMenuItem 
-                            onClick={() => handleRoleChange(participant.userId, 'ADMIN')}
+                            className="text-red-600 focus:text-red-600"
+                            onClick={() => handleRemoveUser(participant.userId, participant.user?.name || 'User')}
                           >
-                            Make admin
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem 
-                            onClick={() => handleRoleChange(participant.userId, 'MEMBER')}
-                          >
-                            Remove admin
+                            <UserX size={16} className="mr-2" />
+                            Remove from group
                           </DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
