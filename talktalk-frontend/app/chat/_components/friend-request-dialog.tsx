@@ -12,9 +12,9 @@ interface FriendRequestDialogProps {
 }
 
 export function FriendRequestDialog({ friendRequests }: FriendRequestDialogProps) {
-  const handleAccept = async (requestId: number, receiveId: number) => {
+  const handleAccept = async (requestId: number, participantId: number) => {
     await changeFriendStatus(requestId, 'ACCEPTED')
-    await createConversation(receiveId)
+    await createConversation(participantId)
   }
 
   const handleReject = async (requestId: number) => {
