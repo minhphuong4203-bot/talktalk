@@ -9,7 +9,7 @@ export interface User {
   phoneNumber: string
   email: string
   name: string
-  avatar: string | null
+  avatar: string
   bio: string | null
   isVerified: boolean
   createdAt: string
@@ -17,6 +17,7 @@ export interface User {
 }
 
 export interface UserResponse extends ApiResponse<User> {}
+export interface UsersResponse extends ApiResponse<User[]> {}
 
 export interface Friend {
   id: number

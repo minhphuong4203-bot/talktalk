@@ -25,6 +25,7 @@ class MessageModel {
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) {
+
     try {
       return MessageModel(
         id: map['id'] ?? 0,
@@ -47,6 +48,25 @@ class MessageModel {
       print('Problematic data: $map');
       throw e;
     }
+
+    return MessageModel(
+      id: map['id'],
+      content: map['content'] ?? "",
+      senderId: map['senderId'],
+      receiverId: map['receiverId'],
+      conversationId: map['conversationId'],
+      isRead: map['isRead'] ?? false,
+      isDeleted: map['isDeleted'] ?? false,
+      createdAt:
+          map['createdAt'] != null
+              ? DateTime.parse(map['createdAt'])
+              : DateTime.now(),
+      updatedAt:
+          map['updatedAt'] != null ? DateTime.parse(map['updatedAt']) : null,
+      isFromCurrentUser: map['isFromCurrentUser'],
+      isTempMessage: map['isTempMessage'] ?? false,
+    );
+
   }
 
   MessageModel copyWith({

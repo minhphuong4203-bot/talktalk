@@ -54,6 +54,32 @@ export const getMyInfo = async (req: CustomRequest, res: Response) => {
   }
 }
 
+export const deleteMyInfo = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    const user = await db.user.findUnique({
+      where: { id: userId },
+    })
+
+    if (!user) {
+      return sendBadRequestResponse(res, 'User not found')
+    }
+
+    await db.user.delete({
+      where: { id: userId },
+    })
+
+    sendSuccessNoDataResponse(res, 'Account deleted successfully')
+  } catch (error) {
+    console.error('Delete account error:', error)
+    sendErrorResponse(res, 'Failed to delete account')
+  }
+}
+
 export const updateUser = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
@@ -225,7 +251,7 @@ export const getReceivedFriendRequests = async (req: CustomRequest, res: Respons
     const pendingRequests = await db.friendRequest.findMany({
       where: {
         receiverId: userId,
-        status: 'PENDING'
+        status: 'PENDING',
       },
       include: {
         sender: {
@@ -236,9 +262,9 @@ export const getReceivedFriendRequests = async (req: CustomRequest, res: Respons
             phoneNumber: true,
             bio: true,
             avatar: true,
-          }
-        }
-      }
+          },
+        },
+      },
     })
 
     sendSuccessResponse(res, pendingRequests)
@@ -450,5 +476,61 @@ export const resetPassword = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Reset Password error:', error)
     sendUnauthorizedResponse(res, 'Invalid reset password request')
+  }
+}
+
+export const getFriends = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Find all accepted friend requests where the user is either the sender or receiver
+    const acceptedFriendRequests = await db.friendRequest.findMany({
+      where: {
+        OR: [{ senderId: userId }, { receiverId: userId }],
+        status: 'ACCEPTED',
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    })
+
+    // Map the results to get a clean list of friends
+    const friends = acceptedFriendRequests.map(request => {
+      // If the current user is the sender, return the receiver as the friend
+      // Otherwise, return the sender as the friend
+      return request.senderId === userId ? request.receiver : request.sender
+    })
+
+    sendSuccessResponse(res, friends)
+  } catch (error) {
+    console.error('Get friends error:', error)
+    sendErrorResponse(res, 'Failed to get friends')
   }
 }

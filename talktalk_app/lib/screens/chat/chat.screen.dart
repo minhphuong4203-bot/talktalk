@@ -8,9 +8,11 @@ import 'package:talktalk_app/widgets/chat/messageBubble.widget.dart';
 import 'package:talktalk_app/widgets/chat/messageForm.widget.dart';
 import 'package:talktalk_app/screens/chat/group_settings.screen.dart';
 
+
 class ChatScreen extends StatefulWidget {
   final int conversationId;
   final Map<String, dynamic> receiverUser;
+
   final bool isGroup;
 
   const ChatScreen({
@@ -19,6 +21,14 @@ class ChatScreen extends StatefulWidget {
     this.isGroup = false,
     super.key,
   });
+
+
+  const ChatScreen({
+    Key? key,
+    required this.conversationId,
+    required this.receiverUser,
+  }) : super(key: key);
+
 
   @override
   _ChatScreenState createState() => _ChatScreenState();
@@ -81,7 +91,11 @@ class _ChatScreenState extends State<ChatScreen> {
       _initializeSocketListeners();
 
       // Đánh dấu tin nhắn đã đọc khi vào phòng chat
+
       // _messageService.markAsRead(widget.conversationId);
+
+      _messageService.markAsRead(widget.conversationId);
+
       _socketService.sendReadStatus(widget.conversationId);
     } catch (e) {
       print('Error in _initializeChat: $e');
@@ -236,12 +250,15 @@ class _ChatScreenState extends State<ChatScreen> {
   // Lấy danh sách tin nhắn
   Future<void> _fetchMessages() async {
     try {
+
       setState(() => isLoading = true);
 
       print('Fetching messages for conversation: ${widget.conversationId}');
+
       final fetchedMessages = await _messageService.fetchMessages(
         widget.conversationId,
       );
+
 
       if (!mounted) return;
 
@@ -293,6 +310,39 @@ class _ChatScreenState extends State<ChatScreen> {
             action: SnackBarAction(label: 'Retry', onPressed: _fetchMessages),
           ),
         );
+
+      if (mounted) {
+        setState(() {
+          // Xử lý và điều chỉnh các tin nhắn trước khi hiển thị
+          messages =
+              (fetchedMessages as List).map((msg) {
+                // Tạo MessageModel từ dữ liệu
+                final message = MessageModel.fromMap(msg);
+
+                // Xác định đúng người gửi cho trường hợp đặc biệt
+                if (_currentUserId == 63 && message.senderId == 62) {
+                  // Nếu người nhận không phải là người dùng hiện tại, đây có thể là tin nhắn từ user hiện tại
+                  if (message.receiverId != 63 &&
+                      message.receiverId == widget.receiverUser['id']) {
+                    return message.copyWith(isFromCurrentUser: true);
+                  }
+                }
+                return message;
+              }).toList();
+
+          isLoading = false;
+        });
+
+        print('Đã tải ${messages.length} tin nhắn');
+
+        // Đảm bảo tin nhắn được sắp xếp theo thời gian giảm dần (mới nhất đầu tiên)
+        messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      }
+    } catch (e) {
+      print('Error fetching messages: $e');
+      if (mounted) {
+        setState(() => isLoading = false);
+
       }
     }
   }
@@ -584,12 +634,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // Kiểm tra xem có phải là tin nhắn yêu cầu thay thế tin nhắn tạm không
     final int? replaceTempId = messageData['replaceTemp'] as int?;
+
     final bool isTempMessage = messageData['tempMessage'] == true;
 
     // Handle special case for user 63
     if (_currentUserId == 63 && messageData['senderId'] == 62) {
       messageData['isFromCurrentUser'] = true;
     }
+
+    final bool isTempMessage = messageData['isTempMessage'] == true;
+
 
     // Tạo đối tượng MessageModel từ dữ liệu
     final MessageModel newMessage = MessageModel.fromMap(messageData);
@@ -604,11 +658,17 @@ class _ChatScreenState extends State<ChatScreen> {
           );
           messages[tempIndex] = newMessage;
         } else {
+
           // If temp message not found, just add the new message
           messages.insert(0, newMessage);
         }
       } else if (isTempMessage) {
         // Add temporary message for immediate feedback
+
+          messages.insert(0, newMessage);
+        }
+      } else if (isTempMessage) {
+
         print('Thêm tin nhắn tạm mới: ${newMessage.id}');
         if (!messages.any(
           (msg) =>
@@ -620,10 +680,16 @@ class _ChatScreenState extends State<ChatScreen> {
           messages.insert(0, newMessage);
         }
       } else {
+
         // Handle regular messages from API or socket
         final bool messageExists = messages.any(
           (msg) =>
               msg.id == newMessage.id ||
+
+        final existingIndex = messages.indexWhere(
+          (msg) =>
+              (msg.id != replaceTempId && msg.id == newMessage.id) ||
+
               (msg.content == newMessage.content &&
                   msg.senderId == newMessage.senderId &&
                   msg.createdAt
@@ -632,6 +698,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           .abs() <
                       5),
         );
+
 
         if (!messageExists) {
           messages.insert(0, newMessage);
@@ -662,6 +729,18 @@ class _ChatScreenState extends State<ChatScreen> {
     });
 
     // Scroll to show the latest message
+
+        if (existingIndex >= 0) {
+          messages[existingIndex] = newMessage;
+        } else {
+          messages.insert(0, newMessage);
+        }
+      }
+
+      messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    });
+
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -672,6 +751,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
   }
+
 
   Future<void> _navigateToGroupSettings() async {
     final updatedGroupData = await Navigator.push(
@@ -775,6 +855,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+
   @override
   void dispose() {
     _socketService.disconnect();
@@ -785,9 +866,30 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+
       appBar: buildAppBar(context),
       // Use a resizeToAvoidBottomInset: false to handle keyboard manually
       resizeToAvoidBottomInset: false,
+
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.receiverUser['name'] ?? 'Chat'),
+            if (isTyping)
+              Text(
+                'Đang nhập...',
+                style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+              ),
+          ],
+        ),
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      // Thay thế phần body trong build
+
       body:
           isLoading
               ? Center(child: CircularProgressIndicator())
@@ -797,6 +899,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child:
                         messages.isEmpty
+
                             ? Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -811,6 +914,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ],
                               ),
                             )
+
+                            ? Center(child: Text('Chưa có tin nhắn'))
+
                             : ListView.builder(
                               controller: _scrollController,
                               reverse: true,
@@ -858,10 +964,12 @@ class _ChatScreenState extends State<ChatScreen> {
                               },
                             ),
                   ),
+
                   // Form nhập tin nhắn
                   MessageForm(
                     conversationId: widget.conversationId,
                     receiverId: widget.receiverUser['id'],
+
                     socketService: _socketService,
                     onMessageSent: _handleMessageSent,
                     onTyping: (isTyping) {
@@ -870,6 +978,10 @@ class _ChatScreenState extends State<ChatScreen> {
                         isTyping: isTyping,
                       );
                     },
+
+                    onMessageSent: _handleMessageSent,
+                    socketService: _socketService,
+
                   ),
                 ],
               ),

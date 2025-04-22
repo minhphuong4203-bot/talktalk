@@ -9,15 +9,35 @@ const mediaAttachmentSchema = z.object({
 })
 
 const sendMessageSchema = z.object({
-  receiverId: z.number({
-    required_error: 'Receiver ID is required',
-    invalid_type_error: 'Receiver ID must be a number',
+  conversationId: z.number({
+    required_error: 'Conversation ID is required',
+    invalid_type_error: 'Conversation ID must be a number',
   }),
   content: z.string().min(1, 'Message content cannot be empty'),
   replyToId: z.number().optional(),
   mediaAttachments: z.array(mediaAttachmentSchema).optional(),
 })
 
-type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
+const forwardMessageSchema = z.object({
+  messageId: z.number({
+    required_error: 'Message ID is required',
+    invalid_type_error: 'Message ID must be a number',
+  }),
+  conversationId: z.number({
+    required_error: 'Conversation ID is required',
+    invalid_type_error: 'Conversation ID must be a number',
+  }),
+})
 
-export { sendMessageSchema, mediaAttachmentSchema, MediaAttachment }
+type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
+type SendMessage = z.infer<typeof sendMessageSchema>
+type ForwardMessage = z.infer<typeof forwardMessageSchema>
+
+export {
+  sendMessageSchema,
+  mediaAttachmentSchema,
+  forwardMessageSchema,
+  MediaAttachment,
+  SendMessage,
+  ForwardMessage,
+}

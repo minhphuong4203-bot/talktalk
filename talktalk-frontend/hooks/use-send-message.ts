@@ -1,72 +1,69 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { toast } from 'sonner'
-import { MessageAttachment } from '@/types'
-import { sendMessage, uploadMultipleMessageAttachments } from '@/actions/message'
+import type { Message } from '@/types'
+import { Socket } from 'socket.io-client'
 
 type SendMessageParams = {
   content: string
-  receiverId: number
-  files?: File[]
+  conversationId: number
+  mediaAttachments?: any[]
   replyToId?: number
 }
 
-export function useSendMessage() {
+type UseSendMessageProps = {
+  socket?: Socket | null
+  onSendMessage?: (message: Message) => void
+}
+
+export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = {}) {
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleSendMessage = async ({
-    content,
-    receiverId,
-    files,
-    replyToId
-  }: SendMessageParams) => {
-    if (!content.trim() && (!files || files.length === 0)) {
-      return toast.error('Message cannot be empty')
-    }
+  const sendMessage = useCallback(
+    async (params: SendMessageParams) => {
+      setError(null)
 
-    try {
+      if (!socket?.connected) {
+        const errorMsg = 'Socket not connected'
+        setError(errorMsg)
+        toast.error(errorMsg)
+        return null
+      }
+
       setIsLoading(true)
-      
-      let mediaAttachments: MessageAttachment[] | undefined = undefined
 
-      // Upload files if any
-      if (files && files.length > 0) {
-        const { success, data, message } = await uploadMultipleMessageAttachments(files)
-        
-        if (!success) {
-          toast.error(message || 'Failed to upload files')
+      return new Promise<Message | null>(resolve => {
+        const timeoutId = setTimeout(() => {
+          socket.off('message_sent')
+          socket.off('error')
           setIsLoading(false)
-          return
-        }
-        
-        mediaAttachments = data
-      }
+          setError('Message sending timed out')
+          toast.error('Message sending timed out')
+          resolve(null)
+        }, 10000)
 
-      // Send the message with attachments if any
-      const { success, message } = await sendMessage({
-        content,
-        receiverId,
-        replyToId,
-        mediaAttachments
+        socket.once('message_sent', (message: Message) => {
+          clearTimeout(timeoutId)
+          setIsLoading(false)
+          if (onSendMessage) onSendMessage(message)
+          resolve(message)
+        })
+
+        socket.once('error', (err: { message: string }) => {
+          clearTimeout(timeoutId)
+          setIsLoading(false)
+          setError(err.message)
+          toast.error(`Send error: ${err.message}`)
+          resolve(null)
+        })
+
+        socket.emit('send_message', params)
       })
+    },
+    [socket, onSendMessage]
+  )
 
-      if (!success) {
-        toast.error(message || 'Failed to send message')
-      }
-      
-      return { success }
-    } catch (error) {
-      console.error('Failed to send message:', error)
-      toast.error('Something went wrong. Please try again.')
-      return { success: false }
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  return {
-    sendMessage: handleSendMessage,
-    isLoading
-  }
+  return { sendMessage, isLoading, error }
 }

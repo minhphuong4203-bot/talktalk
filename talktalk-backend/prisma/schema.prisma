@@ -20,50 +20,85 @@ model User {
   updatedAt   DateTime @updatedAt
   isVerified  Boolean  @default(false)
 
-  conversations          Conversation[]  @relation("ConversationParticipants")
-  sentMessages           Message[]       @relation("SentMessages")
-  receivedMessages       Message[]       @relation("ReceivedMessages")
-  sentFriendRequests     FriendRequest[] @relation("SentFriendRequests")
-  receivedFriendRequests FriendRequest[] @relation("ReceivedFriendRequests")
+  participations         ConversationParticipant[]
+  sentMessages           Message[]                 @relation("SentMessages")
+  sentFriendRequests     FriendRequest[]           @relation("SentFriendRequests")
+  receivedFriendRequests FriendRequest[]           @relation("ReceivedFriendRequests")
+  messageUserStates      MessageUserState[]
+  Conversation           Conversation[]
 }
 
 model Conversation {
-  id            Int       @id @default(autoincrement())
+  id            Int      @id @default(autoincrement())
   name          String?
   avatar        String?
-  isGroup       Boolean   @default(false)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  isGroup       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
   lastMessageId Int?
-  messages      Message[]
+  ownerId       Int
 
-  participants User[]   @relation("ConversationParticipants")
-  lastMessage  Message? @relation("LastMessage", fields: [lastMessageId], references: [id])
+  messages     Message[]
+  participants ConversationParticipant[]
+  lastMessage  Message?                  @relation("LastMessage", fields: [lastMessageId], references: [id])
+  owner        User                      @relation(fields: [ownerId], references: [id])
+}
+
+model ConversationParticipant {
+  userId         Int
+  conversationId Int
+  role           ParticipantRole @default(MEMBER)
+  joinedAt       DateTime        @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@id([userId, conversationId])
 }
 
 model Message {
-  id               Int                 @id @default(autoincrement())
-  content          String
-  senderId         Int
-  receiverId       Int
-  conversationId   Int
-  likeCount        Int                 @default(0)
-  isRead           Boolean             @default(false)
-  mediaAttachments MessageAttachment[]
-  isDeleted        Boolean             @default(false)
-  isEdited         Boolean             @default(false)
-  deletedAt        DateTime?
-  editedAt         DateTime?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  replyToId        Int?
+  id                Int                 @id @default(autoincrement())
+  content           String
+  senderId          Int
+  conversationId    Int
+  likeCount         Int                 @default(0)
+  isRead            Boolean             @default(false)
+  mediaAttachments  MessageAttachment[]
+  isDeleted         Boolean             @default(false)
+  isEdited          Boolean             @default(false)
+  isForwarded       Boolean             @default(false)
+  originalMessageId Int?
+  deletedAt         DateTime?
+  editedAt          DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  replyToId         Int?
 
-  conversation Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender       User           @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
-  receiver     User           @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
-  replies      Message[]      @relation("MessageReplies")
-  replyTo      Message?       @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: Cascade)
-  lastMessage  Conversation[] @relation("LastMessage")
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User               @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  replies      Message[]          @relation("MessageReplies")
+  replyTo      Message?           @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: Cascade)
+  lastMessage  Conversation[]     @relation("LastMessage")
+  userStates   MessageUserState[]
+}
+
+enum ParticipantRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model MessageUserState {
+  messageId        Int
+  userId           Int
+  isDeletedForUser Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
 }
 
 model MessageAttachment {

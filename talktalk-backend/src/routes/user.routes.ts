@@ -1,6 +1,7 @@
 import express from 'express'
 import {
   getMyInfo,
+  deleteMyInfo,
   updateUser,
   sendFriendRequest,
   changeFriendRequestStatus,
@@ -8,7 +9,10 @@ import {
   updateProfilePicture,
   changePassword,
   verifyEmailOtp,
-  resetPassword, getReceivedFriendRequests, deleteFriendRequest,
+  resetPassword,
+  getReceivedFriendRequests,
+  deleteFriendRequest,
+  getFriends,
 } from '@/controllers/user.controller'
 
 import { sendEmailVerify } from '@/controllers/user.controller'
@@ -60,6 +64,31 @@ const router = express.Router()
  *         description: Unauthorized
  */
 router.get('/me', protectAuth, getMyInfo)
+
+/**
+ * @swagger
+ * /api/users/delete:
+ *   delete:
+ *     summary: Delete user account
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: User account deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 message:
+ *                   type: string
+ *       401:
+ *         description: Unauthorized
+ */
+router.delete('/delete', protectAuth, deleteMyInfo)
 
 /**
  * @swagger
@@ -122,6 +151,54 @@ router.get('/me', protectAuth, getMyInfo)
  */
 
 router.put('/update', protectAuth, updateUser)
+
+/**
+ * @swagger
+ * /api/users/friends/me:
+ *   get:
+ *     summary: Get the current user's friends list
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Friends list retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                       name:
+ *                         type: string
+ *                       email:
+ *                         type: string
+ *                       phoneNumber:
+ *                         type: string
+ *                       bio:
+ *                         type: string
+ *                       avatar:
+ *                         type: string
+ *                       createdAt:
+ *                         type: string
+ *                         format: date-time
+ *                       updatedAt:
+ *                         type: string
+ *                         format: date-time
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/friends/me', protectAuth, getFriends)
 
 /**
  * @swagger
