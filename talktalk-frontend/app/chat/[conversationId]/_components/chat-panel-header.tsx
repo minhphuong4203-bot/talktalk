@@ -8,6 +8,7 @@ import { Conversation } from '@/types'
 import { ConversationDetailsDialog } from './conversation-details-dialog'
 import { useEffect, useState } from 'react'
 import { getMyInfo } from '@/actions/user/user'
+import { AddFriendToGroupDialog } from './add-friend-to-group-dialog'
 
 interface ChatPanelHeaderProps {
   conversation: Conversation
@@ -60,6 +61,9 @@ export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHea
         </div>
       </div>
       <div className='flex items-center gap-2'>
+        {conversation.isGroup && (
+          <AddFriendToGroupDialog conversationId={conversation.id} />
+        )}
         <Button variant='ghost' size='icon' className='text-purple-600'>
           <Video size={20} />
         </Button>
