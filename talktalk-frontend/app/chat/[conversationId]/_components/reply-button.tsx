@@ -1,8 +1,8 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
-import { ReplyIcon } from 'lucide-react'
 import { Message } from '@/types'
+import { MessageSquareQuote } from 'lucide-react'
 
 interface ReplyButtonProps {
   message: Message
@@ -21,7 +21,7 @@ export function ReplyButton({ message, onReplyClick }: ReplyButtonProps) {
       className='h-6 w-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700'
       onClick={handleReply}
     >
-      <ReplyIcon size={12} />
+      <MessageSquareQuote size={12} />
     </Button>
   )
 }

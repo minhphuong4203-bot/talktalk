@@ -29,9 +29,9 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
       const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]')
       if (viewport) {
         messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        messageElement.classList.add('highlight-message')
+        messageElement.classList.add('animate-pulse')
         setTimeout(() => {
-          messageElement.classList.remove('highlight-message')
+          messageElement.classList.remove('animate-pulse')
         }, 2000)
       }
     }
@@ -41,7 +41,12 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
   const isSystemMessage = (message: Message): boolean => {
     return (
       message.content.includes('has left the group') ||
-      message.content.includes('has joined the group')
+      message.content.includes('has joined the group') || 
+      message.content.includes('now a member of') ||
+      message.content.includes('was added to the conversation') || 
+      message.content.includes('is now a admin of the conversation') ||
+      message.content.includes('was removed from the conversation by') || 
+      message.content.includes('updated the group name and avatar')
     )
   }
 
@@ -156,10 +161,10 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
                       {message.replyTo && (
                         <div
                           className={cn(
-                            'mb-2 p-2 rounded-md border-l-2 reply-message-quote cursor-pointer hover:bg-opacity-80 transition-colors',
+                            'relative mb-2 p-2 rounded-md border-l-2 cursor-pointer hover:bg-opacity-80 transition-colors',
                             isCurrentUserMessage
-                              ? 'border-white/40 bg-primary-foreground/10 reply-message-dark'
-                              : 'border-primary/60 bg-primary/5 reply-message-light'
+                              ? 'border-white/40 bg-primary-foreground/10 before:absolute before:left-[-10px] before:top-0 before:w-2.5 before:h-full before:rounded-l-md before:bg-gradient-to-r before:from-white/10 before:to-transparent'
+                              : 'border-primary/60 bg-primary/5 before:absolute before:left-[-10px] before:top-0 before:w-2.5 before:h-full before:rounded-l-md before:bg-gradient-to-r before:from-primary/10 before:to-transparent'
                           )}
                           onClick={() => scrollToMessage(message.replyTo?.id || 0)}
                           title='Click to view original message'
