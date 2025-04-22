@@ -9,12 +9,6 @@ class ConversationService {
 
   // Tạo cuộc trò chuyện mới với người dùng khác
 
-  Future<Map<String, dynamic>?> createConversation(int receiverId) async {
-    final token = await _authService.getAccessToken();
-
-    final response = await http.post(
-      Uri.parse('$_baseUrl/conversations'),
-
   Future<Map<String, dynamic>?> createConversation(int receiveId) async {
     final token = await _authService.getAccessToken();
 
@@ -26,14 +20,7 @@ class ConversationService {
         'Content-Type': 'application/json',
       },
 
-      body: jsonEncode({
-        'participantIds': [
-          receiverId,
-        ], // Send as array of participant IDs as expected by backend
-      }),
-
       body: jsonEncode({'receiveId': receiveId}),
-
     );
 
     print(
@@ -51,25 +38,31 @@ class ConversationService {
 
   // Lấy danh sách tất cả cuộc trò chuyện của người dùng hiện tại
   Future<List<dynamic>> getMyConversations() async {
-    final token = await _authService.getAccessToken();
+    try {
+      final token = await _authService.getAccessToken();
+      print('Using token: $token'); // Kiểm tra token
 
-    final response = await http.get(
-
-      Uri.parse('$_baseUrl/conversations'),
-
-      Uri.parse('$_baseUrl/conversations/me'),
-
-      headers: {'Authorization': 'Bearer $token'},
-    );
-
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
-      return json['data'];
-    } else {
-      final json = jsonDecode(response.body);
-      throw Exception(
-        json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
+      final response = await http.get(
+        Uri.parse('$_baseUrl/conversations/me'),
+        headers: {'Authorization': 'Bearer $token'},
       );
+
+      print(
+        'Get conversations response: ${response.statusCode}, ${response.body}',
+      );
+
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body);
+        return json['data'] ?? [];
+      } else {
+        final json = jsonDecode(response.body);
+        throw Exception(
+          json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
+        );
+      }
+    } catch (e) {
+      print('Error getting conversations: $e');
+      throw Exception('Lỗi khi lấy danh sách cuộc trò chuyện: $e');
     }
   }
 
@@ -81,7 +74,6 @@ class ConversationService {
       Uri.parse('$_baseUrl/conversations/$conversationId'),
       headers: {'Authorization': 'Bearer $token'},
     );
-
 
     final jsonResponse = jsonDecode(response.body);
 
@@ -110,7 +102,7 @@ class ConversationService {
     final token = await _authService.getAccessToken();
 
     final response = await http.post(
-      Uri.parse('$_baseUrl/conversations'),
+      Uri.parse('$_baseUrl/conversations/new'),
       headers: {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json',
@@ -267,13 +259,6 @@ class ConversationService {
       throw Exception(
         error['error']['message'] ?? 'Failed to delete conversation',
       );
-
-    final json = jsonDecode(response.body);
-
-    if (response.statusCode == 200) {
-      return json['data'];
-    } else {
-      throw Exception('Failed to load conversation');
     }
   }
 }
