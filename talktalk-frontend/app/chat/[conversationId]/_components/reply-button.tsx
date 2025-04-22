@@ -2,18 +2,16 @@
 
 import { Button } from '@/components/ui/button'
 import { ReplyIcon } from 'lucide-react'
-import { useReplyMessage } from '@/hooks/use-reply-message'
 import { Message } from '@/types'
 
 interface ReplyButtonProps {
   message: Message
+  onReplyClick: (message: Message | null) => void
 }
 
-export function ReplyButton({ message }: ReplyButtonProps) {
-  const { setReplyTo } = useReplyMessage()
-
+export function ReplyButton({ message, onReplyClick }: ReplyButtonProps) {
   const handleReply = () => {
-    setReplyTo(message)
+    onReplyClick(message)
   }
 
   return (

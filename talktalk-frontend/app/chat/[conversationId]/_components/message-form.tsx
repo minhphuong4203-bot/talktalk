@@ -13,12 +13,11 @@ import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
 import { toast } from 'sonner'
 import { uploadMultipleMessageAttachments } from '@/actions/message'
-import { MessageAttachmentType } from '@/types'
+import { Message, MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react'
 import { ReplyPreview } from './reply-preview'
-import { useReplyMessage } from '@/hooks/use-reply-message'
 
 const formSchema = z.object({
   content: z.string(),
@@ -35,19 +34,22 @@ type MessageFormProps = {
     replyToId?: number
     mediaAttachments?: MessageAttachmentType[]
   }) => void
+  replyTo: Message | null
+  setReplyTo: (message: Message | null) => void
 }
 
 export function MessageForm({
   onInputChange,
   conversationId,
   handleSendMessage,
+  replyTo,
+  setReplyTo,
 }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const { replyTo, setReplyTo } = useReplyMessage()
 
   const form = useForm<MessageFormData>({
     resolver: zodResolver(formSchema),
@@ -176,7 +178,12 @@ export function MessageForm({
       )}
 
       {/* Show reply preview if replying to a message */}
-      <ReplyPreview />
+      {replyTo && (
+        <ReplyPreview 
+          replyTo={replyTo}
+          onClearReply={() => setReplyTo(null)}
+        />
+      )}
 
       {files.length > 0 && (
         <div className='mb-4'>

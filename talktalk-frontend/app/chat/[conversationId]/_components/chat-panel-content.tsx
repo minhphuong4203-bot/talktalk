@@ -15,9 +15,11 @@ interface ChatPanelContentProps {
   messages: Message[]
   isTyping: boolean
   user: User
+  replyTo: Message | null
+  onReplyClick: (message: Message | null) => void
 }
 
-export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentProps) {
+export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyClick }: ChatPanelContentProps) {
   const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
@@ -104,7 +106,7 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                       isCurrentUserMessage ? 'mr-1 order-first' : 'ml-1 order-last'
                     )}
                   >
-                    <ReplyButton message={message} />
+                    <ReplyButton message={message} onReplyClick={onReplyClick} />
                   </div>
 
                   {isCurrentUserMessage && (
