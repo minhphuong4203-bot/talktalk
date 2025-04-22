@@ -534,3 +534,112 @@ export const getFriends = async (req: CustomRequest, res: Response) => {
     sendErrorResponse(res, 'Failed to get friends')
   }
 }
+
+export const leaveGroup = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId } = req.params
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId || isNaN(parseInt(conversationId))) {
+      return sendBadRequestResponse(res, 'Invalid conversation ID')
+    }
+
+    const convId = parseInt(conversationId)
+
+    // Check if the conversation exists
+    const conversation = await db.conversation.findUnique({
+      where: { id: convId },
+      include: {
+        participants: true,
+      },
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Conversation not found')
+    }
+
+    // Check if user is a participant in the conversation
+    const isParticipant = conversation.participants.some(p => p.userId === userId)
+    if (!isParticipant) {
+      return sendBadRequestResponse(res, 'You are not a member of this conversation')
+    }
+
+    // Check if user is the owner of the conversation
+    if (conversation.ownerId === userId) {
+      // If the user is the owner, check if there are other participants
+      if (conversation.participants.length > 1) {
+        // Find another participant to make owner
+        const newOwner = conversation.participants.find(p => p.userId !== userId)
+
+        if (newOwner) {
+          // Make another participant the owner before leaving
+          await db.conversation.update({
+            where: { id: convId },
+            data: {
+              ownerId: newOwner.userId,
+            },
+          })
+
+          // Also update the participant role to owner
+          await db.conversationParticipant.update({
+            where: {
+              userId_conversationId: {
+                userId: newOwner.userId,
+                conversationId: convId,
+              },
+            },
+            data: {
+              role: 'OWNER',
+            },
+          })
+        }
+      } else {
+        // If the user is the only participant and owner, delete the entire conversation
+        await db.conversation.delete({
+          where: { id: convId },
+        })
+
+        return sendSuccessNoDataResponse(
+          res,
+          'Conversation deleted as you were the only participant'
+        )
+      }
+    }
+
+    // Get user name before removing from conversation
+    const userName = await db.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    })
+
+    // Remove the user from the conversation
+    await db.conversationParticipant.delete({
+      where: {
+        userId_conversationId: {
+          userId: userId,
+          conversationId: convId,
+        },
+      },
+    })
+
+    // Add a notification message to inform others that the user has left
+    if (conversation.isGroup) {
+      await db.message.create({
+        data: {
+          content: `${userName ? userName.name : 'A user'} has left the group`,
+          senderId: userId,
+          conversationId: convId,
+        },
+      })
+    }
+
+    sendSuccessNoDataResponse(res, 'Successfully left the conversation')
+  } catch (error) {
+    console.error('Leave group error:', error)
+    sendErrorResponse(res, 'Failed to leave the conversation')
+  }
+}

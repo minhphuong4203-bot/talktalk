@@ -58,8 +58,8 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender }: MessageAc
       setIsDeleteForMePending(true)
       
       // Use deleteSenderMessage for both sender and receiver cases
-      await deleteMessage(messageId)
-      
+        await deleteMessage(messageId)
+            
       toast.success('Message deleted for you')
       // The UI update will happen via the socket event listener
     } catch (error) {

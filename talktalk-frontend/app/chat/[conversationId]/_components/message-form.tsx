@@ -13,10 +13,11 @@ import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
 import { toast } from 'sonner'
 import { uploadMultipleMessageAttachments } from '@/actions/message'
-import { MessageAttachmentType } from '@/types'
+import { Message, MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react'
+import { ReplyPreview } from './reply-preview'
 
 const formSchema = z.object({
   content: z.string(),
@@ -26,18 +27,23 @@ type MessageFormData = z.infer<typeof formSchema>
 
 type MessageFormProps = {
   onInputChange?: () => void
-  conversationId: number // Add conversationId to props
+  conversationId: number
   handleSendMessage: (data: {
     content: string
-    conversationId: number // Make conversationId required
+    conversationId: number
+    replyToId?: number
     mediaAttachments?: MessageAttachmentType[]
   }) => void
+  replyTo: Message | null
+  setReplyTo: (message: Message | null) => void
 }
 
 export function MessageForm({
   onInputChange,
   conversationId,
   handleSendMessage,
+  replyTo,
+  setReplyTo,
 }: MessageFormProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
@@ -132,13 +138,16 @@ export function MessageForm({
         }
       }
 
-      // Pass the conversationId to the handleSendMessage function
+      // Pass the replyToId if we're replying to a message
       handleSendMessage({
         content: data.content,
         conversationId,
+        replyToId: replyTo?.id,
         mediaAttachments,
       })
 
+      // Reset the reply state after sending
+      setReplyTo(null)
       form.reset()
       setFiles([])
     } catch (error) {
@@ -166,6 +175,14 @@ export function MessageForm({
             <p>Drop files here to send</p>
           </div>
         </div>
+      )}
+
+      {/* Show reply preview if replying to a message */}
+      {replyTo && (
+        <ReplyPreview 
+          replyTo={replyTo}
+          onClearReply={() => setReplyTo(null)}
+        />
       )}
 
       {files.length > 0 && (

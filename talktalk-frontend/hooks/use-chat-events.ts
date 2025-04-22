@@ -14,48 +14,43 @@ interface UseChatEventsProps {
 /**
  * Custom hook to handle all socket events for a chat conversation
  */
-export function useChatEvents({
-  socket,
-  isConnected,
-  conversationId,
-  userId,
-}: UseChatEventsProps) {
+export function useChatEvents({ socket, isConnected, conversationId, userId }: UseChatEventsProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [isTyping, setIsTyping] = useState(false)
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
-  
+
   // Initialize messages with initial data
   const initializeMessages = useCallback((initialMessages: Message[]) => {
-    setMessages(initialMessages);
-  }, []);
+    setMessages(initialMessages)
+  }, [])
 
   // Add a new message to the conversation
   const addMessage = useCallback((message: Message) => {
-    setMessages(prev => [...prev, message]);
-  }, []);
+    setMessages(prev => [...prev, message])
+  }, [])
 
   // Set up all socket event listeners for the conversation
   useEffect(() => {
-    if (!socket || !isConnected || !conversationId) return;
+    if (!socket || !isConnected || !conversationId) return
 
     // Auto-mark messages as read when entering conversation
-    socket.emit('read_messages', { conversationId });
+    socket.emit('read_messages', { conversationId })
 
     const handlers = {
       // Handle new incoming messages
       newMessage: (message: Message) => {
         if (message.conversationId === conversationId) {
-          setMessages(prev => [...prev, message]);
+          setMessages(prev => [...prev, message])
           // Mark as read immediately upon receipt
-          socket.emit('read_messages', { conversationId });
+          socket.emit('read_messages', { conversationId })
         }
       },
 
       // Handle typing indicators
       userTyping: (data: { conversationId: number; userId: number; isTyping: boolean }) => {
         if (data.conversationId === conversationId && data.userId !== userId) {
-          setIsTyping(data.isTyping);
-          setTypingUserId(data.isTyping ? data.userId : null);
+          setIsTyping(data.isTyping)
+          setTypingUserId(data.isTyping ? data.userId : null)
         }
       },
 
@@ -68,7 +63,7 @@ export function useChatEvents({
                 ? { ...message, isRead: true }
                 : message
             )
-          );
+          )
         }
       },
 
@@ -79,55 +74,55 @@ export function useChatEvents({
             prev.map(message =>
               message.id === data.messageId ? { ...message, isDeleted: true } : message
             )
-          );
+          )
         }
       },
 
       // Handle permanent message deletion
       messageDeleted: (data: { messageId: number; conversationId: number }) => {
         if (data.conversationId === conversationId) {
-          setMessages(prev => prev.filter(message => message.id !== data.messageId));
+          setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
       },
 
       // Handle message deletion for specific user
       messageDeletedForUser: (data: {
-        messageId: number;
-        conversationId: number;
-        userId: number;
+        messageId: number
+        conversationId: number
+        userId: number
       }) => {
         if (data.conversationId === conversationId && data.userId === userId) {
-          setMessages(prev => prev.filter(message => message.id !== data.messageId));
+          setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
-      }
-    };
+      },
+    }
 
     // Register all event handlers
-    socket.on('new_message', handlers.newMessage);
-    socket.on('user_typing', handlers.userTyping);
-    socket.on('messages_read', handlers.messagesRead);
-    socket.on('message_unsent', handlers.messageUnsent);
-    socket.on('message_deleted', handlers.messageDeleted);
-    socket.on('message_deleted_for_sender', handlers.messageDeletedForUser);
-    socket.on('message_deleted_for_receiver', handlers.messageDeletedForUser);
+    socket.on('new_message', handlers.newMessage)
+    socket.on('user_typing', handlers.userTyping)
+    socket.on('messages_read', handlers.messagesRead)
+    socket.on('message_unsent', handlers.messageUnsent)
+    socket.on('message_deleted', handlers.messageDeleted)
+    socket.on('message_deleted_for_sender', handlers.messageDeletedForUser)
+    socket.on('message_deleted_for_receiver', handlers.messageDeletedForUser)
 
     // Cleanup function
     return () => {
-      socket.off('new_message', handlers.newMessage);
-      socket.off('user_typing', handlers.userTyping);
-      socket.off('messages_read', handlers.messagesRead);
-      socket.off('message_unsent', handlers.messageUnsent);
-      socket.off('message_deleted', handlers.messageDeleted);
-      socket.off('message_deleted_for_sender', handlers.messageDeletedForUser);
-      socket.off('message_deleted_for_receiver', handlers.messageDeletedForUser);
-    };
-  }, [socket, isConnected, conversationId, userId]);
+      socket.off('new_message', handlers.newMessage)
+      socket.off('user_typing', handlers.userTyping)
+      socket.off('messages_read', handlers.messagesRead)
+      socket.off('message_unsent', handlers.messageUnsent)
+      socket.off('message_deleted', handlers.messageDeleted)
+      socket.off('message_deleted_for_sender', handlers.messageDeletedForUser)
+      socket.off('message_deleted_for_receiver', handlers.messageDeletedForUser)
+    }
+  }, [socket, isConnected, conversationId, userId])
 
   return {
     messages,
     isTyping,
     typingUserId,
     initializeMessages,
-    addMessage
-  };
+    addMessage,
+  }
 }

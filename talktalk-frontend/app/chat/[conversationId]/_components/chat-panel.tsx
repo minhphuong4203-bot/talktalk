@@ -7,8 +7,8 @@ import { useChatEvents } from '@/hooks/use-chat-events'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
-import { Conversation, MessageAttachmentType, MessagesResponse, User } from '@/types'
-import { useEffect, useCallback } from 'react'
+import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
+import { useEffect, useCallback, useState } from 'react'
 
 interface ChatPanelProps {
   conversationId: number
@@ -26,6 +26,8 @@ export function ChatPanel({
   accessToken,
 }: ChatPanelProps) {
   const { socket, isConnected } = useSocket({ accessToken })
+  // Add direct state management for reply functionality
+  const [replyTo, setReplyTo] = useState<Message | null>(null)
 
   // Initialize chat events (messages, typing indicators, etc.)
   const { messages, isTyping, initializeMessages, addMessage } = useChatEvents({
@@ -68,9 +70,11 @@ export function ChatPanel({
       content,
       conversationId,
       mediaAttachments,
+      replyToId,
     }: {
       content: string
       conversationId: number
+      replyToId?: number
       mediaAttachments?: MessageAttachmentType[]
     }) => {
       try {
@@ -81,8 +85,14 @@ export function ChatPanel({
         await sendMessage({
           content,
           conversationId,
+          replyToId,
           mediaAttachments,
         })
+
+        // Clear reply after sending
+        if (replyToId) {
+          setReplyTo(null)
+        }
 
         // Message state update is handled by the onSendMessage callback in useSendMessage
       } catch (error) {
@@ -100,7 +110,14 @@ export function ChatPanel({
       />
 
       <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent messages={messages} isTyping={isTyping} user={user} />
+        <ChatPanelContent 
+          messages={messages} 
+          isTyping={isTyping} 
+          user={user}
+          // Pass replyTo and setReplyTo as props
+          replyTo={replyTo}
+          onReplyClick={setReplyTo}
+        />
       </div>
 
       <div className='shrink-0'>
@@ -108,6 +125,9 @@ export function ChatPanel({
           onInputChange={handleInputChange}
           handleSendMessage={handleSendMessage}
           conversationId={Number(conversationId)}
+          // Pass reply functionality props
+          replyTo={replyTo}
+          setReplyTo={setReplyTo}
         />
       </div>
     </div>
