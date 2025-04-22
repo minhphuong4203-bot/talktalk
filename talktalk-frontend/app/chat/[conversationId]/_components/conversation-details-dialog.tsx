@@ -10,7 +10,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Conversation } from '@/types'
 import { useEffect, useState, useTransition } from 'react'
-import { Pencil, Check, X, Upload, MoreVertical, UserX, Shield, ShieldOff } from 'lucide-react'
+import { Pencil, Check, X, Upload, MoreVertical, UserX, Shield, ShieldOff, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
@@ -24,6 +24,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
+import { leaveGroup } from '@/actions/user/user'
+
 
 interface ConversationDetailsDialogProps {
   conversation: Conversation
@@ -35,6 +37,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isLeaving, setIsLeaving] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState('')
   const [changingRole, setChangingRole] = useState(false)
@@ -153,6 +156,33 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
           toast.error(error instanceof Error ? error.message : 'Failed to remove user from group')
         }
       })
+    }
+  }
+  
+  // Function to handle leaving the group
+  const handleLeaveGroup = async () => {
+    if (isOwner) {
+      const confirmMessage = conversation.participants.length > 1 
+        ? 'As the owner, leaving will transfer ownership to another member. Are you sure you want to leave this group?'
+        : 'You are the only member. Leaving will delete this group. Are you sure?';
+      
+      if (!window.confirm(confirmMessage)) {
+        return;
+      }
+    } else if (!window.confirm('Are you sure you want to leave this group?')) {
+      return;
+    }
+    
+    try {
+      setIsLeaving(true);
+      await leaveGroup(conversation.id);
+      toast.success('You have left the group');
+      router.push('/chat');
+    } catch (error) {
+      console.error('Error leaving group:', error);
+      toast.error(error instanceof Error ? error.message : 'Failed to leave the group');
+    } finally {
+      setIsLeaving(false);
     }
   }
   
@@ -340,6 +370,22 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
           })}
         </div>
       </div>
+      
+      {/* Leave Group Button */}
+      {isGroupChat && (
+        <div className="mt-6 flex justify-center">
+          <Button
+            variant="destructive"
+            size="sm"
+            className="w-full"
+            onClick={handleLeaveGroup}
+            disabled={isLeaving}
+          >
+            <LogOut size={16} className="mr-2" />
+            {isLeaving ? 'Leaving...' : 'Leave Group'}
+          </Button>
+        </div>
+      )}
     </DialogContent>
   )
 }

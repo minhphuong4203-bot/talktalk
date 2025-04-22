@@ -4,7 +4,7 @@ import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, formatMessageTime } from '@/lib/utils'
 import { Message, User } from '@/types'
-import { ForwardIcon } from 'lucide-react'
+import { ForwardIcon, LogOut } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
@@ -35,6 +35,14 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
     }
   }
 
+  // Helper function to check if a message is a system message (like "User left the group")
+  const isSystemMessage = (message: Message): boolean => {
+    return (
+      message.content.includes('has left the group') ||
+      message.content.includes('has joined the group')
+    )
+  }
+
   return (
     <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
       {messages.length === 0 ? (
@@ -46,6 +54,26 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
           {messages.map((message, index) => {
             const uniqueKey = `${message.id}-${index}`
             const isCurrentUserMessage = message.senderId === user.id
+            
+            // If it's a system message, render it differently
+            if (isSystemMessage(message)) {
+              return (
+                <div 
+                  key={uniqueKey} 
+                  className='flex justify-center my-2'
+                  ref={(el) => {
+                    if (el) {
+                      messageRefs.current.set(message.id, el)
+                    }
+                  }}
+                >
+                  <div className='bg-gray-100 dark:bg-gray-800 rounded-full px-4 py-1 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1'>
+                    <LogOut size={12} />
+                    <span>{message.content}</span>
+                  </div>
+                </div>
+              )
+            }
 
             return (
               <div
