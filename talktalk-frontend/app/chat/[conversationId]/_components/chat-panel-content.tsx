@@ -8,6 +8,8 @@ import { ForwardIcon } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
+import { ReplyButton } from './reply-button'
+import { useRef } from 'react'
 
 interface ChatPanelContentProps {
   messages: Message[]
@@ -16,8 +18,25 @@ interface ChatPanelContentProps {
 }
 
 export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentProps) {
+  const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
+
+  const scrollToMessage = (messageId: number) => {
+    const messageElement = messageRefs.current.get(messageId)
+    if (messageElement && scrollAreaRef.current) {
+      const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]')
+      if (viewport) {
+        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        messageElement.classList.add('highlight-message')
+        setTimeout(() => {
+          messageElement.classList.remove('highlight-message')
+        }, 2000)
+      }
+    }
+  }
+
   return (
-    <ScrollArea className='h-full p-4'>
+    <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
       {messages.length === 0 ? (
         <div className='flex justify-center items-center h-full text-gray-500'>
           No messages yet. Send a message to start the conversation.
@@ -35,6 +54,11 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                   'flex w-full',
                   isCurrentUserMessage ? 'justify-end' : 'justify-start'
                 )}
+                ref={(el) => {
+                  if (el) {
+                    messageRefs.current.set(message.id, el)
+                  }
+                }}
               >
                 <div className='group relative flex items-end'>
                   <div
@@ -46,7 +70,15 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                     <ForwardMessageDialog messageId={message.id} userId={user.id} />
                   </div>
 
-                  {/* Message actions menu - only show for current user's messages */}
+                  <div
+                    className={cn(
+                      'opacity-0 group-hover:opacity-100 transition-opacity',
+                      isCurrentUserMessage ? 'mr-1 order-first' : 'ml-1 order-last'
+                    )}
+                  >
+                    <ReplyButton message={message} />
+                  </div>
+
                   {isCurrentUserMessage && (
                     <div
                       className={cn(
@@ -61,7 +93,6 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                     </div>
                   )}
 
-                  {/* Message actions menu for received messages */}
                   {!isCurrentUserMessage && (
                     <div
                       className={cn(
@@ -85,7 +116,6 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                     )}
                   >
                     <div className='w-full'>
-                      {/* Forwarded message indicator */}
                       {message.isForwarded && (
                         <div className='flex items-center text-xs opacity-80 mb-1'>
                           <ForwardIcon size={12} className='mr-1' />
@@ -93,38 +123,82 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                         </div>
                       )}
 
+                      {message.replyTo && (
+                        <div
+                          className={cn(
+                            'mb-2 p-2 rounded-md border-l-2 reply-message-quote cursor-pointer hover:bg-opacity-80 transition-colors',
+                            isCurrentUserMessage
+                              ? 'border-white/40 bg-primary-foreground/10 reply-message-dark'
+                              : 'border-primary/60 bg-primary/5 reply-message-light'
+                          )}
+                          onClick={() => scrollToMessage(message.replyTo?.id || 0)}
+                          title='Click to view original message'
+                        >
+                          <div className='flex items-center gap-1'>
+                            {message.replyTo.senderId === user.id ? (
+                              <span
+                                className={cn(
+                                  'text-xs font-medium',
+                                  isCurrentUserMessage
+                                    ? 'text-primary-foreground/80'
+                                    : 'text-primary/80'
+                                )}
+                              >
+                                Reply to your message
+                              </span>
+                            ) : (
+                              <span
+                                className={cn(
+                                  'text-xs font-medium',
+                                  isCurrentUserMessage
+                                    ? 'text-primary-foreground/80'
+                                    : 'text-primary/80'
+                                )}
+                              >
+                                Reply to message
+                              </span>
+                            )}
+                          </div>
+                          <div className='text-xs truncate opacity-80 mt-1 italic'>
+                            "{message.replyTo.content?.substring(0, 80)}
+                            {message.replyTo.content?.length > 80 ? '...' : ''}"
+                          </div>
+                        </div>
+                      )}
+
                       <div className={cn('flex items-start', !isCurrentUserMessage && 'gap-2')}>
                         {!isCurrentUserMessage && (
-                          <div className="flex flex-col items-start">
-                            <div className="flex items-center gap-2">
+                          <div className='flex flex-col items-start'>
+                            <div className='flex items-center gap-2'>
                               <Avatar className='h-6 w-6 shrink-0'>
                                 <AvatarImage
                                   src={message.sender?.avatar || '/profile-default.svg'}
                                   alt='Sender'
                                 />
                               </Avatar>
-                              <span className="text-xs font-medium text-blue-500">
+                              <span className='text-xs font-medium text-blue-500'>
                                 {message.sender?.name || 'Unknown'}
                               </span>
                             </div>
-                            <div className="mt-1 pl-8"> {/* Add left padding to align content under the avatar */}
+                            <div className='mt-1 pl-8'>
                               {message.isDeleted ? (
                                 <p className='italic text-gray-300 text-sm'>This message was unsent</p>
                               ) : (
                                 <>
                                   <p>{message.content}</p>
-                                  {message.mediaAttachments && message.mediaAttachments.length > 0 && (
-                                    <div className='mt-2 flex flex-wrap gap-2'>
-                                      {message.mediaAttachments.map((attachment, index) => (
-                                        <MessageAttachmentView
-                                          key={index}
-                                          url={attachment.url}
-                                          fileName={attachment.fileName}
-                                          fileType={attachment.fileType}
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
+                                  {message.mediaAttachments &&
+                                    message.mediaAttachments.length > 0 && (
+                                      <div className='mt-2 flex flex-wrap gap-2'>
+                                        {message.mediaAttachments.map((attachment, index) => (
+                                          <MessageAttachmentView
+                                            key={index}
+                                            url={attachment.url}
+                                            fileName={attachment.fileName}
+                                            fileType={attachment.fileType}
+                                          />
+                                        ))}
+                                      </div>
+                                    )}
                                 </>
                               )}
                             </div>
@@ -139,18 +213,19 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                               <>
                                 <p>{message.content}</p>
 
-                                {message.mediaAttachments && message.mediaAttachments.length > 0 && (
-                                  <div className='mt-2 flex flex-wrap gap-2'>
-                                    {message.mediaAttachments.map((attachment, index) => (
-                                      <MessageAttachmentView
-                                        key={index}
-                                        url={attachment.url}
-                                        fileName={attachment.fileName}
-                                        fileType={attachment.fileType}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
+                                {message.mediaAttachments &&
+                                  message.mediaAttachments.length > 0 && (
+                                    <div className='mt-2 flex flex-wrap gap-2'>
+                                      {message.mediaAttachments.map((attachment, index) => (
+                                        <MessageAttachmentView
+                                          key={index}
+                                          url={attachment.url}
+                                          fileName={attachment.fileName}
+                                          fileType={attachment.fileType}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                               </>
                             )}
                           </div>
@@ -172,7 +247,6 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
             )
           })}
 
-          {/* Typing indicator */}
           {isTyping && (
             <div className='flex justify-start'>
               <div className='self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]'>

@@ -9,6 +9,7 @@ import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
 import { Conversation, MessageAttachmentType, MessagesResponse, User } from '@/types'
 import { useEffect, useCallback } from 'react'
+import { ReplyMessageProvider } from '@/hooks/use-reply-message'
 
 interface ChatPanelProps {
   conversationId: number
@@ -68,9 +69,11 @@ export function ChatPanel({
       content,
       conversationId,
       mediaAttachments,
+      replyToId,
     }: {
       content: string
       conversationId: number
+      replyToId?: number
       mediaAttachments?: MessageAttachmentType[]
     }) => {
       try {
@@ -81,6 +84,7 @@ export function ChatPanel({
         await sendMessage({
           content,
           conversationId,
+          replyToId,
           mediaAttachments,
         })
 
@@ -93,23 +97,25 @@ export function ChatPanel({
   )
 
   return (
-    <div className='flex flex-col h-screen'>
-      <ChatPanelHeader
-        conversation={conversation}
-        otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
-      />
-
-      <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent messages={messages} isTyping={isTyping} user={user} />
-      </div>
-
-      <div className='shrink-0'>
-        <MessageForm
-          onInputChange={handleInputChange}
-          handleSendMessage={handleSendMessage}
-          conversationId={Number(conversationId)}
+    <ReplyMessageProvider>
+      <div className='flex flex-col h-screen'>
+        <ChatPanelHeader
+          conversation={conversation}
+          otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
         />
+
+        <div className='flex-1 overflow-hidden'>
+          <ChatPanelContent messages={messages} isTyping={isTyping} user={user} />
+        </div>
+
+        <div className='shrink-0'>
+          <MessageForm
+            onInputChange={handleInputChange}
+            handleSendMessage={handleSendMessage}
+            conversationId={Number(conversationId)}
+          />
+        </div>
       </div>
-    </div>
+    </ReplyMessageProvider>
   )
 }

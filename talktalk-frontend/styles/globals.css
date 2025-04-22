@@ -118,3 +118,46 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Add styles for reply message */
+.reply-message-quote {
+  position: relative;
+  transition: transform 0.2s ease;
+}
+
+.reply-message-quote::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -10px;
+  width: 10px;
+  height: 100%;
+  border-radius: 4px 0 0 4px;
+}
+
+.reply-message-light::before {
+  background: linear-gradient(to right, rgba(124, 58, 237, 0.1), transparent);
+}
+
+.reply-message-dark::before {
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.1), transparent);
+}
+
+/* Add highlight animation for messages */
+@keyframes highlight-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(124, 58, 237, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(124, 58, 237, 0);
+  }
+}
+
+.highlight-message {
+  animation: highlight-pulse 2s ease-out 1;
+  position: relative;
+  z-index: 10;
+}
