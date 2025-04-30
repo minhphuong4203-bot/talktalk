@@ -8,7 +8,8 @@ import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
 import { Conversation, MessageAttachmentType, MessagesResponse, User } from '@/types'
-import { useEffect, useCallback } from 'react'
+import { useEffect, useState, useRef } from 'react'
+import { toast } from 'sonner'
 
 interface ChatPanelProps {
   conversationId: number
@@ -16,6 +17,15 @@ interface ChatPanelProps {
   conversation: Conversation
   listMessages: MessagesResponse
   accessToken: string
+}
+
+// Simple debounce utility
+const debounce = (func: Function, wait: number) => {
+  let timeout: NodeJS.Timeout
+  return (...args: any[]) => {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => func(...args), wait)
+  }
 }
 
 export function ChatPanel({
@@ -26,6 +36,8 @@ export function ChatPanel({
   accessToken,
 }: ChatPanelProps) {
   const { socket, isConnected } = useSocket({ accessToken })
+  const messageInProgress = useRef(false)
+  const [hasInitialized, setHasInitialized] = useState(false)
 
   // Initialize chat events (messages, typing indicators, etc.)
   const { messages, isTyping, initializeMessages, addMessage } = useChatEvents({
@@ -43,17 +55,18 @@ export function ChatPanel({
   })
 
   // Initialize message sending functionality
-  const { sendMessage } = useSendMessage({
+  const { sendMessage, isLoading } = useSendMessage({
     socket,
     onSendMessage: addMessage,
   })
 
-  // Load initial messages
+  // Load initial messages only once
   useEffect(() => {
-    if (listMessages?.data?.messages) {
+    if (listMessages?.data?.messages && !hasInitialized) {
       initializeMessages(listMessages.data.messages)
+      setHasInitialized(true)
     }
-  }, [listMessages?.data?.messages, initializeMessages])
+  }, [listMessages?.data?.messages, initializeMessages, hasInitialized])
 
   // Cleanup typing indicator when unmounting
   useEffect(() => {
@@ -62,35 +75,48 @@ export function ChatPanel({
     }
   }, [cleanupTypingIndicator])
 
-  // Handle sending a new message with optimized flow
-  const handleSendMessage = useCallback(
-    async ({
-      content,
-      conversationId,
-      mediaAttachments,
-    }: {
-      content: string
-      conversationId: number
-      mediaAttachments?: MessageAttachmentType[]
-    }) => {
-      try {
-        // Clean up any active typing indicator
-        cleanupTypingIndicator()
+  // Handle sending a new message with debouncing to prevent rapid firing
+  const handleSendMessageImpl = async ({
+    content,
+    conversationId,
+    mediaAttachments,
+  }: {
+    content: string
+    conversationId: number
+    mediaAttachments?: MessageAttachmentType[]
+  }) => {
+    // Prevent concurrent message sending
+    if (messageInProgress.current || isLoading) {
+      return
+    }
+    
+    try {
+      messageInProgress.current = true
+      
+      // Clean up any active typing indicator
+      cleanupTypingIndicator()
 
-        // Send the message through socket
-        await sendMessage({
-          content,
-          conversationId,
-          mediaAttachments,
-        })
+      // Send the message through socket
+      const result = await sendMessage({
+        content,
+        conversationId,
+        mediaAttachments,
+      })
 
-        // Message state update is handled by the onSendMessage callback in useSendMessage
-      } catch (error) {
-        console.error('Error sending message:', error)
+      if (!result) {
+        toast.error('Failed to send message. Please try again.')
       }
-    },
-    [cleanupTypingIndicator, sendMessage]
-  )
+
+    } catch (error) {
+      console.error('Error sending message:', error)
+      toast.error('Error sending message. Please try again.')
+    } finally {
+      messageInProgress.current = false
+    }
+  }
+
+  // Wrap the implementation with debounce
+  const handleSendMessage = debounce(handleSendMessageImpl, 300)
 
   return (
     <div className='flex flex-col h-screen'>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { Message } from '@/types'
 import { Socket } from 'socket.io-client'
 
@@ -25,14 +25,21 @@ export function useChatEvents({
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
   
   // Initialize messages with initial data
-  const initializeMessages = useCallback((initialMessages: Message[]) => {
+  const initializeMessages = (initialMessages: Message[]) => {
     setMessages(initialMessages);
-  }, []);
+  };
 
   // Add a new message to the conversation
-  const addMessage = useCallback((message: Message) => {
-    setMessages(prev => [...prev, message]);
-  }, []);
+  const addMessage = (message: Message) => {
+    setMessages(prev => {
+      // Check if message already exists in the array to prevent duplicates
+      const exists = prev.some(m => m.id === message.id);
+      if (exists) {
+        return prev;
+      }
+      return [...prev, message];
+    });
+  };
 
   // Set up all socket event listeners for the conversation
   useEffect(() => {
@@ -45,7 +52,14 @@ export function useChatEvents({
       // Handle new incoming messages
       newMessage: (message: Message) => {
         if (message.conversationId === conversationId) {
-          setMessages(prev => [...prev, message]);
+          setMessages(prev => {
+            // Check if message already exists to prevent duplicates
+            const exists = prev.some(m => m.id === message.id);
+            if (exists) {
+              return prev;
+            }
+            return [...prev, message];
+          });
           // Mark as read immediately upon receipt
           socket.emit('read_messages', { conversationId });
         }

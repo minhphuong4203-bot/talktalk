@@ -7,7 +7,7 @@ import { Form, FormControl, FormField, FormItem } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ImageIcon, Loader2, Paperclip, Send, Smile } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
@@ -55,7 +55,7 @@ export function MessageForm({
   const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
 
   // Setup react-dropzone
-  const onDrop = useCallback((acceptedFiles: File[]) => {
+  const onDrop = (acceptedFiles: File[]) => {
     const validFiles = acceptedFiles.filter(file => file.size <= MAX_FILE_SIZE)
     const oversizedFiles = acceptedFiles.filter(file => file.size > MAX_FILE_SIZE)
 
@@ -65,7 +65,7 @@ export function MessageForm({
 
     setFiles(prev => [...prev, ...validFiles])
     setDropzoneActive(false)
-  }, [])
+  }
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,

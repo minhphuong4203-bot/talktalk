@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useCallback } from 'react'
+import { useRef } from 'react'
 import { Socket } from 'socket.io-client'
 
 interface UseTypingIndicatorProps {
@@ -22,7 +22,7 @@ export function useTypingIndicator({
   /**
    * Handles input change with automatic timeout for typing indicator
    */
-  const handleInputChange = useCallback(() => {
+  const handleInputChange = () => {
     if (!socket || !isConnected || !conversationId) return
     
     // Clear existing timeout
@@ -45,12 +45,12 @@ export function useTypingIndicator({
         })
       }
     }, 2000)
-  }, [socket, isConnected, conversationId])
+  }
 
   /**
    * Cleans up any active typing indicator
    */
-  const cleanupTypingIndicator = useCallback(() => {
+  const cleanupTypingIndicator = () => {
     if (!socket || !isConnected) return
     
     if (typingTimeoutRef.current) {
@@ -64,7 +64,7 @@ export function useTypingIndicator({
         })
       }
     }
-  }, [socket, isConnected, conversationId])
+  }
 
   return {
     handleInputChange,
