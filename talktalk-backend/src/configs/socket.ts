@@ -74,8 +74,8 @@ export const setupSocketHandlers = (io: Server) => {
 
         // Notify other participants
         conversation.participants
-          .filter(p => p.userId !== userId)
-          .forEach(participant => {
+          .filter((p: { userId: string }) => p.userId !== userId)
+          .forEach((participant: { userId: string }) => {
             io.to(`user_${participant.userId}`).emit('new_message', {
               ...newMessage,
               conversation,
