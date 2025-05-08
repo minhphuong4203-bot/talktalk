@@ -4,21 +4,55 @@ import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, formatMessageTime } from '@/lib/utils'
 import { Message, User } from '@/types'
-import { ForwardIcon } from 'lucide-react'
+import { ForwardIcon, LogOut } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
+import { ReplyButton } from './reply-button'
+import { useRef } from 'react'
 
 interface ChatPanelContentProps {
   messages: Message[]
   isTyping: boolean
   user: User
+  replyTo: Message | null
+  onReplyClick: (message: Message | null) => void
   conversationId: number
 }
 
-export function ChatPanelContent({ messages, isTyping, user, conversationId }: ChatPanelContentProps) {
+export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyClick, conversationId }: ChatPanelContentProps) {
+  const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
+
+  const scrollToMessage = (messageId: number) => {
+    const messageElement = messageRefs.current.get(messageId)
+    if (messageElement && scrollAreaRef.current) {
+      const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]')
+      if (viewport) {
+        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        messageElement.classList.add('animate-pulse')
+        setTimeout(() => {
+          messageElement.classList.remove('animate-pulse')
+        }, 2000)
+      }
+    }
+  }
+
+  // Helper function to check if a message is a system message (like "User left the group")
+  const isSystemMessage = (message: Message): boolean => {
+    return (
+      message.content.includes('has left the group') ||
+      message.content.includes('has joined the group') || 
+      message.content.includes('now a member of') ||
+      message.content.includes('was added to the conversation') || 
+      message.content.includes('is now a admin of the conversation') ||
+      message.content.includes('was removed from the conversation by') || 
+      message.content.includes('updated the group name and avatar')
+    )
+  }
+
   return (
-    <ScrollArea className='h-full p-4'>
+    <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
       {messages.length === 0 ? (
         <div className='flex justify-center items-center h-full text-gray-500'>
           No messages yet. Send a message to start the conversation.
@@ -28,6 +62,26 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
           {messages.map((message, index) => {
             const uniqueKey = `${message.id}-${index}`
             const isCurrentUserMessage = message.senderId === user.id
+            
+            // If it's a system message, render it differently
+            if (isSystemMessage(message)) {
+              return (
+                <div 
+                  key={uniqueKey} 
+                  className='flex justify-center my-2'
+                  ref={(el) => {
+                    if (el) {
+                      messageRefs.current.set(message.id, el)
+                    }
+                  }}
+                >
+                  <div className='bg-gray-100 dark:bg-gray-800 rounded-full px-4 py-1 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1'>
+                    <LogOut size={12} />
+                    <span>{message.content}</span>
+                  </div>
+                </div>
+              )
+            }
 
             return (
               <div
@@ -36,6 +90,11 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                   'flex w-full',
                   isCurrentUserMessage ? 'justify-end' : 'justify-start'
                 )}
+                ref={(el) => {
+                  if (el) {
+                    messageRefs.current.set(message.id, el)
+                  }
+                }}
               >
                 <div className='group relative flex items-end'>
                   <div
@@ -47,7 +106,15 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                     <ForwardMessageDialog messageId={message.id} userId={user.id} />
                   </div>
 
-                  {/* Message actions menu - only show for current user's messages */}
+                  <div
+                    className={cn(
+                      'opacity-0 group-hover:opacity-100 transition-opacity',
+                      isCurrentUserMessage ? 'mr-1 order-first' : 'ml-1 order-last'
+                    )}
+                  >
+                    <ReplyButton message={message} onReplyClick={onReplyClick} />
+                  </div>
+
                   {isCurrentUserMessage && (
                     <div
                       className={cn(
@@ -63,7 +130,6 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                     </div>
                   )}
 
-                  {/* Message actions menu for received messages */}
                   {!isCurrentUserMessage && (
                     <div
                       className={cn(
@@ -88,7 +154,6 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                     )}
                   >
                     <div className='w-full'>
-                      {/* Forwarded message indicator */}
                       {message.isForwarded && (
                         <div className='flex items-center text-xs opacity-80 mb-1'>
                           <ForwardIcon size={12} className='mr-1' />
@@ -96,38 +161,82 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                         </div>
                       )}
 
+                      {message.replyTo && (
+                        <div
+                          className={cn(
+                            'relative mb-2 p-2 rounded-md border-l-2 cursor-pointer hover:bg-opacity-80 transition-colors',
+                            isCurrentUserMessage
+                              ? 'border-white/40 bg-primary-foreground/10 before:absolute before:left-[-10px] before:top-0 before:w-2.5 before:h-full before:rounded-l-md before:bg-gradient-to-r before:from-white/10 before:to-transparent'
+                              : 'border-primary/60 bg-primary/5 before:absolute before:left-[-10px] before:top-0 before:w-2.5 before:h-full before:rounded-l-md before:bg-gradient-to-r before:from-primary/10 before:to-transparent'
+                          )}
+                          onClick={() => scrollToMessage(message.replyTo?.id || 0)}
+                          title='Click to view original message'
+                        >
+                          <div className='flex items-center gap-1'>
+                            {message.replyTo.senderId === user.id ? (
+                              <span
+                                className={cn(
+                                  'text-xs font-medium',
+                                  isCurrentUserMessage
+                                    ? 'text-primary-foreground/80'
+                                    : 'text-primary/80'
+                                )}
+                              >
+                                Reply to your message
+                              </span>
+                            ) : (
+                              <span
+                                className={cn(
+                                  'text-xs font-medium',
+                                  isCurrentUserMessage
+                                    ? 'text-primary-foreground/80'
+                                    : 'text-primary/80'
+                                )}
+                              >
+                                Reply to message
+                              </span>
+                            )}
+                          </div>
+                          <div className='text-xs truncate opacity-80 mt-1 italic'>
+                            "{message.replyTo.content?.substring(0, 80)}
+                            {message.replyTo.content?.length > 80 ? '...' : ''}"
+                          </div>
+                        </div>
+                      )}
+
                       <div className={cn('flex items-start', !isCurrentUserMessage && 'gap-2')}>
                         {!isCurrentUserMessage && (
-                          <div className="flex flex-col items-start">
-                            <div className="flex items-center gap-2">
+                          <div className='flex flex-col items-start'>
+                            <div className='flex items-center gap-2'>
                               <Avatar className='h-6 w-6 shrink-0'>
                                 <AvatarImage
                                   src={message.sender?.avatar || '/profile-default.svg'}
                                   alt='Sender'
                                 />
                               </Avatar>
-                              <span className="text-xs font-medium text-blue-500">
+                              <span className='text-xs font-medium text-blue-500'>
                                 {message.sender?.name || 'Unknown'}
                               </span>
                             </div>
-                            <div className="mt-1 pl-8"> {/* Add left padding to align content under the avatar */}
+                            <div className='mt-1 pl-8'>
                               {message.isDeleted ? (
                                 <p className='italic text-gray-300 text-sm'>This message was unsent</p>
                               ) : (
                                 <>
                                   <p>{message.content}</p>
-                                  {message.mediaAttachments && message.mediaAttachments.length > 0 && (
-                                    <div className='mt-2 flex flex-wrap gap-2'>
-                                      {message.mediaAttachments.map((attachment, index) => (
-                                        <MessageAttachmentView
-                                          key={index}
-                                          url={attachment.url}
-                                          fileName={attachment.fileName}
-                                          fileType={attachment.fileType}
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
+                                  {message.mediaAttachments &&
+                                    message.mediaAttachments.length > 0 && (
+                                      <div className='mt-2 flex flex-wrap gap-2'>
+                                        {message.mediaAttachments.map((attachment, index) => (
+                                          <MessageAttachmentView
+                                            key={index}
+                                            url={attachment.url}
+                                            fileName={attachment.fileName}
+                                            fileType={attachment.fileType}
+                                          />
+                                        ))}
+                                      </div>
+                                    )}
                                 </>
                               )}
                             </div>
@@ -142,18 +251,19 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                               <>
                                 <p>{message.content}</p>
 
-                                {message.mediaAttachments && message.mediaAttachments.length > 0 && (
-                                  <div className='mt-2 flex flex-wrap gap-2'>
-                                    {message.mediaAttachments.map((attachment, index) => (
-                                      <MessageAttachmentView
-                                        key={index}
-                                        url={attachment.url}
-                                        fileName={attachment.fileName}
-                                        fileType={attachment.fileType}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
+                                {message.mediaAttachments &&
+                                  message.mediaAttachments.length > 0 && (
+                                    <div className='mt-2 flex flex-wrap gap-2'>
+                                      {message.mediaAttachments.map((attachment, index) => (
+                                        <MessageAttachmentView
+                                          key={index}
+                                          url={attachment.url}
+                                          fileName={attachment.fileName}
+                                          fileType={attachment.fileType}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                               </>
                             )}
                           </div>
@@ -175,7 +285,6 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
             )
           })}
 
-          {/* Typing indicator */}
           {isTyping && (
             <div className='flex justify-start'>
               <div className='self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]'>

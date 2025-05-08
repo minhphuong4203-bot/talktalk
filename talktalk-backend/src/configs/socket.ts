@@ -60,6 +60,27 @@ export const setupSocketHandlers = (io: Server) => {
           return socket.emit('error', { message: 'Conversation not found or access denied' })
         }
 
+        // Fetch referenced message details if this is a reply
+        let replyToMessage = null
+        if (replyToId) {
+          replyToMessage = await db.message.findUnique({
+            where: {
+              id: replyToId,
+              conversationId,
+            },
+            include: {
+              sender: {
+                select: { id: true, name: true, avatar: true },
+              },
+            },
+          })
+
+          // Validate the reply reference exists
+          if (!replyToMessage) {
+            return socket.emit('error', { message: 'Referenced message not found' })
+          }
+        }
+
         // Create the message
         const newMessage = await db.message.create({
           data: {
@@ -74,6 +95,16 @@ export const setupSocketHandlers = (io: Server) => {
           include: {
             sender: { select: { id: true, name: true, avatar: true } },
             mediaAttachments: true,
+            replyTo: {
+              select: {
+                id: true,
+                content: true,
+                senderId: true,
+                sender: {
+                  select: { id: true, name: true, avatar: true },
+                },
+              },
+            },
           },
         })
 

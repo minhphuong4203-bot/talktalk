@@ -7,7 +7,12 @@ import {
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
-import { MediaAttachment, sendMessageSchema, forwardMessageSchema } from '@/schemas/message.schema'
+import {
+  MediaAttachment,
+  sendMessageSchema,
+  forwardMessageSchema,
+  replyMessageSchema,
+} from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
 
 /**
@@ -846,5 +851,137 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
   } catch (error) {
     console.error('Delete message for receiver error:', error)
     sendErrorResponse(res, 'Failed to delete message for receiver')
+  }
+}
+
+export const replyToMessage = async (req: CustomRequest, res: Response) => {
+  const { conversationId, content, replyToId, mediaAttachments } = req.body
+  const userId = req.userId
+
+  try {
+    // Validate request using schema
+    const validationResult = replyMessageSchema.safeParse({
+      conversationId,
+      content,
+      replyToId,
+      mediaAttachments,
+    })
+
+    if (!validationResult.success || !userId) {
+      return sendBadRequestResponse(res, 'Invalid request data')
+    }
+
+    // Validate conversation exists and user is a participant
+    const conversation = await db.conversation.findFirst({
+      where: {
+        id: conversationId,
+        participants: {
+          some: {
+            userId: userId,
+          },
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!conversation) {
+      return sendUnauthorizedResponse(res, 'Conversation not found or you are not a participant')
+    }
+
+    // Verify that the referenced message exists in this conversation
+    const referencedMessage = await db.message.findFirst({
+      where: {
+        id: replyToId,
+        conversationId: conversationId,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+      },
+    })
+
+    if (!referencedMessage) {
+      return sendBadRequestResponse(res, 'Referenced message not found in this conversation')
+    }
+
+    // Create the reply message
+    const newReplyMessage = await db.message.create({
+      data: {
+        senderId: userId,
+        conversationId: conversation.id,
+        content,
+        replyToId: replyToId,
+        ...(mediaAttachments && {
+          mediaAttachments: {
+            createMany: {
+              data: mediaAttachments.map((attachment: MediaAttachment) => ({
+                url: attachment.url,
+                fileName: attachment.fileName,
+                fileType: attachment.fileType,
+                fileSize: attachment.fileSize,
+                thumbnailUrl: attachment.thumbnailUrl,
+              })),
+            },
+          },
+        }),
+      },
+      include: {
+        sender: {
+          select: { id: true, name: true, avatar: true },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+            sender: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Update conversation with last message
+    await db.conversation.update({
+      where: { id: conversation.id },
+      data: {
+        lastMessageId: newReplyMessage.id,
+        updatedAt: new Date(),
+      },
+    })
+
+    // Get all recipients of this message
+    const recipients = await getMessageRecipients(conversation.id, userId)
+
+    sendSuccessResponse(res, {
+      ...newReplyMessage,
+      recipients,
+    })
+  } catch (error) {
+    console.error('Reply message error:', error)
+    sendErrorResponse(res, 'Failed to reply to message')
   }
 }
