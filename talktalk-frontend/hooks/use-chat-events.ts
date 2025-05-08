@@ -14,16 +14,11 @@ interface UseChatEventsProps {
 /**
  * Custom hook to handle all socket events for a chat conversation
  */
-export function useChatEvents({
-  socket,
-  isConnected,
-  conversationId,
-  userId,
-}: UseChatEventsProps) {
+export function useChatEvents({ socket, isConnected, conversationId, userId }: UseChatEventsProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [isTyping, setIsTyping] = useState(false)
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
-  
+
   // Initialize messages with initial data
   const initializeMessages = (initialMessages: Message[]) => {
     setMessages(initialMessages);
@@ -81,8 +76,8 @@ export function useChatEvents({
       // Handle typing indicators
       userTyping: (data: { conversationId: number; userId: number; isTyping: boolean }) => {
         if (data.conversationId === conversationId && data.userId !== userId) {
-          setIsTyping(data.isTyping);
-          setTypingUserId(data.isTyping ? data.userId : null);
+          setIsTyping(data.isTyping)
+          setTypingUserId(data.isTyping ? data.userId : null)
         }
       },
 
@@ -95,7 +90,7 @@ export function useChatEvents({
                 ? { ...message, isRead: true }
                 : message
             )
-          );
+          )
         }
       },
 
@@ -113,14 +108,14 @@ export function useChatEvents({
                   }
                 : message
             )
-          );
+          )
         }
       },
 
       // Handle permanent message deletion
       messageDeleted: (data: { messageId: number; conversationId: number; deletedBy: number }) => {
         if (data.conversationId === conversationId) {
-          setMessages(prev => prev.filter(message => message.id !== data.messageId));
+          setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
       },
 
@@ -132,10 +127,10 @@ export function useChatEvents({
         deletedBy: number;
       }) => {
         if (data.conversationId === conversationId && data.userId === userId) {
-          setMessages(prev => prev.filter(message => message.id !== data.messageId));
+          setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
-      }
-    };
+      },
+    }
 
     // Register all event handlers
     socket.on('message:receive', handlers.newMessage);
@@ -163,6 +158,6 @@ export function useChatEvents({
     isTyping,
     typingUserId,
     initializeMessages,
-    addMessage
-  };
+    addMessage,
+  }
 }

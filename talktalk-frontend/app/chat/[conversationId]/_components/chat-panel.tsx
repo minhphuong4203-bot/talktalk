@@ -8,7 +8,7 @@ import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
 import { useAuthStore } from '@/stores/authStore'
-import { Conversation, MessageAttachmentType, MessagesResponse, User } from '@/types'
+import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
 import { useEffect, useState, useRef } from 'react'
 import { toast } from 'sonner'
 
@@ -38,16 +38,17 @@ export function ChatPanel({
 }: ChatPanelProps) {
   // Initialize auth store with accessToken
   const setAccessToken = useAuthStore(state => state.setAccessToken)
-  
+
   // Set the access token in the store when component mounts or token changes
   useEffect(() => {
     setAccessToken(accessToken)
   }, [accessToken, setAccessToken])
-  
+
   // Get socket connection that will now use the token from the auth store
   const { socket, isConnected } = useSocket()
   const messageInProgress = useRef(false)
   const [hasInitialized, setHasInitialized] = useState(false)
+  const [replyTo, setReplyTo] = useState<Message | null>(null)
 
   // Initialize chat events (messages, typing indicators, etc.)
   const { messages, isTyping, initializeMessages, addMessage } = useChatEvents({
@@ -90,19 +91,21 @@ export function ChatPanel({
     content,
     conversationId,
     mediaAttachments,
+    replyToId,
   }: {
     content: string
     conversationId: number
+    replyToId?: number
     mediaAttachments?: MessageAttachmentType[]
   }) => {
     // Prevent concurrent message sending
     if (messageInProgress.current || isLoading) {
       return
     }
-    
+
     try {
       messageInProgress.current = true
-      
+
       // Clean up any active typing indicator
       cleanupTypingIndicator()
 
@@ -110,13 +113,18 @@ export function ChatPanel({
       const result = await sendMessage({
         content,
         conversationId,
+        replyToId,
         mediaAttachments,
       })
+
+      // Clear reply after sending
+      if (replyToId) {
+        setReplyTo(null)
+      }
 
       if (!result) {
         toast.error('Failed to send message. Please try again.')
       }
-
     } catch (error) {
       console.error('Error sending message:', error)
       toast.error('Error sending message. Please try again.')
@@ -136,11 +144,13 @@ export function ChatPanel({
       />
 
       <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent 
-          messages={messages} 
-          isTyping={isTyping} 
-          user={user} 
+        <ChatPanelContent
+          messages={messages}
+          isTyping={isTyping}
+          user={user}
           conversationId={conversationId}
+          replyTo={replyTo}
+          onReplyClick={setReplyTo}
         />
       </div>
 
@@ -149,6 +159,8 @@ export function ChatPanel({
           onInputChange={handleInputChange}
           handleSendMessage={handleSendMessage}
           conversationId={Number(conversationId)}
+          replyTo={replyTo}
+          setReplyTo={setReplyTo}
         />
       </div>
     </div>

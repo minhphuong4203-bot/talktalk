@@ -13,6 +13,7 @@ import {
   getReceivedFriendRequests,
   deleteFriendRequest,
   getFriends,
+  leaveGroup,
 } from '@/controllers/user.controller'
 
 import { sendEmailVerify } from '@/controllers/user.controller'
@@ -582,5 +583,45 @@ router.post('/profile/verify-otp', verifyEmailOtp)
  *         description: Internal server error
  */
 router.patch('/profile/reset-password', resetPassword)
+
+/**
+ * @swagger
+ * /api/users/group/leave/{conversationId}:
+ *   post:
+ *     summary: Leave a conversation or group
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: conversationId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID of the conversation/group to leave
+ *     responses:
+ *       200:
+ *         description: Successfully left the group/conversation
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Successfully left the conversation
+ *       400:
+ *         description: Invalid request or conversation not found
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Cannot leave the conversation (e.g. if you are the owner)
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/group/leave/:conversationId', protectAuth, leaveGroup)
 
 export default router
