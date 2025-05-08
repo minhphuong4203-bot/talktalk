@@ -449,6 +449,32 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       },
     })
 
+    // Get all participants in the conversation to broadcast the delete event
+    const participants = await db.conversationParticipant.findMany({
+      where: { conversationId: message.conversationId },
+      select: { userId: true },
+    })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        deletedBy: userId,
+      }
+
+      // Broadcast to all participants directly
+      participants.forEach(participant => {
+        io.to(`user_${participant.userId}`).emit('message:delete', payload)
+      })
+
+      // Also broadcast to the conversation room
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:delete', payload)
+    }
+
     sendSuccessResponse(res, null, 'Message deleted successfully')
   } catch (error) {
     console.error('Delete message error:', error)
@@ -537,7 +563,7 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
     const now = new Date()
 
     // Soft delete the message by marking it as deleted with timestamp
-    await db.message.update({
+    const updatedMessage = await db.message.update({
       where: {
         id: parseInt(messageId),
       },
@@ -548,6 +574,32 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
         updatedAt: now, // Also update the updatedAt timestamp
       },
     })
+
+    // Get all participants in the conversation to broadcast the unsend event
+    const participants = await db.conversationParticipant.findMany({
+      where: { conversationId: message.conversationId },
+      select: { userId: true },
+    })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        deletedAt: updatedMessage.deletedAt,
+      }
+
+      // Broadcast to all participants directly
+      participants.forEach(participant => {
+        io.to(`user_${participant.userId}`).emit('message:unsend', payload)
+      })
+
+      // Also broadcast to the conversation room
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:unsend', payload)
+    }
 
     // Return success response
     sendSuccessResponse(res, null, 'Message unsent successfully')
@@ -682,6 +734,21 @@ export const deleteSenderMessageById = async (req: CustomRequest, res: Response)
       },
     })
 
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        userId: userId, // User for whom the message is deleted
+        deletedBy: userId, // User who performed the deletion
+      }
+
+      // Emit socket event to the specific user (which is the sender in this case)
+      io.to(`user_${userId}`).emit('message:delete:for:sender', payload)
+    }
+
     // Return success response
     sendSuccessResponse(res, null, 'Message deleted for you successfully')
   } catch (error) {
@@ -763,6 +830,21 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
         updatedAt: new Date(),
       },
     })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        userId: userId, // User for whom the message is deleted
+        deletedBy: userId, // User who performed the deletion
+      }
+
+      // Emit socket event to the receiver only
+      io.to(`user_${userId}`).emit('message:delete:for:receiver', payload)
+    }
 
     // Return success response
     sendSuccessResponse(res, null, 'Message deleted for you successfully!')

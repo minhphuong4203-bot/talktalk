@@ -7,8 +7,10 @@ import { useChatEvents } from '@/hooks/use-chat-events'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
+import { useAuthStore } from '@/stores/authStore'
 import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
-import { useEffect, useCallback, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
+import { toast } from 'sonner'
 
 interface ChatPanelProps {
   conversationId: number
@@ -18,6 +20,15 @@ interface ChatPanelProps {
   accessToken: string
 }
 
+// Simple debounce utility
+const debounce = (func: Function, wait: number) => {
+  let timeout: NodeJS.Timeout
+  return (...args: any[]) => {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => func(...args), wait)
+  }
+}
+
 export function ChatPanel({
   conversationId,
   user,
@@ -25,8 +36,18 @@ export function ChatPanel({
   listMessages,
   accessToken,
 }: ChatPanelProps) {
-  const { socket, isConnected } = useSocket({ accessToken })
-  // Add direct state management for reply functionality
+  // Initialize auth store with accessToken
+  const setAccessToken = useAuthStore(state => state.setAccessToken)
+
+  // Set the access token in the store when component mounts or token changes
+  useEffect(() => {
+    setAccessToken(accessToken)
+  }, [accessToken, setAccessToken])
+
+  // Get socket connection that will now use the token from the auth store
+  const { socket, isConnected } = useSocket()
+  const messageInProgress = useRef(false)
+  const [hasInitialized, setHasInitialized] = useState(false)
   const [replyTo, setReplyTo] = useState<Message | null>(null)
 
   // Initialize chat events (messages, typing indicators, etc.)
@@ -45,17 +66,18 @@ export function ChatPanel({
   })
 
   // Initialize message sending functionality
-  const { sendMessage } = useSendMessage({
+  const { sendMessage, isLoading } = useSendMessage({
     socket,
     onSendMessage: addMessage,
   })
 
-  // Load initial messages
+  // Load initial messages only once
   useEffect(() => {
-    if (listMessages?.data?.messages) {
+    if (listMessages?.data?.messages && !hasInitialized) {
       initializeMessages(listMessages.data.messages)
+      setHasInitialized(true)
     }
-  }, [listMessages?.data?.messages, initializeMessages])
+  }, [listMessages?.data?.messages, initializeMessages, hasInitialized])
 
   // Cleanup typing indicator when unmounting
   useEffect(() => {
@@ -64,43 +86,55 @@ export function ChatPanel({
     }
   }, [cleanupTypingIndicator])
 
-  // Handle sending a new message with optimized flow
-  const handleSendMessage = useCallback(
-    async ({
-      content,
-      conversationId,
-      mediaAttachments,
-      replyToId,
-    }: {
-      content: string
-      conversationId: number
-      replyToId?: number
-      mediaAttachments?: MessageAttachmentType[]
-    }) => {
-      try {
-        // Clean up any active typing indicator
-        cleanupTypingIndicator()
+  // Handle sending a new message with debouncing to prevent rapid firing
+  const handleSendMessageImpl = async ({
+    content,
+    conversationId,
+    mediaAttachments,
+    replyToId,
+  }: {
+    content: string
+    conversationId: number
+    replyToId?: number
+    mediaAttachments?: MessageAttachmentType[]
+  }) => {
+    // Prevent concurrent message sending
+    if (messageInProgress.current || isLoading) {
+      return
+    }
 
-        // Send the message through socket
-        await sendMessage({
-          content,
-          conversationId,
-          replyToId,
-          mediaAttachments,
-        })
+    try {
+      messageInProgress.current = true
 
-        // Clear reply after sending
-        if (replyToId) {
-          setReplyTo(null)
-        }
+      // Clean up any active typing indicator
+      cleanupTypingIndicator()
 
-        // Message state update is handled by the onSendMessage callback in useSendMessage
-      } catch (error) {
-        console.error('Error sending message:', error)
+      // Send the message through socket
+      const result = await sendMessage({
+        content,
+        conversationId,
+        replyToId,
+        mediaAttachments,
+      })
+
+      // Clear reply after sending
+      if (replyToId) {
+        setReplyTo(null)
       }
-    },
-    [cleanupTypingIndicator, sendMessage]
-  )
+
+      if (!result) {
+        toast.error('Failed to send message. Please try again.')
+      }
+    } catch (error) {
+      console.error('Error sending message:', error)
+      toast.error('Error sending message. Please try again.')
+    } finally {
+      messageInProgress.current = false
+    }
+  }
+
+  // Wrap the implementation with debounce
+  const handleSendMessage = debounce(handleSendMessageImpl, 300)
 
   return (
     <div className='flex flex-col h-screen'>
@@ -110,11 +144,11 @@ export function ChatPanel({
       />
 
       <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent 
-          messages={messages} 
-          isTyping={isTyping} 
+        <ChatPanelContent
+          messages={messages}
+          isTyping={isTyping}
           user={user}
-          // Pass replyTo and setReplyTo as props
+          conversationId={conversationId}
           replyTo={replyTo}
           onReplyClick={setReplyTo}
         />
@@ -125,7 +159,6 @@ export function ChatPanel({
           onInputChange={handleInputChange}
           handleSendMessage={handleSendMessage}
           conversationId={Number(conversationId)}
-          // Pass reply functionality props
           replyTo={replyTo}
           setReplyTo={setReplyTo}
         />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import type { Message } from '@/types'
 import { Socket } from 'socket.io-client'
@@ -21,49 +21,57 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const sendMessage = useCallback(
-    async (params: SendMessageParams) => {
-      setError(null)
+  const sendMessage = async (params: SendMessageParams) => {
+    setError(null)
 
-      if (!socket?.connected) {
-        const errorMsg = 'Socket not connected'
-        setError(errorMsg)
-        toast.error(errorMsg)
-        return null
+    if (!socket?.connected) {
+      const errorMsg = 'Socket not connected'
+      setError(errorMsg)
+      toast.error(errorMsg)
+      return null
+    }
+
+    setIsLoading(true)
+
+    return new Promise<Message | null>(resolve => {
+      // Create handlers outside of event attachment so we can properly remove them
+      const handleMessageSent = (message: Message) => {
+        clearTimeout(timeoutId)
+        socket.off('message:receive', handleMessageSent)
+        socket.off('error', handleError)
+        setIsLoading(false)
+        if (onSendMessage) onSendMessage(message)
+        resolve(message)
       }
 
-      setIsLoading(true)
+      const handleError = (err: { message: string }) => {
+        clearTimeout(timeoutId)
+        socket.off('message:receive', handleMessageSent)
+        socket.off('error', handleError)
+        setIsLoading(false)
+        setError(err.message)
+        toast.error(`Send error: ${err.message}`)
+        resolve(null)
+      }
 
-      return new Promise<Message | null>(resolve => {
-        const timeoutId = setTimeout(() => {
-          socket.off('message_sent')
-          socket.off('error')
-          setIsLoading(false)
-          setError('Message sending timed out')
-          toast.error('Message sending timed out')
-          resolve(null)
-        }, 10000)
+      // Set a timeout to prevent hanging if no response comes back
+      const timeoutId = setTimeout(() => {
+        socket.off('message:receive', handleMessageSent)
+        socket.off('error', handleError)
+        setIsLoading(false)
+        setError('Message sending timed out')
+        toast.error('Message sending timed out')
+        resolve(null)
+      }, 10000)
 
-        socket.once('message_sent', (message: Message) => {
-          clearTimeout(timeoutId)
-          setIsLoading(false)
-          if (onSendMessage) onSendMessage(message)
-          resolve(message)
-        })
+      // Attach our handlers
+      socket.on('message:receive', handleMessageSent)
+      socket.on('error', handleError)
 
-        socket.once('error', (err: { message: string }) => {
-          clearTimeout(timeoutId)
-          setIsLoading(false)
-          setError(err.message)
-          toast.error(`Send error: ${err.message}`)
-          resolve(null)
-        })
-
-        socket.emit('send_message', params)
-      })
-    },
-    [socket, onSendMessage]
-  )
+      // Send the message
+      socket.emit('message:send', params)
+    })
+  }
 
   return { sendMessage, isLoading, error }
 }

@@ -17,9 +17,10 @@ interface ChatPanelContentProps {
   user: User
   replyTo: Message | null
   onReplyClick: (message: Message | null) => void
+  conversationId: number
 }
 
-export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyClick }: ChatPanelContentProps) {
+export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyClick, conversationId }: ChatPanelContentProps) {
   const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
@@ -124,6 +125,7 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
                         messageId={message.id}
                         isDeleted={message.isDeleted || false}
                         isSender={true}
+                        conversationId={conversationId}
                       />
                     </div>
                   )}
@@ -138,6 +140,7 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
                         messageId={message.id}
                         isDeleted={message.isDeleted || false}
                         isSender={false}
+                        conversationId={conversationId}
                       />
                     </div>
                   )}

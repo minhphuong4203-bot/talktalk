@@ -74,3 +74,32 @@ export async function deleteMessage(messageId: number) {
   revalidateTag('messages')
   return payload
 }
+
+/**
+ * Delete a message permanently - NOTE: This function is not currently used in the UI
+ * Only maintained for potential future use or admin functionality
+ * 
+ * @param messageId ID of the message to delete permanently
+ * @returns API response with success status and message
+ */
+export async function deleteMessagePermanently(messageId: number) {
+  const { payload } = await http.delete<{ success: boolean; message: string }>(
+    `/messages/${messageId}`
+  )
+  revalidateTag('messages')
+  return payload
+}
+
+/**
+ * Delete a message for the current user who received this message (not the sender)
+ * @param messageId ID of the message to delete for receiver
+ * @returns API response with success status and message
+ */
+export async function deleteMessageForReceiver(messageId: number) {
+  const { payload } = await http.put<{ success: boolean; message: string }>(
+    `/messages/delete-receiver/${messageId}`,
+    JSON.stringify({})
+  )
+  revalidateTag('messages')
+  return payload
+}

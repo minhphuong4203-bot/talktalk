@@ -3,16 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
 import envConfig from '@/config/env-config'
+import { useAuthStore } from '@/stores/authStore'
 
-interface UseSocketProps {
-  accessToken: string
-}
-
-export function useSocket({ accessToken }: UseSocketProps) {
+export function useSocket() {
   const [isConnected, setIsConnected] = useState(false)
   const socketRef = useRef<Socket | null>(null)
+  const accessToken = useAuthStore(state => state.accessToken)
 
   useEffect(() => {
+    if (!accessToken) return
+
     const socketUrl = envConfig.NEXT_PUBLIC_SOCKET_URL
     const socket = io(socketUrl, {
       extraHeaders: {

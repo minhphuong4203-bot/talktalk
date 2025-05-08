@@ -20,10 +20,24 @@ export const setupSocketHandlers = (io: Server) => {
     // Add user to their personal room
     socket.join(`user_${userId}`)
     socket.emit('authenticated', { userId })
-    io.emit('user_status', { userId, status: 'online' })
+    io.emit('user:online', { userId })
+
+    // Handle joining conversation rooms
+    socket.on('conversation:join', ({ conversationId }) => {
+      const roomName = `conversation_${conversationId}`
+      socket.join(roomName)
+      console.log(`User ${userId} joined room ${roomName}`)
+    })
+
+    // Handle leaving conversation rooms
+    socket.on('conversation:leave', ({ conversationId }) => {
+      const roomName = `conversation_${conversationId}`
+      socket.leave(roomName)
+      console.log(`User ${userId} left room ${roomName}`)
+    })
 
     // Message handling
-    socket.on('send_message', async (data: SendMessage) => {
+    socket.on('message:send', async (data: SendMessage) => {
       try {
         const { conversationId, content, replyToId, mediaAttachments } = data
 
@@ -101,30 +115,209 @@ export const setupSocketHandlers = (io: Server) => {
         })
 
         // Notify sender of successful delivery
-        socket.emit('message_sent', { ...newMessage, conversation })
+        socket.emit('message:receive', { ...newMessage, conversation })
 
-        // Notify other participants
-        conversation.participants
-          .filter(p => p.userId !== userId)
-          .forEach(participant => {
-            io.to(`user_${participant.userId}`).emit('new_message', {
-              ...newMessage,
-              conversation,
-            })
-          })
+        // Notify other participants through the conversation room
+        const roomName = `conversation_${conversationId}`
+        socket.to(roomName).emit('message:receive', {
+          ...newMessage,
+          conversation,
+        })
       } catch (error) {
         console.error('Socket message error:', error)
         socket.emit('error', { message: 'Failed to send message' })
       }
     })
 
+    // Handle message unsend (soft delete)
+    socket.on('message:unsend', async ({ messageId, conversationId }) => {
+      try {
+        console.log(
+          `Attempting to unsend message ${messageId} in conversation ${conversationId} by user ${userId}`
+        )
+
+        // Verify the message exists and belongs to the user
+        const message = await db.message.findFirst({
+          where: {
+            id: messageId,
+            conversationId,
+            senderId: userId,
+          },
+        })
+
+        if (!message) {
+          console.error(
+            `Message not found or access denied: messageId=${messageId}, userId=${userId}`
+          )
+          return socket.emit('error', { message: 'Message not found or access denied' })
+        }
+
+        console.log(`Found message to unsend: ${JSON.stringify(message)}`)
+
+        // Update message as deleted
+        const updatedMessage = await db.message.update({
+          where: { id: messageId },
+          data: {
+            isDeleted: true,
+            deletedAt: new Date(),
+          },
+        })
+
+        console.log(`Message updated as deleted: ${JSON.stringify(updatedMessage)}`)
+
+        const payload = {
+          messageId,
+          conversationId,
+          deletedAt: updatedMessage.deletedAt,
+        }
+
+        // Get all participants in the conversation
+        const participants = await db.conversationParticipant.findMany({
+          where: { conversationId },
+          select: { userId: true },
+        })
+
+        console.log(`Broadcasting to ${participants.length} participants`)
+
+        // Broadcast to all participants directly
+        participants.forEach(participant => {
+          io.to(`user_${participant.userId}`).emit('message:unsend', payload)
+        })
+
+        // Also broadcast to the conversation room
+        const roomName = `conversation_${conversationId}`
+        io.in(roomName).emit('message:unsend', payload)
+
+        // Confirm to the sender
+        socket.emit('message:unsend:success', payload)
+
+        console.log(
+          `Message ${messageId} unsent by user ${userId} in conversation ${conversationId}`
+        )
+      } catch (error) {
+        console.error('Socket message unsend error:', error)
+        socket.emit('error', { message: 'Failed to unsend message' })
+      }
+    })
+
+    // Handle message delete (permanent delete)
+    socket.on('message:delete', async ({ messageId, conversationId }) => {
+      try {
+        // Verify the message exists and belongs to the user
+        const message = await db.message.findFirst({
+          where: {
+            id: messageId,
+            conversationId,
+            senderId: userId,
+          },
+        })
+
+        if (!message) {
+          return socket.emit('error', { message: 'Message not found or access denied' })
+        }
+
+        // Delete the message
+        await db.message.delete({
+          where: { id: messageId },
+        })
+
+        const payload = {
+          messageId,
+          conversationId,
+          deletedBy: userId,
+        }
+
+        // Broadcast to the conversation room including sender
+        const roomName = `conversation_${conversationId}`
+        io.in(roomName).emit('message:delete', payload)
+
+        // Confirm to the sender
+        socket.emit('message:delete:success', payload)
+
+        console.log(
+          `Message ${messageId} deleted by user ${userId} in conversation ${conversationId}`
+        )
+      } catch (error) {
+        console.error('Socket message delete error:', error)
+        socket.emit('error', { message: 'Failed to delete message' })
+      }
+    })
+
+    // Handle message delete for specific user
+    socket.on('message:delete:for:user', async ({ messageId, conversationId, targetUserId }) => {
+      try {
+        // Verify the message exists and belongs to the user
+        const message = await db.message.findFirst({
+          where: {
+            id: messageId,
+            conversationId,
+            senderId: userId,
+          },
+        })
+
+        if (!message) {
+          return socket.emit('error', { message: 'Message not found or access denied' })
+        }
+
+        // Create or update message user state
+        await db.messageUserState.upsert({
+          where: {
+            messageId_userId: {
+              messageId,
+              userId: targetUserId,
+            },
+          },
+          create: {
+            messageId,
+            userId: targetUserId,
+            isDeletedForUser: true,
+          },
+          update: {
+            isDeletedForUser: true,
+          },
+        })
+
+        const payload = {
+          messageId,
+          conversationId,
+          userId: targetUserId,
+          deletedBy: userId,
+        }
+
+        // Notify the specific user
+        io.to(`user_${targetUserId}`).emit('message:delete:for:receiver', payload)
+
+        // Confirm to the sender
+        socket.emit('message:delete:for:user:success', payload)
+
+        console.log(`Message ${messageId} deleted for user ${targetUserId} by user ${userId}`)
+      } catch (error) {
+        console.error('Socket message delete for user error:', error)
+        socket.emit('error', { message: 'Failed to delete message for user' })
+      }
+    })
+
     // Typing indicator
-    socket.on('typing', ({ conversationId, isTyping }) => {
-      socket.broadcast.emit('user_typing', { conversationId, userId, isTyping })
+    socket.on('typing:start', ({ conversationId }) => {
+      const roomName = `conversation_${conversationId}`
+      socket.to(roomName).emit('typing:update', {
+        conversationId,
+        userId,
+        isTyping: true,
+      })
+    })
+
+    socket.on('typing:stop', ({ conversationId }) => {
+      const roomName = `conversation_${conversationId}`
+      socket.to(roomName).emit('typing:update', {
+        conversationId,
+        userId,
+        isTyping: false,
+      })
     })
 
     // Mark messages as read
-    socket.on('read_messages', async ({ conversationId }) => {
+    socket.on('message:read', async ({ conversationId }) => {
       try {
         await db.message.updateMany({
           where: {
@@ -135,7 +328,8 @@ export const setupSocketHandlers = (io: Server) => {
           data: { isRead: true },
         })
 
-        socket.broadcast.emit('messages_read', { conversationId, userId })
+        const roomName = `conversation_${conversationId}`
+        socket.to(roomName).emit('message:read:update', { conversationId, userId })
       } catch (error) {
         console.error('Error marking messages as read:', error)
         socket.emit('error', { message: 'Failed to mark messages as read' })
@@ -146,7 +340,7 @@ export const setupSocketHandlers = (io: Server) => {
     socket.on('disconnect', () => {
       console.log(`User ${userId} disconnected: ${socket.id}`)
       socket.leave(`user_${userId}`)
-      io.emit('user_status', { userId, status: 'offline' })
+      io.emit('user:offline', { userId })
     })
   })
 
