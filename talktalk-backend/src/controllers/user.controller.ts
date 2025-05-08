@@ -24,7 +24,7 @@ import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
 import { sendEmail } from '@/services/mailer.service'
 
 import { comparePasswords, hashPassword } from '@/lib/bcrypt'
-import { ConversationParticipant, FriendRequest, User } from '@/types/prisma.types'
+import { ConversationParticipant, FriendRequest, MessageType, User } from '@/types/prisma.types'
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
   try {
@@ -640,6 +640,7 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
           content: `${userName ? userName.name : 'A user'} has left the group`,
           senderId: userId,
           conversationId: convId,
+          type: MessageType.SYSTEM,
         },
       })
     }
