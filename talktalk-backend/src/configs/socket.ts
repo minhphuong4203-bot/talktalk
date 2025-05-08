@@ -180,7 +180,7 @@ export const setupSocketHandlers = (io: Server) => {
         console.log(`Broadcasting to ${participants.length} participants`)
 
         // Broadcast to all participants directly
-        participants.forEach(participant => {
+        participants.forEach((participant: { userId: number }) => {
           io.to(`user_${participant.userId}`).emit('message:unsend', payload)
         })
 

@@ -58,6 +58,7 @@ export interface Message {
   content: string
   senderId: number
   conversationId: number
+  type: MessageType
   likeCount: number
   isRead: boolean
   mediaAttachments?: MessageAttachment[]
@@ -107,4 +108,13 @@ export interface FriendRequest {
   createdAt: Date
   sender?: User
   receiver?: User
+}
+
+export enum MessageType {
+  TEXT = 'TEXT',
+  IMAGE = 'IMAGE',
+  VIDEO = 'VIDEO',
+  AUDIO = 'AUDIO',
+  FILE = 'FILE',
+  SYSTEM = 'SYSTEM',
 }

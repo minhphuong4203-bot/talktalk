@@ -4,7 +4,7 @@ import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, formatMessageTime } from '@/lib/utils'
 import { useReplyStore } from '@/stores/replyStore'
-import { Message, User } from '@/types'
+import { Message, MessageType, User } from '@/types'
 import { ForwardIcon, LogOut } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
@@ -38,18 +38,6 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
     }
   }
 
-  // Helper function to check if a message is a system message (like "User left the group")
-  const isSystemMessage = (message: Message): boolean => {
-    return (
-      message.content.includes('has left the group') ||
-      message.content.includes('has joined the group') || 
-      message.content.includes('now a member of') ||
-      message.content.includes('was added to the conversation') || 
-      message.content.includes('is now a admin of the conversation') ||
-      message.content.includes('was removed from the conversation by') || 
-      message.content.includes('updated the group name and avatar')
-    )
-  }
 
   return (
     <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
@@ -64,7 +52,7 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
             const isCurrentUserMessage = message.senderId === user.id
             
             // If it's a system message, render it differently
-            if (isSystemMessage(message)) {
+            if (message.type === MessageType.SYSTEM) {
               return (
                 <div 
                   key={uniqueKey} 

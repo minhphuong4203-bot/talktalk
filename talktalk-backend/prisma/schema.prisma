@@ -61,6 +61,7 @@ model Message {
   content           String
   senderId          Int
   conversationId    Int
+  type              MessageType         @default(TEXT)
   likeCount         Int                 @default(0)
   isRead            Boolean             @default(false)
   mediaAttachments  MessageAttachment[]
@@ -128,4 +129,13 @@ enum FriendRequestStatus {
   PENDING
   ACCEPTED
   REJECTED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  FILE
+  SYSTEM
 }

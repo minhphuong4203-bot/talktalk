@@ -164,12 +164,7 @@ Dựa trên `Prisma schema` được cung cấp và các tính năng tiêu chu�
     *   `message:unsend` (Client -> Server khi thu hồi tin nhắn)
     *   `message:update` (Server -> Client(s) cho edit/delete/like)
     *   `message:error` (Server -> Client khi có lỗi gửi/xử lý tin nhắn)
-
-*   **Tệp đính kèm (Attachments):**
-    *   `attachment:progress` (Server -> Client thông báo tiến độ tải lên)
-    *   `attachment:complete` (Server -> Client khi tệp đã được xử lý xong)
-    *   `attachment:error` (Server -> Client khi có lỗi xử lý tệp đính kèm)
-
+    
 *   **Chỉ báo đang gõ (Typing Indicators):**
     *   `typing:start` (Client -> Server)
     *   `typing:stop` (Client -> Server)
