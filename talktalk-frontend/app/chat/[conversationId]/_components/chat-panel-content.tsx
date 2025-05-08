@@ -3,7 +3,8 @@
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, formatMessageTime } from '@/lib/utils'
-import { Message, User } from '@/types'
+import { useReplyStore } from '@/stores/replyStore'
+import { Message, MessageType, User } from '@/types'
 import { ForwardIcon, LogOut } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
@@ -15,12 +16,11 @@ interface ChatPanelContentProps {
   messages: Message[]
   isTyping: boolean
   user: User
-  replyTo: Message | null
-  onReplyClick: (message: Message | null) => void
   conversationId: number
 }
 
-export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyClick, conversationId }: ChatPanelContentProps) {
+export function ChatPanelContent({ messages, isTyping, user, conversationId }: ChatPanelContentProps) {
+  const { replyTo } = useReplyStore()
   const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
@@ -38,18 +38,6 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
     }
   }
 
-  // Helper function to check if a message is a system message (like "User left the group")
-  const isSystemMessage = (message: Message): boolean => {
-    return (
-      message.content.includes('has left the group') ||
-      message.content.includes('has joined the group') || 
-      message.content.includes('now a member of') ||
-      message.content.includes('was added to the conversation') || 
-      message.content.includes('is now a admin of the conversation') ||
-      message.content.includes('was removed from the conversation by') || 
-      message.content.includes('updated the group name and avatar')
-    )
-  }
 
   return (
     <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
@@ -64,7 +52,7 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
             const isCurrentUserMessage = message.senderId === user.id
             
             // If it's a system message, render it differently
-            if (isSystemMessage(message)) {
+            if (message.type === MessageType.SYSTEM) {
               return (
                 <div 
                   key={uniqueKey} 
@@ -112,7 +100,7 @@ export function ChatPanelContent({ messages, isTyping, user, replyTo, onReplyCli
                       isCurrentUserMessage ? 'mr-1 order-first' : 'ml-1 order-last'
                     )}
                   >
-                    <ReplyButton message={message} onReplyClick={onReplyClick} />
+                    <ReplyButton message={message} />
                   </div>
 
                   {isCurrentUserMessage && (

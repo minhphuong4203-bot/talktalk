@@ -24,6 +24,7 @@ import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
 import { sendEmail } from '@/services/mailer.service'
 
 import { comparePasswords, hashPassword } from '@/lib/bcrypt'
+import { ConversationParticipant, FriendRequest, User } from '@/types/prisma.types'
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
   try {
@@ -521,14 +522,16 @@ export const getFriends = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    // Map the results to get a clean list of friends
-    const friends = acceptedFriendRequests.map(request => {
-      // If the current user is the sender, return the receiver as the friend
-      // Otherwise, return the sender as the friend
+    const friends = acceptedFriendRequests.map((request: FriendRequest) => {
       return request.senderId === userId ? request.receiver : request.sender
     })
 
-    sendSuccessResponse(res, friends)
+    const uniqueFriends = friends.filter(
+      (friend: User, index: number, self: User[]) =>
+        index === self.findIndex((f: User) => f.id === friend.id)
+    )
+
+    sendSuccessResponse(res, uniqueFriends)
   } catch (error) {
     console.error('Get friends error:', error)
     sendErrorResponse(res, 'Failed to get friends')
@@ -563,7 +566,9 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
     }
 
     // Check if user is a participant in the conversation
-    const isParticipant = conversation.participants.some(p => p.userId === userId)
+    const isParticipant = conversation.participants.some(
+      (p: ConversationParticipant) => p.userId === userId
+    )
     if (!isParticipant) {
       return sendBadRequestResponse(res, 'You are not a member of this conversation')
     }
@@ -573,7 +578,9 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
       // If the user is the owner, check if there are other participants
       if (conversation.participants.length > 1) {
         // Find another participant to make owner
-        const newOwner = conversation.participants.find(p => p.userId !== userId)
+        const newOwner = conversation.participants.find(
+          (p: ConversationParticipant) => p.userId !== userId
+        )
 
         if (newOwner) {
           // Make another participant the owner before leaving

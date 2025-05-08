@@ -18,6 +18,7 @@ import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react'
 import { ReplyPreview } from './reply-preview'
+import { useReplyStore } from '@/stores/replyStore'
 
 const formSchema = z.object({
   content: z.string(),
@@ -34,17 +35,14 @@ type MessageFormProps = {
     replyToId?: number
     mediaAttachments?: MessageAttachmentType[]
   }) => void
-  replyTo: Message | null
-  setReplyTo: (message: Message | null) => void
 }
 
 export function MessageForm({
   onInputChange,
   conversationId,
   handleSendMessage,
-  replyTo,
-  setReplyTo,
 }: MessageFormProps) {
+  const { replyTo, clearReplyTo } = useReplyStore()
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
@@ -147,7 +145,7 @@ export function MessageForm({
       })
 
       // Reset the reply state after sending
-      setReplyTo(null)
+      clearReplyTo()
       form.reset()
       setFiles([])
     } catch (error) {
@@ -181,7 +179,7 @@ export function MessageForm({
       {replyTo && (
         <ReplyPreview 
           replyTo={replyTo}
-          onClearReply={() => setReplyTo(null)}
+          onClearReply={clearReplyTo}
         />
       )}
 

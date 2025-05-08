@@ -1,19 +1,20 @@
-import { Request, Response } from 'express'
 import { db } from '@/lib/db'
+import {
+  forwardMessageSchema,
+  MediaAttachment,
+  replyMessageSchema,
+  sendMessageSchema,
+} from '@/schemas/message.schema'
+import { uploadFileToS3 } from '@/services/s3.service'
 import { CustomRequest } from '@/types/auth.type'
+import { MessageType, ConversationParticipant } from '@/types/prisma.types'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
-import {
-  MediaAttachment,
-  sendMessageSchema,
-  forwardMessageSchema,
-  replyMessageSchema,
-} from '@/schemas/message.schema'
-import { uploadFileToS3 } from '@/services/s3.service'
+import { Response } from 'express'
 
 /**
  * Helper function to get all recipients (non-sender participants) of a message in a conversation
@@ -23,7 +24,7 @@ async function getMessageRecipients(conversationId: number, senderId: number) {
     where: {
       conversationId,
       userId: {
-        not: senderId, // Exclude the sender
+        not: senderId,
       },
     },
     include: {
@@ -37,7 +38,7 @@ async function getMessageRecipients(conversationId: number, senderId: number) {
     },
   })
 
-  return participants.map(p => p.user)
+  return participants.map((p: ConversationParticipant) => p.user)
 }
 
 export const getMessagesByConversationId = async (req: CustomRequest, res: Response) => {
@@ -318,13 +319,21 @@ export const forwardMessage = async (req: CustomRequest, res: Response) => {
     if (originalMessage.mediaAttachments && originalMessage.mediaAttachments.length > 0) {
       mediaAttachmentsData = {
         createMany: {
-          data: originalMessage.mediaAttachments.map(attachment => ({
-            url: attachment.url,
-            fileName: attachment.fileName,
-            fileType: attachment.fileType,
-            fileSize: attachment.fileSize,
-            thumbnailUrl: attachment.thumbnailUrl,
-          })),
+          data: originalMessage.mediaAttachments.map(
+            (attachment: {
+              url: string
+              fileName?: string | null
+              fileType?: string | null
+              fileSize?: number | null
+              thumbnailUrl?: string | null
+            }) => ({
+              url: attachment.url,
+              fileName: attachment.fileName,
+              fileType: attachment.fileType,
+              fileSize: attachment.fileSize,
+              thumbnailUrl: attachment.thumbnailUrl,
+            })
+          ),
         },
       }
     }
@@ -466,7 +475,7 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       }
 
       // Broadcast to all participants directly
-      participants.forEach(participant => {
+      participants.forEach((participant: { userId: number }) => {
         io.to(`user_${participant.userId}`).emit('message:delete', payload)
       })
 
@@ -572,6 +581,7 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
         deletedAt: now,
         content: 'This message has been unsent', // Replace the content
         updatedAt: now, // Also update the updatedAt timestamp
+        type: MessageType.SYSTEM,
       },
     })
 
@@ -592,7 +602,7 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
       }
 
       // Broadcast to all participants directly
-      participants.forEach(participant => {
+      participants.forEach((participant: { userId: number }) => {
         io.to(`user_${participant.userId}`).emit('message:unsend', payload)
       })
 

@@ -8,6 +8,7 @@ import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
 import { useAuthStore } from '@/stores/authStore'
+import { useReplyStore } from '@/stores/replyStore'
 import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
 import { useEffect, useState, useRef } from 'react'
 import { toast } from 'sonner'
@@ -38,6 +39,9 @@ export function ChatPanel({
 }: ChatPanelProps) {
   // Initialize auth store with accessToken
   const setAccessToken = useAuthStore(state => state.setAccessToken)
+  
+  // Get reply store functions
+  const { replyTo, clearReplyTo } = useReplyStore()
 
   // Set the access token in the store when component mounts or token changes
   useEffect(() => {
@@ -48,7 +52,6 @@ export function ChatPanel({
   const { socket, isConnected } = useSocket()
   const messageInProgress = useRef(false)
   const [hasInitialized, setHasInitialized] = useState(false)
-  const [replyTo, setReplyTo] = useState<Message | null>(null)
 
   // Initialize chat events (messages, typing indicators, etc.)
   const { messages, isTyping, initializeMessages, addMessage } = useChatEvents({
@@ -119,7 +122,7 @@ export function ChatPanel({
 
       // Clear reply after sending
       if (replyToId) {
-        setReplyTo(null)
+        clearReplyTo()
       }
 
       if (!result) {
@@ -149,8 +152,6 @@ export function ChatPanel({
           isTyping={isTyping}
           user={user}
           conversationId={conversationId}
-          replyTo={replyTo}
-          onReplyClick={setReplyTo}
         />
       </div>
 
@@ -159,8 +160,6 @@ export function ChatPanel({
           onInputChange={handleInputChange}
           handleSendMessage={handleSendMessage}
           conversationId={Number(conversationId)}
-          replyTo={replyTo}
-          setReplyTo={setReplyTo}
         />
       </div>
     </div>

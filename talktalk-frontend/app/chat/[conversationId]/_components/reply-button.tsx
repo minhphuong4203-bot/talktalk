@@ -1,17 +1,19 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
+import { useReplyStore } from '@/stores/replyStore'
 import { Message } from '@/types'
 import { MessageSquareQuote } from 'lucide-react'
 
 interface ReplyButtonProps {
   message: Message
-  onReplyClick: (message: Message | null) => void
 }
 
-export function ReplyButton({ message, onReplyClick }: ReplyButtonProps) {
+export function ReplyButton({ message }: ReplyButtonProps) {
+  const { setReplyTo } = useReplyStore()
+
   const handleReply = () => {
-    onReplyClick(message)
+    setReplyTo(message)
   }
 
   return (
