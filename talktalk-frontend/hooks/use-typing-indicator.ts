@@ -31,17 +31,15 @@ export function useTypingIndicator({
     }
 
     // Send typing indicator (true)
-    socket.emit('typing', {
+    socket.emit('typing:start', {
       conversationId,
-      isTyping: true,
     })
 
     // Automatically set typing status to false after delay
     typingTimeoutRef.current = setTimeout(() => {
       if (socket && socket.connected) {
-        socket.emit('typing', {
+        socket.emit('typing:stop', {
           conversationId,
-          isTyping: false,
         })
       }
     }, 2000)
@@ -58,9 +56,8 @@ export function useTypingIndicator({
       
       // Send typing indicator (false)
       if (socket.connected && conversationId) {
-        socket.emit('typing', {
+        socket.emit('typing:stop', {
           conversationId,
-          isTyping: false,
         })
       }
     }

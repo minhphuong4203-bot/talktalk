@@ -13,9 +13,10 @@ interface ChatPanelContentProps {
   messages: Message[]
   isTyping: boolean
   user: User
+  conversationId: number
 }
 
-export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentProps) {
+export function ChatPanelContent({ messages, isTyping, user, conversationId }: ChatPanelContentProps) {
   return (
     <ScrollArea className='h-full p-4'>
       {messages.length === 0 ? (
@@ -57,6 +58,7 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                         messageId={message.id}
                         isDeleted={message.isDeleted || false}
                         isSender={true}
+                        conversationId={conversationId}
                       />
                     </div>
                   )}
@@ -72,6 +74,7 @@ export function ChatPanelContent({ messages, isTyping, user }: ChatPanelContentP
                         messageId={message.id}
                         isDeleted={message.isDeleted || false}
                         isSender={false}
+                        conversationId={conversationId}
                       />
                     </div>
                   )}

@@ -24,7 +24,7 @@ export function useMessageReadStatus({
     const convoId = targetConversationId || conversationId
     if (!socket?.connected || !isConnected || !convoId) return
     
-    socket.emit('read_messages', { conversationId: convoId })
+    socket.emit('message:read', { conversationId: convoId })
   }
 
   // Auto-mark messages as read when entering a conversation

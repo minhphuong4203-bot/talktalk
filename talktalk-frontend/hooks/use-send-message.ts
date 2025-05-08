@@ -37,7 +37,7 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
       // Create handlers outside of event attachment so we can properly remove them
       const handleMessageSent = (message: Message) => {
         clearTimeout(timeoutId)
-        socket.off('message_sent', handleMessageSent)
+        socket.off('message:receive', handleMessageSent)
         socket.off('error', handleError)
         setIsLoading(false)
         if (onSendMessage) onSendMessage(message)
@@ -46,7 +46,7 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
 
       const handleError = (err: { message: string }) => {
         clearTimeout(timeoutId)
-        socket.off('message_sent', handleMessageSent)
+        socket.off('message:receive', handleMessageSent)
         socket.off('error', handleError)
         setIsLoading(false)
         setError(err.message)
@@ -56,7 +56,7 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
 
       // Set a timeout to prevent hanging if no response comes back
       const timeoutId = setTimeout(() => {
-        socket.off('message_sent', handleMessageSent)
+        socket.off('message:receive', handleMessageSent)
         socket.off('error', handleError)
         setIsLoading(false)
         setError('Message sending timed out')
@@ -65,11 +65,11 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
       }, 10000)
 
       // Attach our handlers
-      socket.on('message_sent', handleMessageSent)
+      socket.on('message:receive', handleMessageSent)
       socket.on('error', handleError)
 
       // Send the message
-      socket.emit('send_message', params)
+      socket.emit('message:send', params)
     })
   }
 

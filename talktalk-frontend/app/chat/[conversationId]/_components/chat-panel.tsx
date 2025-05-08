@@ -7,6 +7,7 @@ import { useChatEvents } from '@/hooks/use-chat-events'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
 import { useTypingIndicator } from '@/hooks/use-typing-indicator'
+import { useAuthStore } from '@/stores/authStore'
 import { Conversation, MessageAttachmentType, MessagesResponse, User } from '@/types'
 import { useEffect, useState, useRef } from 'react'
 import { toast } from 'sonner'
@@ -35,7 +36,16 @@ export function ChatPanel({
   listMessages,
   accessToken,
 }: ChatPanelProps) {
-  const { socket, isConnected } = useSocket({ accessToken })
+  // Initialize auth store with accessToken
+  const setAccessToken = useAuthStore(state => state.setAccessToken)
+  
+  // Set the access token in the store when component mounts or token changes
+  useEffect(() => {
+    setAccessToken(accessToken)
+  }, [accessToken, setAccessToken])
+  
+  // Get socket connection that will now use the token from the auth store
+  const { socket, isConnected } = useSocket()
   const messageInProgress = useRef(false)
   const [hasInitialized, setHasInitialized] = useState(false)
 
@@ -126,7 +136,12 @@ export function ChatPanel({
       />
 
       <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent messages={messages} isTyping={isTyping} user={user} />
+        <ChatPanelContent 
+          messages={messages} 
+          isTyping={isTyping} 
+          user={user} 
+          conversationId={conversationId}
+        />
       </div>
 
       <div className='shrink-0'>

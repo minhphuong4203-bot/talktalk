@@ -27,6 +27,9 @@ const io = new Server(server, {
   },
 })
 
+// Make io instance available to our routes
+app.set('io', io)
+
 // Express CORS middleware
 app.use(
   cors({
