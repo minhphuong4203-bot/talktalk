@@ -1,6 +1,14 @@
 import { Request, Response } from 'express'
 
 import { db } from '@/lib/db'
+import {
+  customEmailRequestSchema,
+  customOTPRequestSchema,
+  customResetPasswordRequestSchema,
+  friendRequestStatusSchema,
+  phoneNumberSchema,
+  sendFriendRequestSchema,
+} from '@/schemas/user.schema'
 import { CustomRequest } from '@/types/auth.type'
 import {
   sendBadRequestResponse,
@@ -10,21 +18,13 @@ import {
   sendUnauthorizedResponse,
   sendValidationError,
 } from '@/utils/apiResponse'
-import {
-  customEmailRequestSchema,
-  customOTPRequestSchema,
-  customResetPasswordRequestSchema,
-  friendRequestStatusSchema,
-  phoneNumberSchema,
-  sendFriendRequestSchema,
-} from '@/schemas/user.schema'
 
-import { uploadFileToS3 } from '@/services/s3.service'
-import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
 import { sendEmail } from '@/services/mailer.service'
+import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
+import { uploadFileToS3 } from '@/services/s3.service'
 
 import { comparePasswords, hashPassword } from '@/lib/bcrypt'
-import { ConversationParticipant, FriendRequest, MessageType, User } from '@/types/prisma.types'
+import { MessageType } from '@/types/prisma.types'
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
   try {
@@ -284,6 +284,7 @@ export const deleteFriendRequest = async (req: CustomRequest, res: Response) => 
       return sendUnauthorizedResponse(res)
     }
 
+    // Check if the user is either the sender or receiver of the request
     const friendRequest = await db.friendRequest.findUnique({
       where: { id: parseInt(requestId) },
     })
@@ -292,7 +293,6 @@ export const deleteFriendRequest = async (req: CustomRequest, res: Response) => 
       return sendBadRequestResponse(res, 'Friend request not found')
     }
 
-    // Check if the user is either the sender or receiver of the request
     if (friendRequest.senderId !== userId && friendRequest.receiverId !== userId) {
       return sendBadRequestResponse(res, 'Unauthorized to delete this request', 403)
     }
@@ -522,13 +522,13 @@ export const getFriends = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    const friends = acceptedFriendRequests.map((request: FriendRequest) => {
+    const friends = acceptedFriendRequests.map(request => {
+      // Use type assertion to align Prisma types with our custom types
       return request.senderId === userId ? request.receiver : request.sender
     })
 
     const uniqueFriends = friends.filter(
-      (friend: User, index: number, self: User[]) =>
-        index === self.findIndex((f: User) => f.id === friend.id)
+      (friend, index, self) => index === self.findIndex(f => f.id === friend.id)
     )
 
     sendSuccessResponse(res, uniqueFriends)
@@ -566,9 +566,7 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
     }
 
     // Check if user is a participant in the conversation
-    const isParticipant = conversation.participants.some(
-      (p: ConversationParticipant) => p.userId === userId
-    )
+    const isParticipant = conversation.participants.some(p => p.userId === userId)
     if (!isParticipant) {
       return sendBadRequestResponse(res, 'You are not a member of this conversation')
     }
@@ -578,9 +576,7 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
       // If the user is the owner, check if there are other participants
       if (conversation.participants.length > 1) {
         // Find another participant to make owner
-        const newOwner = conversation.participants.find(
-          (p: ConversationParticipant) => p.userId !== userId
-        )
+        const newOwner = conversation.participants.find(p => p.userId !== userId)
 
         if (newOwner) {
           // Make another participant the owner before leaving

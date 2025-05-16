@@ -7,7 +7,7 @@ import {
 } from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
 import { CustomRequest } from '@/types/auth.type'
-import { MessageType, ConversationParticipant } from '@/types/prisma.types'
+import { MessageType } from '@/types/prisma.types'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
@@ -38,7 +38,7 @@ async function getMessageRecipients(conversationId: number, senderId: number) {
     },
   })
 
-  return participants.map((p: ConversationParticipant) => p.user)
+  return participants.map(p => p.user)
 }
 
 export const getMessagesByConversationId = async (req: CustomRequest, res: Response) => {

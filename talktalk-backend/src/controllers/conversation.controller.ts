@@ -128,16 +128,14 @@ export const getMyConversations = async (req: CustomRequest, res: Response) => {
     })
 
     // Format conversations to display correct name and avatar for single chats
-    const formattedConversations = conversations.map((conversation: Conversation) => {
+    const formattedConversations = conversations.map(conversation => {
       // If it's a group chat, keep data as is
       if (conversation.isGroup) {
         return conversation
       }
 
       // For single chats, find the other participant (not current user)
-      const otherParticipant = conversation.participants?.find(
-        (p: ConversationParticipant) => p.userId !== userId
-      )?.user
+      const otherParticipant = conversation.participants?.find(p => p.userId !== userId)?.user
 
       if (otherParticipant) {
         // Create a new conversation object with the other participant's info
@@ -245,9 +243,7 @@ export const getConversationById = async (req: CustomRequest, res: Response) => 
     // For non-group chats, set name and avatar to the other participant's details
     if (!conversation.isGroup) {
       // Find the other participant (not the current user)
-      const otherParticipant = conversation.participants.find(
-        (p: ConversationParticipant) => p.userId !== userId
-      )?.user
+      const otherParticipant = conversation.participants.find(p => p.userId !== userId)?.user
 
       if (otherParticipant) {
         // Update conversation with recipient info
@@ -346,7 +342,7 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
 
     // Check if the requesting user is a participant in the conversation
     const requestingUserParticipant = conversation.participants.find(
-      (participant: ConversationParticipant) => participant.userId === userId
+      participant => participant.userId === userId
     )
 
     if (!requestingUserParticipant) {
@@ -374,7 +370,7 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
 
     // Check if the user is already a participant
     const isAlreadyParticipant = conversation.participants.some(
-      (participant: ConversationParticipant) => participant.userId === userIdToAdd
+      participant => participant.userId === userIdToAdd
     )
 
     if (isAlreadyParticipant) {
@@ -452,7 +448,7 @@ export const removeUserFromGroup = async (req: CustomRequest, res: Response) => 
 
     // Check if the requesting user is a participant in the conversation
     const requestingUserParticipant = conversation.participants.find(
-      (participant: ConversationParticipant) => participant.userId === userId
+      participant => participant.userId === userId
     )
 
     if (!requestingUserParticipant) {
@@ -475,7 +471,7 @@ export const removeUserFromGroup = async (req: CustomRequest, res: Response) => 
 
     // Check if the user to remove exists in the conversation
     const userToRemoveParticipant = conversation.participants.find(
-      (participant: ConversationParticipant) => participant.userId === userIdToRemove
+      participant => participant.userId === userIdToRemove
     )
 
     if (!userToRemoveParticipant) {
@@ -532,15 +528,14 @@ export const removeUserFromGroup = async (req: CustomRequest, res: Response) => 
     // If the owner is leaving, transfer ownership to another participant if any remain
     if (userIdToRemove === conversation.ownerId) {
       const remainingParticipants = conversation.participants.filter(
-        (participant: ConversationParticipant) => participant.userId !== userIdToRemove
+        participant => participant.userId !== userIdToRemove
       )
 
       if (remainingParticipants.length > 0) {
         // Find an admin to promote first, or default to the first remaining member
         const newOwner =
-          remainingParticipants.find(
-            (p: ConversationParticipant) => p.role === ParticipantRole.ADMIN
-          ) || remainingParticipants[0]
+          remainingParticipants.find(p => p.role === ParticipantRole.ADMIN) ||
+          remainingParticipants[0]
 
         // Update conversation with new owner
         await db.conversation.update({
@@ -625,7 +620,7 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
 
     // Check if the requesting user is a participant in the conversation
     const requestingUserParticipant = conversation.participants.find(
-      (participant: ConversationParticipant) => participant.userId === userId
+      participant => participant.userId === userId
     )
 
     if (!requestingUserParticipant) {
@@ -640,7 +635,7 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
 
     // Check if the target user exists in the conversation
     const targetUserParticipant = conversation.participants.find(
-      (participant: ConversationParticipant) => participant.userId === targetUserId
+      participant => participant.userId === targetUserId
     )
 
     if (!targetUserParticipant) {
