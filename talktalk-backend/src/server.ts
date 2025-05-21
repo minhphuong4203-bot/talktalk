@@ -27,6 +27,9 @@ const io = new Server(server, {
   },
 })
 
+// Make io instance available to our routes
+app.set('io', io)
+
 // Express CORS middleware
 app.use(
   cors({
@@ -57,7 +60,7 @@ setupSocketHandlers(io)
 app.get('/health', (req, res) => res.status(200).json({ message: 'Server is running' }))
 
 const HOST = process.env.HOST || 'localhost'
-const PORT = process.env.PORT || 5000
+const PORT = process.env.PORT || 4000
 
 server.listen(PORT, () => {
   console.log(`Server running on http://${HOST}:${PORT}`)

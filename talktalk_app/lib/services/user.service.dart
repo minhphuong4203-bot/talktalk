@@ -224,6 +224,7 @@ class UserService {
     );
   }
 
+
   Future<void> createConversation(int receiveId) async {
     final token = await _authService.getAccessToken();
     final response = await http.post(
@@ -243,10 +244,11 @@ class UserService {
     // Nếu bạn có chức năng làm mới dữ liệu như revalidateTag('/chat'), có thể trigger ở đây
   }
 
+
   Future<List<dynamic>> getConversations() async {
     final token = await _authService.getAccessToken();
     final response = await http.get(
-      Uri.parse('$_baseUrl/conversations/me'),
+      Uri.parse('$_baseUrl/conversations'),
       headers: {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json',
@@ -263,4 +265,48 @@ class UserService {
       );
     }
   }
+
+  // Future<void> updateProfilePicture(File imageFile) async {
+  //   final token = await _authService.getAccessToken();
+  //   final url = Uri.parse('$_baseUrl/users/profile-picture');
+
+  //   var request =
+  //       http.MultipartRequest('PATCH', url)
+  //         ..headers['Authorization'] = 'Bearer $token'
+  //         ..files.add(
+  //           await http.MultipartFile.fromPath(
+  //             'file',
+  //             imageFile.path,
+  //             contentType: MediaType('image', 'jpeg'), // hoặc png
+  //           ),
+  //         );
+
+  //   final response = await request.send();
+  //   if (response.statusCode != 200) {
+  //     throw 'Cập nhật ảnh đại diện thất bại';
+  //   }
+  // }
+
+
+  // Get list of friends
+  Future<List<Map<String, dynamic>>> getFriends() async {
+    final token = await _authService.getAccessToken();
+
+    final response = await http.get(
+      Uri.parse('$_baseUrl/users/friends/me'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    final json = jsonDecode(response.body);
+
+    if (response.statusCode == 200) {
+      final List<dynamic> friendsData = json['data'] as List<dynamic>;
+      return friendsData
+          .map((friend) => Map<String, dynamic>.from(friend))
+          .toList();
+    } else {
+      throw Exception(json['message'] ?? 'Failed to load friends');
+    }
+  }
+
 }

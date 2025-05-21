@@ -29,6 +29,19 @@ const forwardMessageSchema = z.object({
   }),
 })
 
+const replyMessageSchema = z.object({
+  conversationId: z.number({
+    required_error: 'Conversation ID is required',
+    invalid_type_error: 'Conversation ID must be a number',
+  }),
+  content: z.string().min(1, 'Message content cannot be empty'),
+  replyToId: z.number({
+    required_error: 'Reply To ID is required',
+    invalid_type_error: 'Reply To ID must be a number',
+  }),
+  mediaAttachments: z.array(mediaAttachmentSchema).optional(),
+})
+
 type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
 type SendMessage = z.infer<typeof sendMessageSchema>
 type ForwardMessage = z.infer<typeof forwardMessageSchema>
@@ -37,6 +50,7 @@ export {
   sendMessageSchema,
   mediaAttachmentSchema,
   forwardMessageSchema,
+  replyMessageSchema,
   MediaAttachment,
   SendMessage,
   ForwardMessage,

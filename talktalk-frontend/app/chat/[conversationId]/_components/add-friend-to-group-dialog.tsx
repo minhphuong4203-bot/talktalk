@@ -56,12 +56,17 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
           participant => participant.userId
         )
         
-        // Filter out friends who are already participants
+        // Filter out friends who are already participants and ensure unique IDs
         const availableFriends = friendsResponse.data.filter(
           friend => !participantIds.includes(friend.id)
         )
         
-        setFriends(availableFriends)
+        // Create a Map to remove any potential duplicates by ID
+        const uniqueFriends = Array.from(
+          new Map(availableFriends.map(friend => [friend.id, friend])).values()
+        )
+        
+        setFriends(uniqueFriends)
       }
     } catch (error) {
       console.error('Error fetching friends:', error)

@@ -8,15 +8,18 @@ class ConversationService {
   final AuthService _authService = AuthService();
 
   // Tạo cuộc trò chuyện mới với người dùng khác
+
   Future<Map<String, dynamic>?> createConversation(int receiveId) async {
     final token = await _authService.getAccessToken();
 
     final response = await http.post(
       Uri.parse('$_baseUrl/conversations/new'),
+
       headers: {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json',
       },
+
       body: jsonEncode({'receiveId': receiveId}),
     );
 
@@ -35,21 +38,31 @@ class ConversationService {
 
   // Lấy danh sách tất cả cuộc trò chuyện của người dùng hiện tại
   Future<List<dynamic>> getMyConversations() async {
-    final token = await _authService.getAccessToken();
+    try {
+      final token = await _authService.getAccessToken();
+      print('Using token: $token'); // Kiểm tra token
 
-    final response = await http.get(
-      Uri.parse('$_baseUrl/conversations/me'),
-      headers: {'Authorization': 'Bearer $token'},
-    );
-
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
-      return json['data'];
-    } else {
-      final json = jsonDecode(response.body);
-      throw Exception(
-        json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
+      final response = await http.get(
+        Uri.parse('$_baseUrl/conversations/me'),
+        headers: {'Authorization': 'Bearer $token'},
       );
+
+      print(
+        'Get conversations response: ${response.statusCode}, ${response.body}',
+      );
+
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body);
+        return json['data'] ?? [];
+      } else {
+        final json = jsonDecode(response.body);
+        throw Exception(
+          json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
+        );
+      }
+    } catch (e) {
+      print('Error getting conversations: $e');
+      throw Exception('Lỗi khi lấy danh sách cuộc trò chuyện: $e');
     }
   }
 
@@ -62,12 +75,190 @@ class ConversationService {
       headers: {'Authorization': 'Bearer $token'},
     );
 
-    final json = jsonDecode(response.body);
+    final jsonResponse = jsonDecode(response.body);
 
     if (response.statusCode == 200) {
-      return json['data'];
+      final data = Map<String, dynamic>.from(jsonResponse['data'] ?? {});
+
+      // Ensure the isGroup attribute is present
+      if (data['isGroup'] == null) {
+        // If not explicitly set, determine based on participant count or name
+        data['isGroup'] =
+            (data['participants'] as List?)!.length > 2 ||
+            (data['name'] != null && data['name'].toString().isNotEmpty);
+      }
+
+      return data;
     } else {
-      throw Exception('Failed to load conversation');
+      throw Exception(jsonResponse['message'] ?? 'Failed to get conversation');
+    }
+  }
+
+  // Create a new group conversation
+  Future<Map<String, dynamic>> createGroupConversation(
+    String name,
+    List<int> participantIds,
+  ) async {
+    final token = await _authService.getAccessToken();
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conversations/new'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'name': name,
+        'participantIds': participantIds,
+        'isGroup':
+            true, // Explicitly mark as group regardless of participant count
+      }),
+    );
+
+    print(
+      'Create group conversation response: ${response.statusCode}, ${response.body}',
+    );
+
+    if (response.statusCode == 200) {
+      final jsonResponse = jsonDecode(response.body);
+      return Map<String, dynamic>.from(jsonResponse['data'] ?? {});
+    } else {
+      final error = jsonDecode(response.body);
+      throw Exception(
+        error['message'] ?? 'Failed to create group conversation',
+      );
+    }
+  }
+
+  // Add a user to a group
+  Future<void> addUserToGroup(int conversationId, int userId) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conversations/group/add-user'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'conversationId': conversationId,
+        'userIdToAdd': userId,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final error = jsonDecode(response.body);
+      throw Exception(
+        error['error']['message'] ?? 'Failed to add user to group',
+      );
+    }
+  }
+
+  // Remove a user from a group
+  Future<void> removeUserFromGroup(int conversationId, int userId) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conversations/group/remove-user'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'conversationId': conversationId,
+        'userIdToRemove': userId,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final error = jsonDecode(response.body);
+      throw Exception(
+        error['error']['message'] ?? 'Failed to remove user from group',
+      );
+    }
+  }
+
+  // Change a user's role in a group
+  Future<void> changeUserRole(
+    int conversationId,
+    int userId,
+    String newRole,
+  ) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conversations/group/change-role'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'conversationId': conversationId,
+        'targetUserId': userId,
+        'newRole': newRole,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final error = jsonDecode(response.body);
+      throw Exception(
+        error['error']['message'] ?? 'Failed to change user role',
+      );
+    }
+  }
+
+  // Update group information (name and/or avatar)
+  Future<Map<String, dynamic>> updateGroupInfo(
+    int conversationId,
+    String name,
+    String? avatarFile,
+  ) async {
+    final token = await _authService.getAccessToken();
+
+    // Create multipart request for handling file upload
+    var request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$_baseUrl/conversations/group/update'),
+    );
+
+    // Add auth header
+    request.headers['Authorization'] = 'Bearer $token';
+
+    // Add conversation ID and name
+    request.fields['conversationId'] = conversationId.toString();
+    request.fields['name'] = name;
+
+    // Add file if provided
+    if (avatarFile != null) {
+      request.files.add(await http.MultipartFile.fromPath('file', avatarFile));
+    }
+
+    final response = await request.send();
+    final respStr = await response.stream.bytesToString();
+    final respJson = jsonDecode(respStr);
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        respJson['error']['message'] ?? 'Failed to update group info',
+      );
+    }
+
+    return respJson['data'];
+  }
+
+  // Delete a conversation/group
+  Future<void> deleteConversation(int conversationId) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.delete(
+      Uri.parse('$_baseUrl/conversations/$conversationId'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode != 200) {
+      final error = jsonDecode(response.body);
+      throw Exception(
+        error['error']['message'] ?? 'Failed to delete conversation',
+      );
     }
   }
 }

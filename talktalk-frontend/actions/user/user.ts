@@ -45,3 +45,17 @@ export async function getUserByPhone(phone: string) {
   const { payload } = await http.get<UserResponse>(`/users/phone/${phone}`)
   return payload
 }
+
+/**
+ * Leave a group conversation
+ * @param conversationId The ID of the conversation/group to leave
+ * @returns API response with success status
+ */
+export async function leaveGroup(conversationId: number) {
+  const { payload } = await http.post<{ success: boolean; message: string }>(
+    `/users/group/leave/${conversationId}`,
+    JSON.stringify({})
+  )
+  revalidateTag('/chat')
+  return payload
+}

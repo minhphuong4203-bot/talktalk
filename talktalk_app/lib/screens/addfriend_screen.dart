@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // Thêm dòng này ở đầu file
+import 'package:flutter/services.dart';
+import 'package:talktalk_app/services/conversatoin.service.dart';
 import '../services/user.service.dart';
 
 class AddFriendScreen extends StatefulWidget {
@@ -12,10 +13,14 @@ class AddFriendScreen extends StatefulWidget {
 
 class _AddFriendScreenState extends State<AddFriendScreen> {
   final TextEditingController _phoneController = TextEditingController();
+  final ConversationService _conversationService = ConversationService();
   final UserService _userService = UserService();
   Map<String, dynamic>? searchResult;
   bool isSending = false;
-  bool hasSentRequest = false;
+
+  // Adding relationship status enum
+  String? relationshipStatus; // Can be: null, 'sent', 'received', 'accepted'
+  int? friendRequestId; // Store the request ID when needed
 
   Future<void> searchFriend() async {
     final phone = _phoneController.text.trim();
@@ -30,9 +35,34 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
 
     try {
       final user = await _userService.getUserByPhone(phone);
+
+      // Check friend requests to determine status
+      final requests = await _userService.getFriendRequests();
+      String? status;
+      int? requestId;
+
+      // Look through requests to find any that involve this user
+      for (final request in requests) {
+        if (request['sender']['id'] == user['id']) {
+          // They sent you a request
+          status = 'received';
+          requestId = request['id'];
+          break;
+        } else if (request['receiver']['id'] == user['id']) {
+          // You sent them a request
+          status = 'sent';
+          requestId = request['id'];
+          break;
+        }
+      }
+
+      // If the user has the status "accepted", they're already a friend
+      // You might need to add logic to check for existing friends
+
       setState(() {
         searchResult = user;
-        hasSentRequest = false;
+        relationshipStatus = status;
+        friendRequestId = requestId;
       });
     } catch (e) {
       ScaffoldMessenger.of(
@@ -49,7 +79,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
       await _userService.sendFriendRequest(friendId);
       if (!mounted) return;
       setState(() {
-        hasSentRequest = true;
+        relationshipStatus = 'sent';
       });
       ScaffoldMessenger.of(
         context,
@@ -64,6 +94,115 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         isSending = false;
       });
     }
+  }
+
+  Future<void> acceptRequest() async {
+    if (friendRequestId == null || searchResult == null) return;
+
+    setState(() {
+      isSending = true;
+    });
+    try {
+      // First, accept the friend request
+      await _userService.changeFriendStatus(friendRequestId!, 'ACCEPTED');
+
+      // Then, create a conversation with the new friend
+      await _conversationService.createConversation(searchResult!['id']);
+
+      if (!mounted) return;
+      setState(() {
+        relationshipStatus = 'accepted';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã chấp nhận lời mời kết bạn')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+    } finally {
+      setState(() {
+        isSending = false;
+      });
+    }
+  }
+
+  Future<void> rejectRequest() async {
+    if (friendRequestId == null) return;
+
+    setState(() {
+      isSending = true;
+    });
+    try {
+      await _userService.deleteFriendRequest(friendRequestId!);
+      if (!mounted) return;
+      setState(() {
+        relationshipStatus = null;
+        friendRequestId = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã từ chối lời mời kết bạn')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+    } finally {
+      setState(() {
+        isSending = false;
+      });
+    }
+  }
+
+  Widget _buildActionButtons() {
+    if (searchResult == null) return const SizedBox.shrink();
+
+    // Case 1: No requests sent by either side
+    if (relationshipStatus == null) {
+      return ElevatedButton(
+        onPressed: isSending ? null : () => sendRequest(searchResult!['id']),
+        child: const Text('Kết bạn'),
+      );
+    }
+    // Case 2: You've already sent a request
+    else if (relationshipStatus == 'sent') {
+      return ElevatedButton(
+        onPressed: null,
+        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey),
+        child: const Text('Đã gửi'),
+      );
+    }
+    // Case 3: They sent you a request
+    else if (relationshipStatus == 'received') {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ElevatedButton(
+            onPressed: isSending ? null : () => acceptRequest(),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Chấp nhận'),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            onPressed: isSending ? null : () => rejectRequest(),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Từ chối'),
+          ),
+        ],
+      );
+    }
+    // Case 4: Already friends
+    else if (relationshipStatus == 'accepted') {
+      return ElevatedButton(
+        onPressed: null,
+        style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+        child: const Text('Đã là bạn bè'),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 
   @override
@@ -108,22 +247,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                 ),
                 title: Text(searchResult!['name']),
                 subtitle: Text(searchResult!['phoneNumber']),
-                trailing:
-                    hasSentRequest
-                        ? ElevatedButton(
-                          onPressed: null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.grey,
-                          ),
-                          child: const Text('Đã gửi'),
-                        )
-                        : ElevatedButton(
-                          onPressed:
-                              isSending
-                                  ? null
-                                  : () => sendRequest(searchResult!['id']),
-                          child: const Text('Kết bạn'),
-                        ),
+                trailing: _buildActionButtons(),
               ),
           ],
         ),

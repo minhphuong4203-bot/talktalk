@@ -7,6 +7,15 @@ export type MessageAttachmentType = {
   thumbnailUrl?: string
 }
 
+export enum MessageType {
+  TEXT = 'TEXT',
+  IMAGE = 'IMAGE',
+  VIDEO = 'VIDEO',
+  AUDIO = 'AUDIO',
+  FILE = 'FILE',
+  SYSTEM = 'SYSTEM',
+}
+
 export type Message = {
   id: number
   content: string
@@ -18,6 +27,7 @@ export type Message = {
   isRead: boolean
   isDeleted: boolean
   isEdited: boolean
+  type?: MessageType
   mediaAttachments: MessageAttachmentType[]
   sender: {
     id: number

@@ -8,6 +8,8 @@ import {
   likeMessage,
   unsendMessageById,
   deleteSenderMessageById,
+  deleteReceiverMessageById,
+  replyToMessage, // Added the new controller function
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -546,5 +548,145 @@ router.put('/unsend/:messageId', protectAuth, unsendMessageById)
  *                   example: Failed to like message
  */
 router.post('/:messageId/like', protectAuth, likeMessage)
+
+/**
+ * @swagger
+ * /api/messages/reply:
+ *   post:
+ *     summary: Reply to a specific message
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - conversationId
+ *               - content
+ *               - replyToId
+ *             properties:
+ *               conversationId:
+ *                 type: integer
+ *                 description: The ID of the conversation where the message is being sent
+ *                 example: 2
+ *               content:
+ *                 type: string
+ *                 description: The text content of the reply message
+ *                 example: "This is my reply to your message"
+ *               replyToId:
+ *                 type: integer
+ *                 description: ID of the message being replied to
+ *                 example: 123
+ *               mediaAttachments:
+ *                 type: array
+ *                 description: Optional media files attached to the reply message
+ *                 items:
+ *                   $ref: '#/components/schemas/MessageAttachment'
+ *     responses:
+ *       200:
+ *         description: Reply message sent successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Message'
+ *       400:
+ *         description: Invalid request data or referenced message not found
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Server error
+ */
+router.post('/reply', protectAuth, replyToMessage)
+
+/**
+ * @swagger
+ * /api/messages/{messageId}:
+ *   delete:
+ *     summary: Delete a message permanently
+ *     description: Permanently removes a message from the database. The authenticated user must be the sender and a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to delete permanently
+ *     responses:
+ *       200:
+ *         description: Message deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message deleted successfully
+ *                 data:
+ *                   type: null
+ *       400:
+ *         description: Invalid message ID or message not found
+ *       401:
+ *         description: Unauthorized access (invalid token, not the sender, or not a participant)
+ *       500:
+ *         description: Server error
+ */
+router.delete('/:messageId', protectAuth, deleteMessageById)
+
+/**
+ * @swagger
+ * /api/messages/delete-receiver/{messageId}:
+ *   put:
+ *     summary: Delete a message for the receiver only
+ *     description: Marks a message as deleted only for the receiver while keeping it visible to other participants. The authenticated user must NOT be the sender but a participant in the conversation. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to delete for receiver
+ *     responses:
+ *       200:
+ *         description: Message deleted for receiver successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message deleted for you successfully!
+ *                 data:
+ *                   type: null
+ *       400:
+ *         description: Invalid message ID, message not found, or user is the sender
+ *       401:
+ *         description: Unauthorized access (invalid token or not a participant)
+ *       500:
+ *         description: Server error
+ */
+router.put('/delete-receiver/:messageId', protectAuth, deleteReceiverMessageById)
 
 export default router

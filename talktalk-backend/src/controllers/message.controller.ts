@@ -1,14 +1,20 @@
-import { Request, Response } from 'express'
 import { db } from '@/lib/db'
+import {
+  forwardMessageSchema,
+  MediaAttachment,
+  replyMessageSchema,
+  sendMessageSchema,
+} from '@/schemas/message.schema'
+import { uploadFileToS3 } from '@/services/s3.service'
 import { CustomRequest } from '@/types/auth.type'
+import { MessageType, ConversationParticipant } from '@/types/prisma.types'
 import {
   sendBadRequestResponse,
   sendErrorResponse,
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
-import { MediaAttachment, sendMessageSchema, forwardMessageSchema } from '@/schemas/message.schema'
-import { uploadFileToS3 } from '@/services/s3.service'
+import { Response } from 'express'
 
 /**
  * Helper function to get all recipients (non-sender participants) of a message in a conversation
@@ -18,7 +24,7 @@ async function getMessageRecipients(conversationId: number, senderId: number) {
     where: {
       conversationId,
       userId: {
-        not: senderId, // Exclude the sender
+        not: senderId,
       },
     },
     include: {
@@ -32,7 +38,7 @@ async function getMessageRecipients(conversationId: number, senderId: number) {
     },
   })
 
-  return participants.map(p => p.user)
+  return participants.map((p: ConversationParticipant) => p.user)
 }
 
 export const getMessagesByConversationId = async (req: CustomRequest, res: Response) => {
@@ -313,13 +319,21 @@ export const forwardMessage = async (req: CustomRequest, res: Response) => {
     if (originalMessage.mediaAttachments && originalMessage.mediaAttachments.length > 0) {
       mediaAttachmentsData = {
         createMany: {
-          data: originalMessage.mediaAttachments.map(attachment => ({
-            url: attachment.url,
-            fileName: attachment.fileName,
-            fileType: attachment.fileType,
-            fileSize: attachment.fileSize,
-            thumbnailUrl: attachment.thumbnailUrl,
-          })),
+          data: originalMessage.mediaAttachments.map(
+            (attachment: {
+              url: string
+              fileName?: string | null
+              fileType?: string | null
+              fileSize?: number | null
+              thumbnailUrl?: string | null
+            }) => ({
+              url: attachment.url,
+              fileName: attachment.fileName,
+              fileType: attachment.fileType,
+              fileSize: attachment.fileSize,
+              thumbnailUrl: attachment.thumbnailUrl,
+            })
+          ),
         },
       }
     }
@@ -444,6 +458,32 @@ export const deleteMessageById = async (req: CustomRequest, res: Response) => {
       },
     })
 
+    // Get all participants in the conversation to broadcast the delete event
+    const participants = await db.conversationParticipant.findMany({
+      where: { conversationId: message.conversationId },
+      select: { userId: true },
+    })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        deletedBy: userId,
+      }
+
+      // Broadcast to all participants directly
+      participants.forEach((participant: { userId: number }) => {
+        io.to(`user_${participant.userId}`).emit('message:delete', payload)
+      })
+
+      // Also broadcast to the conversation room
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:delete', payload)
+    }
+
     sendSuccessResponse(res, null, 'Message deleted successfully')
   } catch (error) {
     console.error('Delete message error:', error)
@@ -532,7 +572,7 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
     const now = new Date()
 
     // Soft delete the message by marking it as deleted with timestamp
-    await db.message.update({
+    const updatedMessage = await db.message.update({
       where: {
         id: parseInt(messageId),
       },
@@ -541,8 +581,35 @@ export const unsendMessageById = async (req: CustomRequest, res: Response) => {
         deletedAt: now,
         content: 'This message has been unsent', // Replace the content
         updatedAt: now, // Also update the updatedAt timestamp
+        type: MessageType.SYSTEM,
       },
     })
+
+    // Get all participants in the conversation to broadcast the unsend event
+    const participants = await db.conversationParticipant.findMany({
+      where: { conversationId: message.conversationId },
+      select: { userId: true },
+    })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        deletedAt: updatedMessage.deletedAt,
+      }
+
+      // Broadcast to all participants directly
+      participants.forEach((participant: { userId: number }) => {
+        io.to(`user_${participant.userId}`).emit('message:unsend', payload)
+      })
+
+      // Also broadcast to the conversation room
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:unsend', payload)
+    }
 
     // Return success response
     sendSuccessResponse(res, null, 'Message unsent successfully')
@@ -677,6 +744,21 @@ export const deleteSenderMessageById = async (req: CustomRequest, res: Response)
       },
     })
 
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        userId: userId, // User for whom the message is deleted
+        deletedBy: userId, // User who performed the deletion
+      }
+
+      // Emit socket event to the specific user (which is the sender in this case)
+      io.to(`user_${userId}`).emit('message:delete:for:sender', payload)
+    }
+
     // Return success response
     sendSuccessResponse(res, null, 'Message deleted for you successfully')
   } catch (error) {
@@ -759,10 +841,157 @@ export const deleteReceiverMessageById = async (req: CustomRequest, res: Respons
       },
     })
 
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: parseInt(messageId),
+        conversationId: message.conversationId,
+        userId: userId, // User for whom the message is deleted
+        deletedBy: userId, // User who performed the deletion
+      }
+
+      // Emit socket event to the receiver only
+      io.to(`user_${userId}`).emit('message:delete:for:receiver', payload)
+    }
+
     // Return success response
     sendSuccessResponse(res, null, 'Message deleted for you successfully!')
   } catch (error) {
     console.error('Delete message for receiver error:', error)
     sendErrorResponse(res, 'Failed to delete message for receiver')
+  }
+}
+
+export const replyToMessage = async (req: CustomRequest, res: Response) => {
+  const { conversationId, content, replyToId, mediaAttachments } = req.body
+  const userId = req.userId
+
+  try {
+    // Validate request using schema
+    const validationResult = replyMessageSchema.safeParse({
+      conversationId,
+      content,
+      replyToId,
+      mediaAttachments,
+    })
+
+    if (!validationResult.success || !userId) {
+      return sendBadRequestResponse(res, 'Invalid request data')
+    }
+
+    // Validate conversation exists and user is a participant
+    const conversation = await db.conversation.findFirst({
+      where: {
+        id: conversationId,
+        participants: {
+          some: {
+            userId: userId,
+          },
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!conversation) {
+      return sendUnauthorizedResponse(res, 'Conversation not found or you are not a participant')
+    }
+
+    // Verify that the referenced message exists in this conversation
+    const referencedMessage = await db.message.findFirst({
+      where: {
+        id: replyToId,
+        conversationId: conversationId,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+      },
+    })
+
+    if (!referencedMessage) {
+      return sendBadRequestResponse(res, 'Referenced message not found in this conversation')
+    }
+
+    // Create the reply message
+    const newReplyMessage = await db.message.create({
+      data: {
+        senderId: userId,
+        conversationId: conversation.id,
+        content,
+        replyToId: replyToId,
+        ...(mediaAttachments && {
+          mediaAttachments: {
+            createMany: {
+              data: mediaAttachments.map((attachment: MediaAttachment) => ({
+                url: attachment.url,
+                fileName: attachment.fileName,
+                fileType: attachment.fileType,
+                fileSize: attachment.fileSize,
+                thumbnailUrl: attachment.thumbnailUrl,
+              })),
+            },
+          },
+        }),
+      },
+      include: {
+        sender: {
+          select: { id: true, name: true, avatar: true },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+            sender: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Update conversation with last message
+    await db.conversation.update({
+      where: { id: conversation.id },
+      data: {
+        lastMessageId: newReplyMessage.id,
+        updatedAt: new Date(),
+      },
+    })
+
+    // Get all recipients of this message
+    const recipients = await getMessageRecipients(conversation.id, userId)
+
+    sendSuccessResponse(res, {
+      ...newReplyMessage,
+      recipients,
+    })
+  } catch (error) {
+    console.error('Reply message error:', error)
+    sendErrorResponse(res, 'Failed to reply to message')
   }
 }
