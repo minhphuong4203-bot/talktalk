@@ -571,16 +571,36 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
     )
     if (!isParticipant) {
       return sendBadRequestResponse(res, 'You are not a member of this conversation')
-    }
-
-    // Check if user is the owner of the conversation
+    }    // Check if user is the owner of the conversation
     if (conversation.ownerId === userId) {
       // If the user is the owner, check if there are other participants
       if (conversation.participants.length > 1) {
-        // Find another participant to make owner
-        const newOwner = conversation.participants.find(
-          (p: ConversationParticipant) => p.userId !== userId
+        // First, get the participant role of the leaving user
+        const userParticipant = conversation.participants.find(
+          (p: ConversationParticipant) => p.userId === userId
         )
+        
+        let newOwner;
+        
+        // If the user is an OWNER, first try to find an ADMIN to transfer ownership
+        if (userParticipant?.role === 'OWNER') {
+          // Try to find an ADMIN participant first
+          newOwner = conversation.participants.find(
+            (p: ConversationParticipant) => p.userId !== userId && p.role === 'ADMIN'
+          )
+          
+          // If no ADMIN is found, find any MEMBER
+          if (!newOwner) {
+            newOwner = conversation.participants.find(
+              (p: ConversationParticipant) => p.userId !== userId
+            )
+          }
+        } else {
+          // If user is not owner (safety check), just find any other participant
+          newOwner = conversation.participants.find(
+            (p: ConversationParticipant) => p.userId !== userId
+          )
+        }
 
         if (newOwner) {
           // Make another participant the owner before leaving
@@ -603,6 +623,8 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
               role: 'OWNER',
             },
           })
+          
+          console.log(`Transferred ownership of conversation ${convId} to user ${newOwner.userId}`)
         }
       } else {
         // If the user is the only participant and owner, delete the entire conversation
