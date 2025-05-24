@@ -482,7 +482,7 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket friend request error:', error)
         socket.emit('error', { message: 'Failed to send friend request notification' })
       }
-    })      // Handle friend request status changes
+    })    // Handle friend request status changes
     socket.on('friend:request:status', async ({ requestId, status, senderId }) => {
       try {
         console.log(`User ${userId} changing friend request status for request ${requestId} to ${status}`)
@@ -497,25 +497,39 @@ export const setupSocketHandlers = (io: Server) => {
         });
         
         if (!friendRequest) {
+          console.error(`Friend request not found: ID ${requestId}, senderId ${senderId}, receiverId ${userId}`);
           return socket.emit('error', { message: 'Friend request not found or unauthorized' });
         }
         
         // Emit detailed information including both users' IDs
         if (status === 'ACCEPTED') {
+          // Update the friend request status in the database
+          await db.friendRequest.update({
+            where: { id: requestId },
+            data: { status: 'ACCEPTED' },
+          });
+          
           // Use io.to to send to a specific user's room
           io.to(`user_${senderId}`).emit('friend:request:accepted', { 
             requestId, 
             senderId,
             receiverId: userId 
-          })
-          console.log(`Friend request ${requestId} accepted by user ${userId}`)        } else if (status === 'REJECTED') {
+          });
+          console.log(`Friend request ${requestId} accepted by user ${userId}`);
+        } else if (status === 'REJECTED') {
+          // Update the friend request status in the database
+          await db.friendRequest.update({
+            where: { id: requestId },
+            data: { status: 'REJECTED' },
+          });
+          
           // Send detailed rejection information
           io.to(`user_${senderId}`).emit('friend:request:rejected', { 
             requestId, 
             senderId,
             receiverId: userId 
-          })
-          console.log(`Friend request ${requestId} rejected by user ${userId}`)
+          });
+          console.log(`Friend request ${requestId} rejected by user ${userId}`);
         }
       } catch (error) {
         console.error('Socket friend request status error:', error)
