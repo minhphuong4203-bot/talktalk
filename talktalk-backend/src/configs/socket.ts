@@ -429,6 +429,98 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket message reaction error:', error)
         socket.emit('error', { message: 'Failed to process message reaction' })
       }
+    })    // Friend request handling
+    socket.on('friend:request:send', async ({ receiverId }) => {
+      try {
+        console.log(`User ${userId} sending friend request notification to user ${receiverId}`)
+        
+        // Get the sender's data to provide more context
+        const sender = await db.user.findUnique({
+          where: { id: userId },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            avatar: true,
+          },
+        })
+        
+        if (!sender) {
+          return socket.emit('error', { message: 'Sender not found' })
+        }
+        
+        // Look up existing friend request in the database
+        const existingRequest = await db.friendRequest.findFirst({
+          where: {
+            senderId: userId,
+            receiverId: receiverId,
+            status: 'PENDING'
+          },
+          include: {
+            sender: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phoneNumber: true,
+                avatar: true,
+              },
+            },
+          }
+        });
+        
+        // Emit to the receiver's room with sender info
+        io.to(`user_${receiverId}`).emit('friend:request', existingRequest || { 
+          id: Date.now(), // temporary ID for notification
+          sender,
+          receiverId,
+          status: 'PENDING',
+          createdAt: new Date()
+        })
+      } catch (error) {
+        console.error('Socket friend request error:', error)
+        socket.emit('error', { message: 'Failed to send friend request notification' })
+      }
+    })      // Handle friend request status changes
+    socket.on('friend:request:status', async ({ requestId, status, senderId }) => {
+      try {
+        console.log(`User ${userId} changing friend request status for request ${requestId} to ${status}`)
+        
+        // Verify the friend request exists and belongs to this user
+        const friendRequest = await db.friendRequest.findFirst({
+          where: { 
+            id: requestId,
+            receiverId: userId,
+            senderId: senderId
+          }
+        });
+        
+        if (!friendRequest) {
+          return socket.emit('error', { message: 'Friend request not found or unauthorized' });
+        }
+        
+        // Emit detailed information including both users' IDs
+        if (status === 'ACCEPTED') {
+          // Use io.to to send to a specific user's room
+          io.to(`user_${senderId}`).emit('friend:request:accepted', { 
+            requestId, 
+            senderId,
+            receiverId: userId 
+          })
+          console.log(`Friend request ${requestId} accepted by user ${userId}`)        } else if (status === 'REJECTED') {
+          // Send detailed rejection information
+          io.to(`user_${senderId}`).emit('friend:request:rejected', { 
+            requestId, 
+            senderId,
+            receiverId: userId 
+          })
+          console.log(`Friend request ${requestId} rejected by user ${userId}`)
+        }
+      } catch (error) {
+        console.error('Socket friend request status error:', error)
+        socket.emit('error', { message: 'Failed to update friend request status' })
+      }
     })
 
     // Handle disconnection

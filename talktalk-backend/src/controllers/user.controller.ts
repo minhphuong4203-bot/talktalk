@@ -186,13 +186,34 @@ export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
     })
 
     if (existingRequest) {
-      return sendBadRequestResponse(res, 'Friend request already sent')
-    }
-
+      return sendBadRequestResponse(res, 'Lời mời đến người này đã đựợc gửi trước đó')
+    } // Create the friend request with comprehensive details
     const friendRequest = await db.friendRequest.create({
       data: {
         senderId: userId,
         receiverId: friendId,
+        status: 'PENDING',
+        createdAt: new Date(),
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            avatar: true,
+          },
+        },
       },
     })
 
@@ -228,10 +249,31 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
     if (friendRequest.receiverId !== userId) {
       return sendBadRequestResponse(res, 'Unauthorized', 403)
     }
-
     const updatedRequest = await db.friendRequest.update({
       where: { id: requestId },
       data: { status },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+      },
     })
 
     sendSuccessResponse(res, updatedRequest)
@@ -571,7 +613,7 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
     )
     if (!isParticipant) {
       return sendBadRequestResponse(res, 'You are not a member of this conversation')
-    }    // Check if user is the owner of the conversation
+    } // Check if user is the owner of the conversation
     if (conversation.ownerId === userId) {
       // If the user is the owner, check if there are other participants
       if (conversation.participants.length > 1) {
@@ -579,16 +621,16 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
         const userParticipant = conversation.participants.find(
           (p: ConversationParticipant) => p.userId === userId
         )
-        
-        let newOwner;
-        
+
+        let newOwner
+
         // If the user is an OWNER, first try to find an ADMIN to transfer ownership
         if (userParticipant?.role === 'OWNER') {
           // Try to find an ADMIN participant first
           newOwner = conversation.participants.find(
             (p: ConversationParticipant) => p.userId !== userId && p.role === 'ADMIN'
           )
-          
+
           // If no ADMIN is found, find any MEMBER
           if (!newOwner) {
             newOwner = conversation.participants.find(
@@ -623,7 +665,7 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
               role: 'OWNER',
             },
           })
-          
+
           console.log(`Transferred ownership of conversation ${convId} to user ${newOwner.userId}`)
         }
       } else {
