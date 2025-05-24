@@ -314,9 +314,7 @@ export const setupSocketHandlers = (io: Server) => {
         userId,
         isTyping: false,
       })
-    })
-
-    // Mark messages as read
+    }) // Mark messages as read
     socket.on('message:read', async ({ conversationId }) => {
       try {
         await db.message.updateMany({
@@ -333,6 +331,103 @@ export const setupSocketHandlers = (io: Server) => {
       } catch (error) {
         console.error('Error marking messages as read:', error)
         socket.emit('error', { message: 'Failed to mark messages as read' })
+      }
+    })
+
+    // Message reactions
+    socket.on('message:reaction', async ({ messageId, conversationId, type }) => {
+      try {
+        // Verify the message exists and user is a participant
+        const message = await db.message.findFirst({
+          where: {
+            id: messageId,
+            conversationId,
+            conversation: {
+              participants: {
+                some: {
+                  userId,
+                },
+              },
+            },
+          },
+        })
+
+        if (!message) {
+          return socket.emit('error', { message: 'Message not found or access denied' })
+        }
+
+        // Check if the user already has a reaction of this type for this message
+        const existingReaction = await db.messageReaction.findUnique({
+          where: {
+            messageId_userId_type: {
+              messageId,
+              userId,
+              type,
+            },
+          },
+        })
+
+        // If the reaction already exists, remove it (toggle behavior)
+        if (existingReaction) {
+          await db.messageReaction.delete({
+            where: {
+              messageId_userId_type: {
+                messageId,
+                userId,
+                type,
+              },
+            },
+          })
+        } else {
+          // If the reaction doesn't exist, create it
+          await db.messageReaction.create({
+            data: {
+              messageId,
+              userId,
+              type,
+            },
+          })
+        }
+
+        // Get all reactions for this message grouped by type
+        const allReactions = await db.messageReaction.groupBy({
+          by: ['type'],
+          where: {
+            messageId,
+          },
+          _count: {
+            type: true,
+          },
+        }) // Format the reactions for the response
+        const formattedReactions = allReactions.reduce(
+          (acc: Record<string, number>, curr) => {
+            acc[curr.type] = curr._count.type
+            return acc
+          },
+          {} as Record<string, number>
+        )
+
+        // Get this user's reactions for the updated UI state
+        const userReactions = await db.messageReaction.findMany({
+          where: {
+            messageId,
+            userId,
+          },
+          select: {
+            type: true,
+          },
+        }) // Broadcast reaction update to all users in the conversation
+        const roomName = `conversation_${conversationId}`
+        io.in(roomName).emit('message:reaction:update', {
+          messageId,
+          conversationId,
+          reactions: formattedReactions,
+          userId,
+          userReactions: userReactions.map(r => r.type), // Include user's reactions in the update
+        })
+      } catch (error) {
+        console.error('Socket message reaction error:', error)
+        socket.emit('error', { message: 'Failed to process message reaction' })
       }
     })
 

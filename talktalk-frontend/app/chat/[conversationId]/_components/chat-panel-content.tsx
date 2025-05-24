@@ -10,6 +10,7 @@ import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
 import { ReplyButton } from './reply-button'
+import { MessageReactionButtons } from '@/components/chat/message-reaction-buttons'
 import { useRef } from 'react'
 
 interface ChatPanelContentProps {
@@ -38,7 +39,6 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
     }
   }
 
-
   return (
     <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
       {messages.length === 0 ? (
@@ -50,12 +50,12 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
           {messages.map((message, index) => {
             const uniqueKey = `${message.id}-${index}`
             const isCurrentUserMessage = message.senderId === user.id
-            
+
             // If it's a system message, render it differently
             if (message.type === MessageType.SYSTEM) {
               return (
-                <div 
-                  key={uniqueKey} 
+                <div
+                  key={uniqueKey}
                   className='flex justify-center my-2'
                   ref={(el) => {
                     if (el) {
@@ -135,7 +135,7 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
 
                   <div
                     className={cn(
-                      'rounded-lg p-3',
+                      'rounded-lg p-3 max-w-[80%]', // Added max-width for better fit with reactions
                       isCurrentUserMessage
                         ? 'bg-primary text-primary-foreground'
                         : 'bg-gray-100 dark:bg-gray-700'
@@ -225,6 +225,9 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                                         ))}
                                       </div>
                                     )}
+
+                                  {/* Message reactions for other users' messages */}
+                                  <MessageReactionButtons message={message} size="sm" />
                                 </>
                               )}
                             </div>
@@ -252,6 +255,9 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                                       ))}
                                     </div>
                                   )}
+                                
+                                {/* Message reactions for current user's messages */}
+                                <MessageReactionButtons message={message} size="sm" />
                               </>
                             )}
                           </div>

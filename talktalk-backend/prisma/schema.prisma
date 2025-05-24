@@ -26,6 +26,7 @@ model User {
   receivedFriendRequests FriendRequest[]           @relation("ReceivedFriendRequests")
   messageUserStates      MessageUserState[]
   Conversation           Conversation[]
+  messageReactions       MessageReaction[]
 }
 
 model Conversation {
@@ -81,6 +82,7 @@ model Message {
   replyTo      Message?           @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: Cascade)
   lastMessage  Conversation[]     @relation("LastMessage")
   userStates   MessageUserState[]
+  reactions    MessageReaction[]
 }
 
 enum ParticipantRole {
@@ -138,4 +140,27 @@ enum MessageType {
   AUDIO
   FILE
   SYSTEM
+}
+
+enum ReactionType {
+  LIKE
+  LOVE
+  HAHA
+  WOW
+  SAD
+  ANGRY
+  THUMBSUP
+  THUMBSDOWN
+}
+
+model MessageReaction {
+  messageId Int
+  userId    Int
+  type      ReactionType
+  createdAt DateTime     @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, type])
 }

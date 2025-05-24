@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Message } from '@/types'
+import { ReactionType } from '@/types/message'
 import { Socket } from 'socket.io-client'
 
 interface UseChatEventsProps {
@@ -18,21 +19,32 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
   const [messages, setMessages] = useState<Message[]>([])
   const [isTyping, setIsTyping] = useState(false)
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
-
   // Initialize messages with initial data
   const initializeMessages = (initialMessages: Message[]) => {
-    setMessages(initialMessages);
+    // Ensure all messages have their reactions properly initialized
+    const messagesWithReactions = initialMessages.map(message => ({
+      ...message,
+      reactions: message.reactions || {},
+      userReactions: message.userReactions || []
+    }));
+    setMessages(messagesWithReactions);
   };
-
   // Add a new message to the conversation
   const addMessage = (message: Message) => {
+    // Ensure the message has reactions initialized
+    const messageWithReactions = {
+      ...message,
+      reactions: message.reactions || {},
+      userReactions: message.userReactions || []
+    };
+    
     setMessages(prev => {
       // Check if message already exists in the array to prevent duplicates
       const exists = prev.some(m => m.id === message.id);
       if (exists) {
         return prev;
       }
-      return [...prev, message];
+      return [...prev, messageWithReactions];
     });
   };
 
@@ -51,7 +63,6 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
       socket.emit('conversation:leave', { conversationId });
     };
   }, [socket, isConnected, conversationId]);
-
   // Set up all socket event listeners for the conversation
   useEffect(() => {
     if (!socket || !isConnected || !conversationId) return;
@@ -70,6 +81,36 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
           });
           // Mark as read immediately upon receipt
           socket.emit('message:read', { conversationId });
+        }
+      },      // Handle message reactions
+      reactionUpdate: (data: { 
+        messageId: number, 
+        conversationId: number, 
+        reactions: Record<string, number>,
+        userId: number,
+        userReactions?: string[] // Array of reaction types the user has added
+      }) => {
+        if (data.conversationId === conversationId) {
+          setMessages(prev => {
+            return prev.map(msg => {
+              if (msg.id === data.messageId) {
+                // If this update is for the current user, update their reactions
+                const userReactionsUpdate = data.userId === userId && data.userReactions
+                  ? data.userReactions as unknown as ReactionType[]
+                  : msg.userReactions;
+                  
+                return { 
+                  ...msg, 
+                  reactions: data.reactions,
+                  // Update likeCount for backward compatibility
+                  likeCount: data.reactions['LIKE'] || 0,
+                  // Update userReactions if this is the current user
+                  userReactions: userReactionsUpdate
+                };
+              }
+              return msg;
+            });
+          });
         }
       },
 
@@ -92,9 +133,7 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
             )
           )
         }
-      },
-
-      // Handle message soft-delete (unsend)
+      },      // Handle message soft-delete (unsend)
       messageUnsent: (data: { messageId: number; conversationId: number; deletedAt: string }) => {
         if (data.conversationId === conversationId) {
           setMessages(prev =>
@@ -130,22 +169,20 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
           setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
       },
-    }
-
-    // Register all event handlers
+    }    // Register all event handlers
     socket.on('message:receive', handlers.newMessage);
     socket.on('typing:update', handlers.userTyping);
     socket.on('message:read:update', handlers.messagesRead);
+    socket.on('message:reaction:update', handlers.reactionUpdate);
     socket.on('message:unsend', handlers.messageUnsent);
     socket.on('message:delete', handlers.messageDeleted);
     socket.on('message:delete:for:sender', handlers.messageDeletedForUser);
-    socket.on('message:delete:for:receiver', handlers.messageDeletedForUser);
-
-    // Cleanup function
+    socket.on('message:delete:for:receiver', handlers.messageDeletedForUser);    // Cleanup function
     return () => {
       socket.off('message:receive', handlers.newMessage);
       socket.off('typing:update', handlers.userTyping);
       socket.off('message:read:update', handlers.messagesRead);
+      socket.off('message:reaction:update', handlers.reactionUpdate);
       socket.off('message:unsend', handlers.messageUnsent);
       socket.off('message:delete', handlers.messageDeleted);
       socket.off('message:delete:for:sender', handlers.messageDeletedForUser);

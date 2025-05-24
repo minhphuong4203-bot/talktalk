@@ -73,11 +73,17 @@ export function ChatPanel({
     socket,
     onSendMessage: addMessage,
   })
-
-  // Load initial messages only once
+  // Load initial messages only once and ensure reactions are properly initialized
   useEffect(() => {
     if (listMessages?.data?.messages && !hasInitialized) {
-      initializeMessages(listMessages.data.messages)
+      // Ensure all messages have their reactions initialized properly
+      const messagesWithReactions = listMessages.data.messages.map(message => ({
+        ...message,
+        reactions: message.reactions || {},
+        userReactions: message.userReactions || []
+      }));
+      
+      initializeMessages(messagesWithReactions)
       setHasInitialized(true)
     }
   }, [listMessages?.data?.messages, initializeMessages, hasInitialized])
