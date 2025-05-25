@@ -43,6 +43,6 @@ export const useForwardMessage = () => {
 
   return {
     handleForward,
-    isLoading
+    isLoading,
   }
 }

@@ -136,58 +136,64 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket forward message error:', error)
         socket.emit('error', { message: 'Failed to forward message' })
       }
-    })
-
-    // Handle leaving conversation rooms
-    socket.on('conversation:leave', async ({ conversationId }) => {
+    }) // Handle leaving conversation rooms
+    socket.on('conversation:leave', async ({ conversationId, isActualLeave = false }) => {
       try {
         const roomName = `conversation_${conversationId}`
         socket.leave(roomName)
-        console.log(`User ${userId} left room ${roomName}`)
+        console.log(`User ${userId} left room ${roomName}, isActualLeave: ${isActualLeave}`)
 
-        // Get the conversation to check if it's a group
-        const conversation = await db.conversation.findFirst({
-          where: {
-            id: conversationId,
-            isGroup: true, // Only create system messages for group conversations
-          },
-          include: {
-            participants: true,
-          },
-        })
-
-        if (conversation) {
-          // Get user info to include in the system message
-          const user = await db.user.findUnique({
-            where: { id: userId },
-            select: { name: true },
+        // Only create system message if user is actually leaving the group
+        if (isActualLeave) {
+          // Get the conversation to check if it's a group
+          const conversation = await db.conversation.findFirst({
+            where: {
+              id: conversationId,
+              isGroup: true,
+              participants: {
+                some: {
+                  userId: userId,
+                },
+              },
+            },
+            include: {
+              participants: true,
+            },
           })
 
-          if (user) {
-            // Create a system message for the leave event
-            const systemMessage = await db.message.create({
-              data: {
-                senderId: userId,
-                conversationId,
-                content: `${user.name} left the conversation`,
-                type: 'SYSTEM',
-              },
-              include: {
-                sender: { select: { id: true, name: true, avatar: true } },
-              },
+          if (conversation) {
+            // Get user info to include in the system message
+            const user = await db.user.findUnique({
+              where: { id: userId },
+              select: { name: true },
             })
 
-            // Update conversation last message
-            await db.conversation.update({
-              where: { id: conversationId },
-              data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
-            })
+            if (user) {
+              // Create a system message for the leave event
+              const systemMessage = await db.message.create({
+                data: {
+                  senderId: userId,
+                  conversationId,
+                  content: `${user.name} left the conversation`,
+                  type: 'SYSTEM',
+                },
+                include: {
+                  sender: { select: { id: true, name: true, avatar: true } },
+                },
+              })
 
-            // Broadcast the system message to all participants in the conversation
-            io.to(roomName).emit('message:receive', {
-              ...systemMessage,
-              conversation,
-            })
+              // Update conversation last message
+              await db.conversation.update({
+                where: { id: conversationId },
+                data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
+              })
+
+              // Broadcast the system message to all participants in the conversation
+              io.to(roomName).emit('message:receive', {
+                ...systemMessage,
+                conversation,
+              })
+            }
           }
         }
       } catch (error) {
