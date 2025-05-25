@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { changeUserRole, updateGroupConversation, removeUserFromGroup } from '@/actions/conversation'
 import { useSocket } from '@/hooks/use-socket'
+import { useConversationUpdate } from '@/hooks/use-conversation-update'
 import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
@@ -36,6 +37,7 @@ interface ConversationDetailsDialogProps {
 export function ConversationDetailsDialog({ conversation, currentUserId }: ConversationDetailsDialogProps) {
   const router = useRouter()
   const { socket, isConnected } = useSocket()
+  const { updatedConversation } = useConversationUpdate(conversation)
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -44,17 +46,26 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [avatarPreview, setAvatarPreview] = useState('')
   const [changingRole, setChangingRole] = useState(false)
   const [isPending, startTransition] = useTransition()
+    // Use updatedConversation for real-time updates
+  const currentConversation = updatedConversation || conversation
+  
+  // Log for debugging purposes
+  useEffect(() => {
+    if (updatedConversation) {
+      console.log('ConversationDetailsDialog received updated conversation:', updatedConversation);
+    }
+  }, [updatedConversation])
   
   // Determine if it's a group chat or individual chat
-  const isGroupChat = conversation?.isGroup || false
+  const isGroupChat = currentConversation?.isGroup || false
   
   // Get display name and avatar
-  const displayName = conversation?.name || 'Conversation'
-  const displayAvatar = conversation?.avatar || '/profile-default.svg'
+  const displayName = currentConversation?.name || 'Conversation'
+  const displayAvatar = currentConversation?.avatar || '/profile-default.svg'
   
   // Check if current user is owner or admin
-  const isOwner = conversation?.ownerId === currentUserId
-  const isAdmin = conversation?.participants?.find(
+  const isOwner = currentConversation?.ownerId === currentUserId
+  const isAdmin = currentConversation?.participants?.find(
     (p) => p.userId === currentUserId && (p.role === 'ADMIN' || p.role === 'OWNER')
   ) != null
   
@@ -79,7 +90,6 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     const url = URL.createObjectURL(file)
     setAvatarPreview(url)
   }
-
   const handleSubmit = async () => {
     if (!isGroupChat) {
       toast.error('Cannot edit individual conversations')
@@ -100,15 +110,23 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
       
       if (avatarFile) {
         formData.append('file', avatarFile) // Use 'file' as the field name to match backend expectation
-      }
-
-      if (formData.get('name') || formData.get('file')) {
+      }      if (formData.get('name') || formData.get('file')) {
         // Use the server action to update conversation info
         await updateGroupConversation(formData)
+        
+        // Emit a socket event about the conversation update
+        if (socket && isConnected) {
+          const updateInfo = {
+            conversationId: conversation.id,
+            updatedName: nameInput.trim() !== displayName ? nameInput : null,
+            avatarUpdated: !!avatarFile
+          };
+          socket.emit('conversation:update:info', updateInfo);
+        }
+        
         toast.success('Conversation updated successfully')
         
-        // Refresh the page to show updated info
-        router.refresh()
+        // Don't refresh the page - rely on socket updates
       } else {
         toast.info('No changes to save')
       }

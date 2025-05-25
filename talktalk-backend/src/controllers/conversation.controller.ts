@@ -777,33 +777,8 @@ export const updateGroupInfo = async (req: CustomRequest, res: Response) => {
           },
         },
       },
-    })
-
-    // Get current user name for system message
-    const currentUser = await db.user.findUnique({
-      where: { id: userId },
-      select: { name: true },
-    })
-
-    if (currentUser) {
-      // Create appropriate update message
-      const updateMessage =
-        name && req.file
-          ? `${currentUser.name} updated the group name and avatar`
-          : name
-            ? `${currentUser.name} updated the group name to "${name}"`
-            : `${currentUser.name} updated the group avatar`
-
-      // Add system message
-      await db.message.create({
-        data: {
-          content: updateMessage,
-          senderId: userId,
-          conversationId,
-          type: MessageType.SYSTEM,
-        },
-      })
-    }
+    })    // System message creation is now handled by the socket events
+    // to prevent duplicate messages
 
     sendSuccessResponse(res, {
       conversation: updatedConversation,

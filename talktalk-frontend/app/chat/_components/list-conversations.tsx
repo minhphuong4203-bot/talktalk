@@ -1,6 +1,6 @@
 import { getConversations } from '@/actions/conversation'
 import { getMyInfo } from '@/actions/user/user'
-import { ConversationItem } from '@/app/chat/_components/conversation-item'
+import { ClientListConversations } from '@/app/chat/_components/client-list-conversations'
 
 export async function ListConversations() {
   const { data: conversations } = await getConversations()
@@ -11,14 +11,9 @@ export async function ListConversations() {
   }
 
   return (
-    <div className='divide-y'>
-      {conversations.map(conversation => (
-        <ConversationItem
-          key={conversation.id}
-          conversation={conversation}
-          currentUser={currentUser}
-        />
-      ))}
-    </div>
+    <ClientListConversations 
+      conversations={conversations} 
+      currentUser={currentUser} 
+    />
   )
 }

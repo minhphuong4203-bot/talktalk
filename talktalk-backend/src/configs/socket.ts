@@ -27,13 +27,13 @@ export const setupSocketHandlers = (io: Server) => {
       const roomName = `conversation_${conversationId}`
       socket.join(roomName)
       console.log(`User ${userId} joined room ${roomName}`)
-    })    // Handle leaving conversation rooms
+    }) // Handle leaving conversation rooms
     socket.on('conversation:leave', async ({ conversationId }) => {
       try {
         const roomName = `conversation_${conversationId}`
         socket.leave(roomName)
         console.log(`User ${userId} left room ${roomName}`)
-        
+
         // Get the conversation to check if it's a group
         const conversation = await db.conversation.findFirst({
           where: {
@@ -44,14 +44,14 @@ export const setupSocketHandlers = (io: Server) => {
             participants: true,
           },
         })
-        
+
         if (conversation) {
           // Get user info to include in the system message
           const user = await db.user.findUnique({
             where: { id: userId },
-            select: { name: true }
+            select: { name: true },
           })
-          
+
           if (user) {
             // Create a system message for the leave event
             const systemMessage = await db.message.create({
@@ -59,23 +59,23 @@ export const setupSocketHandlers = (io: Server) => {
                 senderId: userId,
                 conversationId,
                 content: `${user.name} left the conversation`,
-                type: 'SYSTEM'
+                type: 'SYSTEM',
               },
               include: {
-                sender: { select: { id: true, name: true, avatar: true } }
-              }
+                sender: { select: { id: true, name: true, avatar: true } },
+              },
             })
-            
+
             // Update conversation last message
             await db.conversation.update({
               where: { id: conversationId },
               data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
             })
-            
+
             // Broadcast the system message to all participants in the conversation
             io.to(roomName).emit('message:receive', {
               ...systemMessage,
-              conversation
+              conversation,
             })
           }
         }
@@ -362,7 +362,108 @@ export const setupSocketHandlers = (io: Server) => {
         userId,
         isTyping: false,
       })
-    }) // Mark messages as read
+    })
+    // Handle group conversation info updates
+    socket.on(
+      'conversation:update:info',
+      async ({ conversationId, updatedName, avatarUpdated }) => {
+        try {
+          // Check if the conversation exists and is a group
+          const conversation = await db.conversation.findFirst({
+            where: {
+              id: conversationId,
+              isGroup: true,
+            },
+            include: {
+              participants: true,
+            },
+          })
+
+          if (!conversation) {
+            return
+          }
+
+          // Get the user's name for the system message
+          const user = await db.user.findUnique({
+            where: { id: userId },
+            select: { name: true },
+          })
+
+          if (!user) {
+            return
+          }
+
+          // Create system message content based on what was updated
+          let messageContent = ''
+
+          if (updatedName && avatarUpdated) {
+            messageContent = `${user.name} updated the group name and avatar`
+          } else if (updatedName) {
+            messageContent = `${user.name} updated the group name to "${updatedName}"`
+          } else if (avatarUpdated) {
+            messageContent = `${user.name} updated the group avatar`
+          } else {
+            return // Nothing was updated
+          }
+
+          // Create a system message
+          const systemMessage = await db.message.create({
+            data: {
+              senderId: userId,
+              conversationId,
+              content: messageContent,
+              type: 'SYSTEM',
+            },
+            include: {
+              sender: { select: { id: true, name: true, avatar: true } },
+            },
+          })
+
+          // Update conversation's last message
+          await db.conversation.update({
+            where: { id: conversationId },
+            data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
+          })          // Fetch the latest conversation data to broadcast
+          const updatedConversation = await db.conversation.findUnique({
+            where: { id: conversationId },
+            select: {
+              id: true,
+              name: true,
+              avatar: true,
+            },
+          })
+
+          const roomName = `conversation_${conversationId}`
+
+          // Broadcast the system message to all participants in the conversation
+          io.in(roomName).emit('message:receive', {
+            ...systemMessage,
+            conversation,
+          })          // Broadcast the updated conversation info separately for real-time UI updates
+          if (updatedConversation) {
+            const payload = {
+              conversationId: updatedConversation.id,
+              name: updatedConversation.name,
+              avatar: updatedConversation.avatar
+            };
+            
+            console.log('Broadcasting conversation:info:update with data:', payload);
+            
+            // Use broadcast to ensure all clients including sender receive the update
+            io.in(roomName).emit('conversation:info:update', payload);
+            
+            // Also emit event to backup in case room broadcast fails
+            conversation.participants.forEach(participant => {
+              if (participant.userId) {
+                io.to(`user_${participant.userId}`).emit('conversation:info:update', payload);
+              }
+            });
+          }
+        } catch (error) {
+          console.error('Error processing conversation update:', error)
+        }
+      }
+    ) // Mark messages as read
     socket.on('message:read', async ({ conversationId }) => {
       try {
         await db.message.updateMany({
@@ -477,11 +578,11 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket message reaction error:', error)
         socket.emit('error', { message: 'Failed to process message reaction' })
       }
-    })    // Friend request handling
+    }) // Friend request handling
     socket.on('friend:request:send', async ({ receiverId }) => {
       try {
         console.log(`User ${userId} sending friend request notification to user ${receiverId}`)
-        
+
         // Get the sender's data to provide more context
         const sender = await db.user.findUnique({
           where: { id: userId },
@@ -493,17 +594,17 @@ export const setupSocketHandlers = (io: Server) => {
             avatar: true,
           },
         })
-        
+
         if (!sender) {
           return socket.emit('error', { message: 'Sender not found' })
         }
-        
+
         // Look up existing friend request in the database
         const existingRequest = await db.friendRequest.findFirst({
           where: {
             senderId: userId,
             receiverId: receiverId,
-            status: 'PENDING'
+            status: 'PENDING',
           },
           include: {
             sender: {
@@ -515,69 +616,76 @@ export const setupSocketHandlers = (io: Server) => {
                 avatar: true,
               },
             },
-          }
-        });
-        
-        // Emit to the receiver's room with sender info
-        io.to(`user_${receiverId}`).emit('friend:request', existingRequest || { 
-          id: Date.now(), // temporary ID for notification
-          sender,
-          receiverId,
-          status: 'PENDING',
-          createdAt: new Date()
+          },
         })
+
+        // Emit to the receiver's room with sender info
+        io.to(`user_${receiverId}`).emit(
+          'friend:request',
+          existingRequest || {
+            id: Date.now(), // temporary ID for notification
+            sender,
+            receiverId,
+            status: 'PENDING',
+            createdAt: new Date(),
+          }
+        )
       } catch (error) {
         console.error('Socket friend request error:', error)
         socket.emit('error', { message: 'Failed to send friend request notification' })
       }
-    })    // Handle friend request status changes
+    }) // Handle friend request status changes
     socket.on('friend:request:status', async ({ requestId, status, senderId }) => {
       try {
-        console.log(`User ${userId} changing friend request status for request ${requestId} to ${status}`)
-        
+        console.log(
+          `User ${userId} changing friend request status for request ${requestId} to ${status}`
+        )
+
         // Verify the friend request exists and belongs to this user
         const friendRequest = await db.friendRequest.findFirst({
-          where: { 
+          where: {
             id: requestId,
             receiverId: userId,
-            senderId: senderId
-          }
-        });
-        
+            senderId: senderId,
+          },
+        })
+
         if (!friendRequest) {
-          console.error(`Friend request not found: ID ${requestId}, senderId ${senderId}, receiverId ${userId}`);
-          return socket.emit('error', { message: 'Friend request not found or unauthorized' });
+          console.error(
+            `Friend request not found: ID ${requestId}, senderId ${senderId}, receiverId ${userId}`
+          )
+          return socket.emit('error', { message: 'Friend request not found or unauthorized' })
         }
-        
+
         // Emit detailed information including both users' IDs
         if (status === 'ACCEPTED') {
           // Update the friend request status in the database
           await db.friendRequest.update({
             where: { id: requestId },
             data: { status: 'ACCEPTED' },
-          });
-          
+          })
+
           // Use io.to to send to a specific user's room
-          io.to(`user_${senderId}`).emit('friend:request:accepted', { 
-            requestId, 
+          io.to(`user_${senderId}`).emit('friend:request:accepted', {
+            requestId,
             senderId,
-            receiverId: userId 
-          });
-          console.log(`Friend request ${requestId} accepted by user ${userId}`);
+            receiverId: userId,
+          })
+          console.log(`Friend request ${requestId} accepted by user ${userId}`)
         } else if (status === 'REJECTED') {
           // Update the friend request status in the database
           await db.friendRequest.update({
             where: { id: requestId },
             data: { status: 'REJECTED' },
-          });
-          
+          })
+
           // Send detailed rejection information
-          io.to(`user_${senderId}`).emit('friend:request:rejected', { 
-            requestId, 
+          io.to(`user_${senderId}`).emit('friend:request:rejected', {
+            requestId,
             senderId,
-            receiverId: userId 
-          });
-          console.log(`Friend request ${requestId} rejected by user ${userId}`);
+            receiverId: userId,
+          })
+          console.log(`Friend request ${requestId} rejected by user ${userId}`)
         }
       } catch (error) {
         console.error('Socket friend request status error:', error)
