@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { changeUserRole, updateGroupConversation, removeUserFromGroup } from '@/actions/conversation'
+import { useSocket } from '@/hooks/use-socket'
 import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
@@ -34,6 +35,7 @@ interface ConversationDetailsDialogProps {
 
 export function ConversationDetailsDialog({ conversation, currentUserId }: ConversationDetailsDialogProps) {
   const router = useRouter()
+  const { socket, isConnected } = useSocket()
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -157,9 +159,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
         }
       })
     }
-  }
-  
-  // Function to handle leaving the group
+  }  // Function to handle leaving the group
   const handleLeaveGroup = async () => {
     if (isOwner) {
       const confirmMessage = conversation.participants.length > 1 
@@ -175,6 +175,16 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     
     try {
       setIsLeaving(true);
+      
+      // First notify through socket that we're leaving so system message gets created
+      if (socket && isConnected) {
+        socket.emit('conversation:leave', { conversationId: conversation.id });
+        
+        // Short delay to ensure the socket event is processed before navigating away
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      // Then call the server action to actually leave the group in the database
       await leaveGroup(conversation.id);
       toast.success('You have left the group');
       router.push('/chat');

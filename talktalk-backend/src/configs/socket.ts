@@ -27,13 +27,61 @@ export const setupSocketHandlers = (io: Server) => {
       const roomName = `conversation_${conversationId}`
       socket.join(roomName)
       console.log(`User ${userId} joined room ${roomName}`)
-    })
-
-    // Handle leaving conversation rooms
-    socket.on('conversation:leave', ({ conversationId }) => {
-      const roomName = `conversation_${conversationId}`
-      socket.leave(roomName)
-      console.log(`User ${userId} left room ${roomName}`)
+    })    // Handle leaving conversation rooms
+    socket.on('conversation:leave', async ({ conversationId }) => {
+      try {
+        const roomName = `conversation_${conversationId}`
+        socket.leave(roomName)
+        console.log(`User ${userId} left room ${roomName}`)
+        
+        // Get the conversation to check if it's a group
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            isGroup: true, // Only create system messages for group conversations
+          },
+          include: {
+            participants: true,
+          },
+        })
+        
+        if (conversation) {
+          // Get user info to include in the system message
+          const user = await db.user.findUnique({
+            where: { id: userId },
+            select: { name: true }
+          })
+          
+          if (user) {
+            // Create a system message for the leave event
+            const systemMessage = await db.message.create({
+              data: {
+                senderId: userId,
+                conversationId,
+                content: `${user.name} left the conversation`,
+                type: 'SYSTEM'
+              },
+              include: {
+                sender: { select: { id: true, name: true, avatar: true } }
+              }
+            })
+            
+            // Update conversation last message
+            await db.conversation.update({
+              where: { id: conversationId },
+              data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
+            })
+            
+            // Broadcast the system message to all participants in the conversation
+            io.to(roomName).emit('message:receive', {
+              ...systemMessage,
+              conversation
+            })
+          }
+        }
+      } catch (error) {
+        console.error('Error processing conversation leave:', error)
+      }
     })
 
     // Message handling

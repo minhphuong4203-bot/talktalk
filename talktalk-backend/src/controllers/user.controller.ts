@@ -186,38 +186,38 @@ export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
     })
 
     if (existingRequest) {
-      return sendBadRequestResponse(res, 'Lời mời đến người này đã đựợc gửi trước đó')
-    }    // Check if users are already friends (have a direct conversation)
+      return sendBadRequestResponse(res, 'Friend request already sent to this user')
+    } // Check if users are already friends (have a direct conversation)
     const existingConversation = await db.conversation.findFirst({
       where: {
         isGroup: false,
         participants: {
           some: {
-            userId: userId
-          }
+            userId: userId,
+          },
         },
         AND: [
           {
             participants: {
               some: {
-                userId: friendId
-              }
-            }
-          }
-        ]
+                userId: friendId,
+              },
+            },
+          },
+        ],
       },
       include: {
-        participants: true
-      }
+        participants: true,
+      },
     })
 
     // If a direct conversation between exactly these two users exists
     if (existingConversation && existingConversation.participants.length === 2) {
       return sendBadRequestResponse(
         res,
-        'Bạn với người này đã có cuộc trò chuyện trực tiếp trước đó'
+        'You are already friends with this user (direct conversation exists)'
       )
-    }// Create the friend request with comprehensive details
+    } // Create the friend request with comprehensive details
     const friendRequest = await db.friendRequest.create({
       data: {
         senderId: userId,
