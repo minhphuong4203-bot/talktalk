@@ -27,7 +27,118 @@ export const setupSocketHandlers = (io: Server) => {
       const roomName = `conversation_${conversationId}`
       socket.join(roomName)
       console.log(`User ${userId} joined room ${roomName}`)
-    }) // Handle leaving conversation rooms
+    })
+
+    // Handle forwarding messages
+    socket.on('message:forward', async ({ messageId, conversationId }) => {
+      try {
+        // Find the message to forward
+        const originalMessage = await db.message.findUnique({
+          where: { id: messageId },
+          include: { mediaAttachments: true },
+        })
+
+        if (!originalMessage) {
+          socket.emit('error', { message: 'Message not found' })
+          return
+        }
+
+        // Verify that the conversation exists and the user is a participant
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            participants: { some: { userId } },
+          },
+          include: {
+            participants: {
+              include: {
+                user: {
+                  select: { id: true, name: true, avatar: true },
+                },
+              },
+            },
+          },
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found or access denied' })
+          return
+        }
+
+        // Prepare media attachments data if needed
+        let mediaAttachmentsData
+        if (originalMessage.mediaAttachments?.length > 0) {
+          mediaAttachmentsData = {
+            createMany: {
+              data: originalMessage.mediaAttachments.map(attachment => ({
+                url: attachment.url,
+                fileName: attachment.fileName,
+                fileType: attachment.fileType,
+                fileSize: attachment.fileSize,
+                thumbnailUrl: attachment.thumbnailUrl,
+              })),
+            },
+          }
+        }
+
+        // Create the forwarded message
+        const newMessage = await db.message.create({
+          data: {
+            senderId: userId,
+            conversationId: conversation.id,
+            content: originalMessage.content,
+            isForwarded: true,
+            originalMessageId: messageId,
+            mediaAttachments: mediaAttachmentsData,
+          },
+          include: {
+            sender: {
+              select: { id: true, name: true, avatar: true },
+            },
+            mediaAttachments: true,
+            replyTo: {
+              select: {
+                id: true,
+                content: true,
+                senderId: true,
+                sender: {
+                  select: { id: true, name: true, avatar: true },
+                },
+              },
+            },
+          },
+        })
+
+        // Update conversation with last message
+        await db.conversation.update({
+          where: { id: conversation.id },
+          data: {
+            lastMessageId: newMessage.id,
+            updatedAt: new Date(),
+          },
+        })
+
+        // Notify sender of successful delivery
+        socket.emit('message:receive', { ...newMessage, conversation })
+
+        // Notify other participants through the conversation room
+        const roomName = `conversation_${conversationId}`
+        socket.to(roomName).emit('message:receive', {
+          ...newMessage,
+          conversation,
+        })
+
+        socket.emit('message:forward:success', {
+          messageId: newMessage.id,
+          conversationId,
+        })
+      } catch (error) {
+        console.error('Socket forward message error:', error)
+        socket.emit('error', { message: 'Failed to forward message' })
+      }
+    })
+
+    // Handle leaving conversation rooms
     socket.on('conversation:leave', async ({ conversationId }) => {
       try {
         const roomName = `conversation_${conversationId}`
@@ -423,7 +534,8 @@ export const setupSocketHandlers = (io: Server) => {
           await db.conversation.update({
             where: { id: conversationId },
             data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
-          })          // Fetch the latest conversation data to broadcast
+          })
+          // Fetch the latest conversation data to broadcast
           const updatedConversation = await db.conversation.findUnique({
             where: { id: conversationId },
             select: {
@@ -439,25 +551,26 @@ export const setupSocketHandlers = (io: Server) => {
           io.in(roomName).emit('message:receive', {
             ...systemMessage,
             conversation,
-          })          // Broadcast the updated conversation info separately for real-time UI updates
+          })
+          // Broadcast the updated conversation info separately for real-time UI updates
           if (updatedConversation) {
             const payload = {
               conversationId: updatedConversation.id,
               name: updatedConversation.name,
-              avatar: updatedConversation.avatar
-            };
-            
-            console.log('Broadcasting conversation:info:update with data:', payload);
-            
+              avatar: updatedConversation.avatar,
+            }
+
+            console.log('Broadcasting conversation:info:update with data:', payload)
+
             // Use broadcast to ensure all clients including sender receive the update
-            io.in(roomName).emit('conversation:info:update', payload);
-            
+            io.in(roomName).emit('conversation:info:update', payload)
+
             // Also emit event to backup in case room broadcast fails
             conversation.participants.forEach(participant => {
               if (participant.userId) {
-                io.to(`user_${participant.userId}`).emit('conversation:info:update', payload);
+                io.to(`user_${participant.userId}`).emit('conversation:info:update', payload)
               }
-            });
+            })
           }
         } catch (error) {
           console.error('Error processing conversation update:', error)
@@ -547,7 +660,8 @@ export const setupSocketHandlers = (io: Server) => {
           _count: {
             type: true,
           },
-        }) // Format the reactions for the response
+        })
+        // Format the reactions for the response
         const formattedReactions = allReactions.reduce(
           (acc: Record<string, number>, curr) => {
             acc[curr.type] = curr._count.type
@@ -565,7 +679,8 @@ export const setupSocketHandlers = (io: Server) => {
           select: {
             type: true,
           },
-        }) // Broadcast reaction update to all users in the conversation
+        })
+        // Broadcast reaction update to all users in the conversation
         const roomName = `conversation_${conversationId}`
         io.in(roomName).emit('message:reaction:update', {
           messageId,

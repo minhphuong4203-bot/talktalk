@@ -4,21 +4,28 @@ import { useEffect, useState } from 'react'
 import { Message } from '@/types'
 import { ReactionType } from '@/types/message'
 import { Socket } from 'socket.io-client'
+import { useRouter } from 'next/navigation'
 
 interface UseChatEventsProps {
   socket?: Socket | null
   isConnected: boolean
   conversationId: number
   userId: number
+  onMessageReceive?: (message: Message) => void
+  onMessageUnsend?: (data: { messageId: number; conversationId: number; deletedAt: Date }) => void
+  onMessageDelete?: (data: { messageId: number; conversationId: number; deletedBy: number }) => void
+  onTypingUpdate?: (data: { conversationId: number; userId: number; isTyping: boolean }) => void
 }
 
 /**
  * Custom hook to handle all socket events for a chat conversation
  */
-export function useChatEvents({ socket, isConnected, conversationId, userId }: UseChatEventsProps) {
+export function useChatEvents({ socket, isConnected, conversationId, userId, onMessageReceive, onMessageUnsend, onMessageDelete, onTypingUpdate }: UseChatEventsProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [isTyping, setIsTyping] = useState(false)
   const [typingUserId, setTypingUserId] = useState<number | null>(null)
+  const router = useRouter()
+
   // Initialize messages with initial data
   const initializeMessages = (initialMessages: Message[]) => {
     // Ensure all messages have their reactions properly initialized
@@ -177,7 +184,11 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
     socket.on('message:unsend', handlers.messageUnsent);
     socket.on('message:delete', handlers.messageDeleted);
     socket.on('message:delete:for:sender', handlers.messageDeletedForUser);
-    socket.on('message:delete:for:receiver', handlers.messageDeletedForUser);    // Cleanup function
+    socket.on('message:delete:for:receiver', handlers.messageDeletedForUser);
+    socket.on('message:forward:success', (data: { messageId: number; conversationId: number }) => {
+      console.log('Message forwarded successfully:', data)
+      router.refresh() // Refresh the page to show updated conversations
+    });    // Cleanup function
     return () => {
       socket.off('message:receive', handlers.newMessage);
       socket.off('typing:update', handlers.userTyping);
@@ -187,8 +198,9 @@ export function useChatEvents({ socket, isConnected, conversationId, userId }: U
       socket.off('message:delete', handlers.messageDeleted);
       socket.off('message:delete:for:sender', handlers.messageDeletedForUser);
       socket.off('message:delete:for:receiver', handlers.messageDeletedForUser);
+      socket.off('message:forward:success');
     };
-  }, [socket, isConnected, conversationId, userId]);
+  }, [socket, isConnected, conversationId, userId, router]);
 
   return {
     messages,
