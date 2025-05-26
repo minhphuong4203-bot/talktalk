@@ -49,10 +49,18 @@ const pinMessageSchema = z.object({
   }),
 })
 
+const searchMessageSchema = z.object({
+  q: z.string().min(1, 'Search query is required').max(500, 'Search query too long'),
+  conversationId: z.coerce.number().optional(),
+  page: z.coerce.number().min(1).default(1),
+  limit: z.coerce.number().min(1).max(100).default(20),
+})
+
 type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
 type SendMessage = z.infer<typeof sendMessageSchema>
 type ForwardMessage = z.infer<typeof forwardMessageSchema>
 type PinMessage = z.infer<typeof pinMessageSchema>
+type SearchMessage = z.infer<typeof searchMessageSchema>
 
 export {
   sendMessageSchema,
@@ -60,8 +68,10 @@ export {
   forwardMessageSchema,
   replyMessageSchema,
   pinMessageSchema,
+  searchMessageSchema,
   MediaAttachment,
   SendMessage,
   ForwardMessage,
   PinMessage,
+  SearchMessage,
 }

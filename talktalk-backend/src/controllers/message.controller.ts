@@ -4,6 +4,7 @@ import {
   MediaAttachment,
   replyMessageSchema,
   sendMessageSchema,
+  searchMessageSchema,
 } from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
 import { CustomRequest } from '@/types/auth.type'
@@ -1273,5 +1274,132 @@ export const getPinnedMessages = async (req: CustomRequest, res: Response) => {
   } catch (error) {
     console.error('Get pinned messages error:', error)
     sendErrorResponse(res, 'Failed to get pinned messages')
+  }
+}
+
+export const searchMessages = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Validate query parameters
+    const validationResult = searchMessageSchema.safeParse(req.query)
+    if (!validationResult.success) {
+      return sendBadRequestResponse(res, 'Invalid search parameters')
+    }
+
+    const { q: searchQuery, conversationId, page, limit } = validationResult.data
+
+    // Build where clause conditionally
+    let whereClause
+
+    if (conversationId) {
+      // Verify user is a participant in this conversation
+      const conversation = await db.conversation.findFirst({
+        where: {
+          id: conversationId,
+          participants: {
+            some: { userId },
+          },
+        },
+      })
+
+      if (!conversation) {
+        return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
+      }
+
+      whereClause = {
+        content: {
+          contains: searchQuery,
+          mode: 'insensitive' as const,
+        },
+        isDeleted: false,
+        conversationId: conversationId,
+        // Filter out messages that have been deleted for this user
+        userStates: {
+          none: {
+            userId: userId,
+            isDeletedForUser: true,
+          },
+        },
+      }
+    } else {
+      // Search only in conversations where the user is a participant
+      whereClause = {
+        content: {
+          contains: searchQuery,
+          mode: 'insensitive' as const,
+        },
+        isDeleted: false,
+        conversation: {
+          participants: {
+            some: { userId },
+          },
+        },
+        // Filter out messages that have been deleted for this user
+        userStates: {
+          none: {
+            userId: userId,
+            isDeletedForUser: true,
+          },
+        },
+      }
+    }
+
+    // Get messages with pagination
+    const skip = (page - 1) * limit
+    const messages = await db.message.findMany({
+      where: whereClause,
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        conversation: {
+          select: {
+            id: true,
+            name: true,
+            isGroup: true,
+          },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+    })
+
+    // Get total count for pagination
+    const totalCount = await db.message.count({
+      where: whereClause,
+    })
+
+    sendSuccessResponse(res, {
+      messages,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.ceil(totalCount / limit),
+        hasMore: skip + messages.length < totalCount,
+      },
+      searchQuery,
+    })
+  } catch (error) {
+    console.error('Search messages error:', error)
+    sendErrorResponse(res, 'Failed to search messages')
   }
 }

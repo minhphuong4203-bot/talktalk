@@ -3,7 +3,7 @@
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
-import { Video } from 'lucide-react'
+import { Video, Search } from 'lucide-react'
 import { Conversation } from '@/types'
 import { ConversationDetailsDialog } from './conversation-details-dialog'
 import { useEffect, useState } from 'react'
@@ -14,9 +14,12 @@ import { PinnedMessagesDialog } from './pinned-messages-dialog'
 interface ChatPanelHeaderProps {
   conversation: Conversation
   otherParticipant?: any // Using any temporarily to handle ConversationParticipant
+  onScrollToMessage?: (messageId: number) => void
+  isSearchVisible?: boolean
+  onToggleSearch?: () => void
 }
 
-export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHeaderProps) {
+export function ChatPanelHeader({ conversation, otherParticipant, onScrollToMessage, isSearchVisible, onToggleSearch }: ChatPanelHeaderProps) {
   const [currentUserId, setCurrentUserId] = useState<number>(0)
   const [currentUser, setCurrentUser] = useState<any>(null)
   
@@ -63,6 +66,15 @@ export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHea
           <p className='font-medium'>{displayName}</p>
         </div>
       </div>      <div className='flex items-center gap-2'>
+        <Button 
+          variant={isSearchVisible ? 'default' : 'ghost'} 
+          size='icon' 
+          className={isSearchVisible ? 'text-white' : 'text-purple-600'}
+          onClick={onToggleSearch}
+          title="Search messages"
+        >
+          <Search size={20} />
+        </Button>
         <PinnedMessagesDialog conversationId={conversation.id} />
         {conversation.isGroup && (
           <AddFriendToGroupDialog conversationId={conversation.id} />

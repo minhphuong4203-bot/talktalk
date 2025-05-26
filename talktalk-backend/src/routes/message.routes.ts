@@ -13,6 +13,7 @@ import {
   pinMessage,
   unpinMessage,
   getPinnedMessages,
+  searchMessages,
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -813,5 +814,96 @@ router.put('/unpin/:messageId', protectAuth, unpinMessage)
  *         description: Server error
  */
 router.get('/pinned/:conversationId', protectAuth, getPinnedMessages)
+
+/**
+ * @swagger
+ * /api/messages/search:
+ *   get:
+ *     summary: Search messages by keywords
+ *     description: Search for messages containing specific keywords across all conversations or within a specific conversation. Only messages from conversations where the user is a participant will be returned.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema:
+ *           type: string
+ *           minLength: 1
+ *         description: Search query/keywords
+ *         example: "hello world"
+ *       - in: query
+ *         name: conversationId
+ *         schema:
+ *           type: integer
+ *         description: Optional conversation ID to search within a specific conversation
+ *         example: 123
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Page number for pagination
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 20
+ *           maximum: 100
+ *         description: Number of messages per page
+ *     responses:
+ *       200:
+ *         description: Search results retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     messages:
+ *                       type: array
+ *                       items:
+ *                         allOf:
+ *                           - $ref: '#/components/schemas/Message'
+ *                           - type: object
+ *                             properties:
+ *                               conversation:
+ *                                 type: object
+ *                                 properties:
+ *                                   id:
+ *                                     type: integer
+ *                                   name:
+ *                                     type: string
+ *                                   isGroup:
+ *                                     type: boolean
+ *                     pagination:
+ *                       type: object
+ *                       properties:
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
+ *                         totalCount:
+ *                           type: integer
+ *                         totalPages:
+ *                           type: integer
+ *                         hasMore:
+ *                           type: boolean
+ *                     searchQuery:
+ *                       type: string
+ *       400:
+ *         description: Missing or invalid search query
+ *       401:
+ *         description: Unauthorized access
+ *       500:
+ *         description: Server error
+ */
+router.get('/search', protectAuth, searchMessages)
 
 export default router

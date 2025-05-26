@@ -74,3 +74,19 @@ export type AttachmentResponse = {
   data: MessageAttachmentType[]
   message?: string
 }
+
+export type SearchMessagesResponse = {
+  success: boolean
+  data: {
+    messages: Message[]
+    pagination: {
+      page: number
+      limit: number
+      hasMore: boolean
+      totalCount: number
+      totalPages: number
+    }
+    searchQuery: string
+  }
+  message?: string
+}

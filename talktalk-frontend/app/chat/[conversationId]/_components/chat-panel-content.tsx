@@ -10,7 +10,7 @@ import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
 import { ReplyButton } from './reply-button'
-import { useRef } from 'react'
+import { useRef, forwardRef, useImperativeHandle } from 'react'
 
 interface ChatPanelContentProps {
   messages: Message[]
@@ -19,24 +19,34 @@ interface ChatPanelContentProps {
   conversationId: number
 }
 
-export function ChatPanelContent({ messages, isTyping, user, conversationId }: ChatPanelContentProps) {
-  const { replyTo } = useReplyStore()
-  const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
-  const scrollAreaRef = useRef<HTMLDivElement>(null)
+export interface ChatPanelContentRef {
+  scrollToMessage: (messageId: number) => void
+}
 
-  const scrollToMessage = (messageId: number) => {
-    const messageElement = messageRefs.current.get(messageId)
-    if (messageElement && scrollAreaRef.current) {
-      const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]')
-      if (viewport) {
-        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        messageElement.classList.add('animate-pulse')
-        setTimeout(() => {
-          messageElement.classList.remove('animate-pulse')
-        }, 2000)
+export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContentProps>(
+  function ChatPanelContent({ messages, isTyping, user, conversationId }, ref) {
+    const { replyTo } = useReplyStore()
+    const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+    const scrollAreaRef = useRef<HTMLDivElement>(null)
+
+    const scrollToMessage = (messageId: number) => {
+      const messageElement = messageRefs.current.get(messageId)
+      if (messageElement && scrollAreaRef.current) {
+        const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]')
+        if (viewport) {
+          messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          messageElement.classList.add('animate-pulse')
+          setTimeout(() => {
+            messageElement.classList.remove('animate-pulse')
+          }, 2000)
+        }
       }
     }
-  }
+
+    // Expose the scrollToMessage function to parent component
+    useImperativeHandle(ref, () => ({
+      scrollToMessage,
+    }))
 
 
   return (
@@ -299,8 +309,7 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
               </div>
             </div>
           )}
-        </div>
-      )}
+        </div>      )}
     </ScrollArea>
   )
-}
+})
