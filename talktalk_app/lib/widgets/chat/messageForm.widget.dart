@@ -537,37 +537,40 @@ class _MessageFormState extends State<MessageForm> {
                     showModalBottomSheet(
                       context: context,
                       builder: (BuildContext context) {
-                        return SizedBox(
+                        return Container(
                           height: 300,
                           child: EmojiPicker(
-                            onEmojiSelected: (Category? category, Emoji emoji) {
-                              setState(() {
-                                _controller.text =
-                                    _controller.text + emoji.emoji;
-                                _controller
-                                    .selection = TextSelection.fromPosition(
-                                  TextPosition(offset: _controller.text.length),
-                                );
-                              });
+                            onEmojiSelected: (category, emoji) {
+                              _controller.text = _controller.text + emoji.emoji;
+                              _controller
+                                  .selection = TextSelection.fromPosition(
+                                TextPosition(offset: _controller.text.length),
+                              );
                             },
-                            textEditingController: _controller,
                             config: Config(
-                              // Các thuộc tính cơ bản
-                              emojiViewConfig: EmojiViewConfig(
-                                // Thay thế cho gridPadding
-                                horizontalSpacing: 8,
-                                verticalSpacing: 8,
+                              columns: 7,
+                              emojiSizeMax: 32.0,
+                              verticalSpacing: 0,
+                              horizontalSpacing: 0,
+                              initCategory: Category.RECENT,
+                              bgColor:
+                                  Theme.of(context).scaffoldBackgroundColor,
+                              indicatorColor:
+                                  Theme.of(context).colorScheme.primary,
+                              iconColor: Colors.grey,
+                              iconColorSelected:
+                                  Theme.of(context).colorScheme.primary,
+                              backspaceColor:
+                                  Theme.of(context).colorScheme.primary,
+                              recentsLimit: 28,
+                              noRecents: Text(
+                                'Không có emoji nào gần đây',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.black26,
+                                ),
+                                textAlign: TextAlign.center,
                               ),
-                              categoryViewConfig: CategoryViewConfig(
-                                // Thay thế cho initCategory
-                                // tabType: CategoryTabType.RECENT,
-                                // Thay thế cho recentTabBehavior
-                                recentTabBehavior: RecentTabBehavior.RECENT,
-                              ),
-                              // Thay thế cho noRecents
-                              // noRecentsWidget: const Text(
-                              //   "Không có emoji nào gần đây",
-                              // ),
                             ),
                           ),
                         );

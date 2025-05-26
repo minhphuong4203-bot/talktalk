@@ -51,8 +51,8 @@ class _FriendRequestDialogState extends State<FriendRequestDialog> {
       if (!context.mounted) return;
       showSnackBar(context, 'Đã chấp nhận kết bạn');
       setState(() {
-        _requests.removeWhere((r) => r['id'] == requestId);
-      });
+      _requests.removeWhere((r) => r['id'] == requestId);
+    });
     } catch (e) {
       print('Lỗi khi chấp nhận lời mời: $e');
     } finally {
@@ -106,125 +106,90 @@ class _FriendRequestDialogState extends State<FriendRequestDialog> {
                               requestId,
                             );
 
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8.0,
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundImage: NetworkImage(
+                                  sender['avatar'] ?? '',
+                                ),
                               ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  CircleAvatar(
-                                    backgroundImage: NetworkImage(
-                                      sender['avatar'] ?? '',
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          sender['name'],
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
+                              title: Text(sender['name']),
+                              subtitle: Text(sender['phoneNumber']),
+                              trailing:
+                                  isProcessing
+                                      ? const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                      : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.check,
+                                              color: Colors.green,
+                                            ),
+                                            onPressed:
+                                                () => _accept(
+                                                  request['id'],
+                                                  sender['id'],
+                                                  sender,
+                                                ),
                                           ),
-                                        ),
-                                        Text(sender['phoneNumber']),
-                                        const SizedBox(height: 8),
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child:
-                                              isProcessing
-                                                  ? const SizedBox(
-                                                    width: 24,
-                                                    height: 24,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                        ),
-                                                  )
-                                                  : Row(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment.end,
-                                                    children: [
-                                                      TextButton(
-                                                        onPressed:
-                                                            () => _accept(
-                                                              request['id'],
-                                                              sender['id'],
-                                                              sender,
-                                                            ),
-                                                        child: const Text(
-                                                          "Chấp nhận",
-                                                          style: TextStyle(
-                                                            color: Colors.green,
-                                                          ),
-                                                        ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.close,
+                                              color: Colors.red,
+                                            ),
+                                            onPressed: () async {
+                                              final confirm = await showDialog<
+                                                bool
+                                              >(
+                                                context: context,
+                                                builder:
+                                                    (context) => AlertDialog(
+                                                      title: const Text(
+                                                        "Xác nhận",
                                                       ),
-                                                      TextButton(
-                                                        onPressed: () async {
-                                                          final confirm = await showDialog<
-                                                            bool
-                                                          >(
-                                                            context: context,
-                                                            builder:
-                                                                (
-                                                                  context,
-                                                                ) => AlertDialog(
-                                                                  title: const Text(
-                                                                    "Xác nhận",
+                                                      content: const Text(
+                                                        "Bạn có chắc muốn từ chối lời mời này?",
+                                                      ),
+                                                      actions: [
+                                                        TextButton(
+                                                          onPressed:
+                                                              () =>
+                                                                  Navigator.pop(
+                                                                    context,
+                                                                    false,
                                                                   ),
-                                                                  content:
-                                                                      const Text(
-                                                                        "Bạn có chắc muốn từ chối lời mời này?",
-                                                                      ),
-                                                                  actions: [
-                                                                    TextButton(
-                                                                      onPressed:
-                                                                          () => Navigator.pop(
-                                                                            context,
-                                                                            false,
-                                                                          ),
-                                                                      child:
-                                                                          const Text(
-                                                                            "Hủy",
-                                                                          ),
-                                                                    ),
-                                                                    TextButton(
-                                                                      onPressed:
-                                                                          () => Navigator.pop(
-                                                                            context,
-                                                                            true,
-                                                                          ),
-                                                                      child: const Text(
-                                                                        "Từ chối",
-                                                                      ),
-                                                                    ),
-                                                                  ],
-                                                                ),
-                                                          );
-                                                          if (confirm == true) {
-                                                            _reject(
-                                                              request['id'],
-                                                            );
-                                                          }
-                                                        },
-                                                        child: const Text(
-                                                          "Từ chối",
-                                                          style: TextStyle(
-                                                            color: Colors.red,
+                                                          child: const Text(
+                                                            "Hủy",
                                                           ),
                                                         ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                                        TextButton(
+                                                          onPressed:
+                                                              () =>
+                                                                  Navigator.pop(
+                                                                    context,
+                                                                    true,
+                                                                  ),
+                                                          child: const Text(
+                                                            "Từ chối",
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                              );
+
+                                              if (confirm == true) {
+                                                _reject(request['id']);
+                                              }
+                                            },
+                                          ),
+                                        ],
+                                      ),
                             );
                           },
                         ),

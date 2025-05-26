@@ -198,7 +198,6 @@ class UserService {
       },
     );
     final data = jsonDecode(response.body);
-    print(data['data']);
     return data['data'];
   }
 
@@ -225,6 +224,7 @@ class UserService {
     );
   }
 
+
   Future<void> createConversation(int receiveId) async {
     final token = await _authService.getAccessToken();
     final response = await http.post(
@@ -243,6 +243,7 @@ class UserService {
 
     // Nếu bạn có chức năng làm mới dữ liệu như revalidateTag('/chat'), có thể trigger ở đây
   }
+
 
   Future<List<dynamic>> getConversations() async {
     final token = await _authService.getAccessToken();
@@ -286,6 +287,7 @@ class UserService {
   //   }
   // }
 
+
   // Get list of friends
   Future<List<Map<String, dynamic>>> getFriends() async {
     final token = await _authService.getAccessToken();
@@ -306,4 +308,5 @@ class UserService {
       throw Exception(json['message'] ?? 'Failed to load friends');
     }
   }
+
 }
