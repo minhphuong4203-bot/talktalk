@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import { getMyInfo } from '@/actions/user/user'
 import { AddFriendToGroupDialog } from './add-friend-to-group-dialog'
 import { PinnedMessagesDialog } from './pinned-messages-dialog'
+import { useConversationUpdate } from '@/hooks/use-conversation-update'
 
 interface ChatPanelHeaderProps {
   conversation: Conversation
@@ -22,6 +23,7 @@ interface ChatPanelHeaderProps {
 export function ChatPanelHeader({ conversation, otherParticipant, onScrollToMessage, isSearchVisible, onToggleSearch }: ChatPanelHeaderProps) {
   const [currentUserId, setCurrentUserId] = useState<number>(0)
   const [currentUser, setCurrentUser] = useState<any>(null)
+  const { updatedConversation } = useConversationUpdate(conversation)
   
   useEffect(() => {
     // Get current user ID and info
@@ -35,27 +37,35 @@ export function ChatPanelHeader({ conversation, otherParticipant, onScrollToMess
     
     getCurrentUser()
   }, [])
+    // Use updatedConversation for real-time updates
+  const currentConversation = updatedConversation || conversation
   
-  const displayName = conversation?.isGroup
-    ? conversation.name
-    : otherParticipant?.user?.name || conversation.name || 'Conversation'
+  // Log for debugging purposes
+  useEffect(() => {
+    if (updatedConversation) {
+      console.log('ChatPanelHeader received updated conversation:', updatedConversation);
+    }
+  }, [updatedConversation])
+  
+  const displayName = currentConversation?.isGroup
+    ? currentConversation.name
+    : otherParticipant?.user?.name || currentConversation.name || 'Conversation'
 
-  const displayAvatar = conversation?.isGroup
-    ? conversation.avatar || '/profile-default.svg'
-    : otherParticipant?.user?.avatar || conversation.avatar || '/profile-default.svg'
+  const displayAvatar = currentConversation?.isGroup
+    ? currentConversation.avatar || '/profile-default.svg'
+    : otherParticipant?.user?.avatar || currentConversation.avatar || '/profile-default.svg'
 
   return (
     <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>
       <div className='flex items-center gap-3'>
-        
-        {conversation.isGroup ? (
+          {currentConversation.isGroup ? (
           <Dialog>
           <DialogTrigger asChild>
             <Avatar className="cursor-pointer hover:opacity-80 transition-opacity">
               <AvatarImage src={displayAvatar} alt='Conversation Avatar' />
             </Avatar>
           </DialogTrigger>
-          <ConversationDetailsDialog conversation={conversation} currentUserId={currentUserId} />
+          <ConversationDetailsDialog conversation={currentConversation} currentUserId={currentUserId} />
         </Dialog>
         ) : (
           <Avatar className="cursor-pointer hover:opacity-80 transition-opacity">
@@ -65,7 +75,8 @@ export function ChatPanelHeader({ conversation, otherParticipant, onScrollToMess
         <div>
           <p className='font-medium'>{displayName}</p>
         </div>
-      </div>      <div className='flex items-center gap-2'>
+      </div>      
+      <div className='flex items-center gap-2'>
         <Button 
           variant={isSearchVisible ? 'default' : 'ghost'} 
           size='icon' 
@@ -76,8 +87,8 @@ export function ChatPanelHeader({ conversation, otherParticipant, onScrollToMess
           <Search size={20} />
         </Button>
         <PinnedMessagesDialog conversationId={conversation.id} />
-        {conversation.isGroup && (
-          <AddFriendToGroupDialog conversationId={conversation.id} />
+        {currentConversation.isGroup && (
+          <AddFriendToGroupDialog conversationId={currentConversation.id} />
         )}
         <Button variant='ghost' size='icon' className='text-purple-600'>
           <Video size={20} />

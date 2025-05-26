@@ -10,6 +10,7 @@ import authRoutes from '@/routes/auth.routes'
 import userRoutes from '@/routes/user.routes'
 import conversationRoutes from '@/routes/conversation.routes'
 import messageRoutes from '@/routes/message.routes'
+import reactionRoutes from '@/routes/reaction.routes'
 
 dotenv.config()
 
@@ -52,6 +53,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/conversations', conversationRoutes)
 app.use('/api/messages', messageRoutes)
+app.use('/api/reactions', reactionRoutes)
 
 // Setup Socket.io
 setupSocketHandlers(io)

@@ -118,3 +118,23 @@ export enum MessageType {
   FILE = 'FILE',
   SYSTEM = 'SYSTEM',
 }
+
+export enum ReactionType {
+  LIKE = 'LIKE',
+  LOVE = 'LOVE',
+  HAHA = 'HAHA',
+  WOW = 'WOW',
+  SAD = 'SAD',
+  ANGRY = 'ANGRY',
+  THUMBSUP = 'THUMBSUP',
+  THUMBSDOWN = 'THUMBSDOWN',
+}
+
+export interface MessageReaction {
+  messageId: number
+  userId: number
+  type: ReactionType
+  createdAt: Date
+  message?: Message
+  user?: User
+}

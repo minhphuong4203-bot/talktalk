@@ -9,13 +9,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useConversationUpdate } from '@/hooks/use-conversation-update'
 import { cn } from '@/lib/utils'
 import { Conversation, User } from '@/types'
 import { formatDistanceToNow } from 'date-fns'
 import { MoreVertical, Trash } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useTransition } from 'react'
+import { useEffect, useTransition } from 'react'
 import { toast } from 'sonner'
 
 type ConversationItemProps = {
@@ -28,12 +29,18 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
   const router = useRouter()
   const isSelected = params.conversationId === conversation.id.toString()
   const [isPending, startTransition] = useTransition()
+  
+  // Use the conversation update hook to get real-time updates
+  const { updatedConversation } = useConversationUpdate(conversation)
+  
+  // Use updatedConversation for real-time updates
+  const currentConversation = updatedConversation || conversation
 
-  let displayName = conversation.name || 'Conversation'
-  let displayAvatar = conversation.avatar || './profile-default.svg'
+  let displayName = currentConversation.name || 'Conversation'
+  let displayAvatar = currentConversation.avatar || './profile-default.svg'
 
-  if (!conversation.isGroup) {
-    const otherParticipant = conversation.participants.find(
+  if (!currentConversation.isGroup) {
+    const otherParticipant = currentConversation.participants.find(
       participant => participant.userId !== currentUser.id
     )?.user
 
@@ -42,7 +49,13 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
       displayAvatar = otherParticipant.avatar || './profile-default.svg'
     }
   }
-
+  
+  // Log for debugging purposes
+  useEffect(() => {
+    if (updatedConversation && updatedConversation.isGroup) {
+      console.log('ConversationItem received updated conversation:', updatedConversation);
+    }
+  }, [updatedConversation])
   const handleDelete = async (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -50,7 +63,7 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
     if (confirm(`Are you sure you want to delete the conversation with ${displayName}?`)) {
       startTransition(async () => {
         try {
-          const { success, message } = await deleteConversation(conversation.id)
+          const { success, message } = await deleteConversation(currentConversation.id)
           if (!success) {
             toast.error(message)
           }
@@ -68,10 +81,9 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
       })
     }
   }
-
   return (
     <div className='relative'>
-      <Link href={`/chat/${conversation.id}`}>
+      <Link href={`/chat/${currentConversation.id}`}>
         <div
           className={cn(
             'p-4 hover:bg-gray-100 cursor-pointer',
@@ -92,9 +104,8 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
                     })}
                   </div>
                 )}
-              </div>
-              <p className='text-sm text-gray-500 truncate'>
-                {conversation?.lastMessage?.content || 'No messages yet'}
+              </div>              <p className='text-sm text-gray-500 truncate'>
+                {currentConversation?.lastMessage?.content || 'No messages yet'}
               </p>
             </div>
           </div>
