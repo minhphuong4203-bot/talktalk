@@ -222,18 +222,23 @@ export function useChatEvents({
           // No need to call router.refresh() here
         }
       }
-    )
-    // Handle being removed from a conversation
+    )    // Handle being removed from a conversation
     socket.on(
       'conversation:removed:from',
       (data: { conversationId: number; removedBy: number }) => {
+        // Always refresh conversation list even if we're not currently viewing this conversation
+        console.log('You were removed from a conversation:', data.conversationId)
+        
+        // If we're currently viewing this conversation, show error and redirect
         if (data.conversationId === conversationId) {
-          console.log('You were removed from the conversation')
+          console.log('You were removed from the conversation you are currently viewing')
           toast.error('You were removed from the conversation')
           // Navigate back to the chat list
           router.push('/chat')
-          router.refresh()
         }
+        
+        // Always refresh to update conversation list
+        router.refresh()
       }
     )
 

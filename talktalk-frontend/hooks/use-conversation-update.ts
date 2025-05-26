@@ -43,9 +43,7 @@ export function useConversationUpdate(conversation: Conversation | null) {
           return updated
         })
       }
-    }
-
-    // Handle user removed from conversation
+    }    // Handle user removed from conversation
     const handleUserRemovedFromConversation = (data: {
       conversationId: number
       removedUserId: number
@@ -59,14 +57,31 @@ export function useConversationUpdate(conversation: Conversation | null) {
         setUpdatedConversation(data.conversation)
       }
     }
+    
+    // Handle user added to conversation
+    const handleUserAddedToConversation = (data: {
+      conversationId: number
+      addedUserId: number
+      addedBy: number
+      conversation: Conversation
+    }) => {
+      console.log('Received conversation:user:added', data)
+      
+      if (data.conversationId === conversation.id && data.conversation) {
+        console.log('Updating participants list after user addition')
+        setUpdatedConversation(data.conversation)
+      }
+    }
 
     // Listen for conversation detail updates
     socket.on('conversation:info:update', handleConversationUpdate)
     socket.on('conversation:user:removed', handleUserRemovedFromConversation)
+    socket.on('conversation:user:added', handleUserAddedToConversation)
 
     return () => {
       socket.off('conversation:info:update', handleConversationUpdate)
       socket.off('conversation:user:removed', handleUserRemovedFromConversation)
+      socket.off('conversation:user:added', handleUserAddedToConversation)
     }
   }, [socket, conversation]) // Removed isConnected dependency to avoid unnecessary re-registrations
 

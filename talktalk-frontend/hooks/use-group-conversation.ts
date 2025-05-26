@@ -29,12 +29,12 @@ export const useGroupConversation = () => {
     if (!socket || !isConnected) return
     socket.emit('conversation:join', { conversationId })
   }
-
   const leaveConversationRoom = (conversationId: number) => {
     if (!socket || !isConnected) return
     // When just navigating away, set isActualLeave to false
     socket.emit('conversation:leave', { conversationId, isActualLeave: false })
   }
+  
   const removeUserFromGroup = async (conversationId: number, userIdToRemove: number) => {
     if (!socket || !isConnected) return false
 
@@ -53,10 +53,29 @@ export const useGroupConversation = () => {
     }
   }
 
+  const addUserToGroup = async (conversationId: number, userIdToAdd: number) => {
+    if (!socket || !isConnected) return false
+
+    try {
+      // Emit the add user event
+      socket.emit('conversation:add:user', { 
+        conversationId, 
+        userIdToAdd 
+      })
+      
+      return true
+    } catch (error) {
+      console.error('Error adding user to group:', error)
+      toast.error('Failed to add user to group')
+      return false
+    }
+  }
+
   return {
     leaveGroup,
     joinConversation,
     leaveConversationRoom,
-    removeUserFromGroup
+    removeUserFromGroup,
+    addUserToGroup
   }
 }
