@@ -4,6 +4,7 @@ import {
   MediaAttachment,
   replyMessageSchema,
   sendMessageSchema,
+  searchMessageSchema,
 } from '@/schemas/message.schema'
 import { uploadFileToS3 } from '@/services/s3.service'
 import { CustomRequest } from '@/types/auth.type'
@@ -63,9 +64,7 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
 
     if (!conversation) {
       return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
-    }
-
-    // Get messages with pagination
+    }    // Get messages with pagination
     const skip = (Number(page) - 1) * Number(limit)
     const messages = await db.message.findMany({
       where: {
@@ -94,6 +93,12 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
             senderId: true,
           },
         },
+        reactions: {
+          select: {
+            type: true,
+            userId: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
       skip,
@@ -108,10 +113,36 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
         isRead: false,
       },
       data: { isRead: true },
-    })
-
+    })    // Process messages to include reaction data in the expected format
+    const processedMessages = messages.map(message => {
+      // Group reactions by type and count them
+      const reactions = message.reactions.reduce((acc: any, reaction) => {
+        if (!acc[reaction.type]) {
+          acc[reaction.type] = 0;
+        }
+        acc[reaction.type]++;
+        return acc;
+      }, {});
+      
+      // Get this user's reactions for this message
+      const userReactions = message.reactions
+        .filter(reaction => reaction.userId === userId)
+        .map(reaction => reaction.type);
+        
+      // Omit reactions from the returned message to avoid sending raw data
+      const { reactions: _, ...messageWithoutReactions } = message;
+      
+      return {
+        ...messageWithoutReactions,
+        reactions,
+        userReactions,
+        // For backward compatibility
+        likeCount: reactions['LIKE'] || 0
+      };
+    });
+    
     sendSuccessResponse(res, {
-      messages: messages.reverse(), // Return in ascending order
+      messages: processedMessages.reverse(), // Return in ascending order
       pagination: {
         page: Number(page),
         limit: Number(limit),
@@ -658,15 +689,91 @@ export const likeMessage = async (req: CustomRequest, res: Response) => {
       return sendUnauthorizedResponse(res, 'You are not authorized to like this message')
     }
 
-    // Increment like count
+    // Check if the user already has a LIKE reaction for this message
+    const existingReaction = await db.messageReaction.findUnique({
+      where: {
+        messageId_userId_type: {
+          messageId: Number(messageId),
+          userId,
+          type: 'LIKE',
+        },
+      },
+    })
+
+    if (existingReaction) {
+      // If reaction exists, remove it (toggle behavior)
+      await db.messageReaction.delete({
+        where: {
+          messageId_userId_type: {
+            messageId: Number(messageId),
+            userId,
+            type: 'LIKE',
+          },
+        },
+      })
+    } else {
+      // If no reaction, create one
+      await db.messageReaction.create({
+        data: {
+          messageId: Number(messageId),
+          userId,
+          type: 'LIKE',
+        },
+      })
+    }
+
+    // For backward compatibility, also update the message's likeCount
+    const likeCount = await db.messageReaction.count({
+      where: {
+        messageId: Number(messageId),
+        type: 'LIKE',
+      },
+    })
+    
     const updatedMessage = await db.message.update({
       where: { id: Number(messageId) },
-      data: { likeCount: { increment: 1 } },
+      data: { likeCount },
       select: { likeCount: true },
     })
 
-    // Return success response
-    sendSuccessResponse(res, { likeCount: updatedMessage.likeCount })
+    // Get all reactions for this message
+    const allReactions = await db.messageReaction.groupBy({
+      by: ['type'],
+      where: {
+        messageId: Number(messageId),
+      },
+      _count: {
+        type: true,
+      },
+    })
+
+    // Format the reactions for the response
+    const formattedReactions = allReactions.reduce((acc, curr) => {
+      acc[curr.type] = curr._count.type
+      return acc
+    }, {} as Record<string, number>)
+
+    // Get socket.io instance to emit events
+    const io = req.app.get('io')
+    if (io) {
+      const payload = {
+        messageId: Number(messageId),
+        conversationId: message.conversationId,
+        reactions: formattedReactions,
+        userId,
+      }
+
+      // Broadcast to all participants in the conversation
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:reaction:update', payload)
+    }
+
+    // Return success response with both old and new formats
+    sendSuccessResponse(res, { 
+      likeCount: updatedMessage.likeCount,
+      reactions: formattedReactions,
+      added: !existingReaction
+    })
   } catch (error) {
     console.error('Like message error:', error)
     sendErrorResponse(res, 'Failed to like message')
@@ -993,5 +1100,412 @@ export const replyToMessage = async (req: CustomRequest, res: Response) => {
   } catch (error) {
     console.error('Reply message error:', error)
     sendErrorResponse(res, 'Failed to reply to message')
+  }
+}
+
+export const pinMessage = async (req: CustomRequest, res: Response) => {
+  try {
+    const { messageId } = req.params
+    const userId = req.userId
+
+    if (!messageId || !userId) {
+      return sendBadRequestResponse(res, 'Missing required parameters')
+    }
+
+    // Verify the message exists and user is a participant in the conversation
+    const message = await db.message.findFirst({
+      where: {
+        id: Number(messageId),
+      },
+      include: {
+        conversation: {
+          include: {
+            participants: {
+              where: {
+                userId,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!message) {
+      return sendBadRequestResponse(res, 'Message not found')
+    }
+    if (message.conversation.participants.length === 0) {
+      return sendUnauthorizedResponse(res, 'Not authorized to pin this message')
+    }
+
+    // Check if message is already pinned
+    if (message.isPinned) {
+      return sendBadRequestResponse(res, 'Message is already pinned')
+    }
+
+    // Pin the message
+    const pinnedMessage = await db.message.update({
+      where: {
+        id: Number(messageId),
+      },
+      data: {
+        isPinned: true,
+        pinnedAt: new Date(),
+        pinnedBy: userId,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        pinnedByUser: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+          },
+        },
+      },
+    })
+
+    // Get all participants in the conversation to broadcast the pin event
+    const participants = await db.conversationParticipant.findMany({
+      where: { conversationId: message.conversationId },
+      select: { userId: true },
+    })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: Number(messageId),
+        conversationId: message.conversationId,
+        pinnedBy: userId,
+        pinnedAt: pinnedMessage.pinnedAt,
+        pinnedByUser: pinnedMessage.pinnedByUser,
+      }
+
+      // Broadcast to all participants directly
+      participants.forEach((participant: { userId: number }) => {
+        io.to(`user_${participant.userId}`).emit('message:pin', payload)
+      })
+
+      // Also broadcast to the conversation room
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:pin', payload)
+    }
+
+    sendSuccessResponse(res, pinnedMessage, 'Message pinned successfully')
+  } catch (error) {
+    console.error('Pin message error:', error)
+    sendErrorResponse(res, 'Failed to pin message')
+  }
+}
+
+export const unpinMessage = async (req: CustomRequest, res: Response) => {
+  try {
+    const { messageId } = req.params
+    const userId = req.userId
+
+    if (!messageId || !userId) {
+      return sendBadRequestResponse(res, 'Missing required parameters')
+    }
+
+    // Verify the message exists and user is a participant in the conversation
+    const message = await db.message.findFirst({
+      where: {
+        id: Number(messageId),
+      },
+      include: {
+        conversation: {
+          include: {
+            participants: {
+              where: {
+                userId,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!message) {
+      return sendBadRequestResponse(res, 'Message not found')
+    }
+    if (message.conversation.participants.length === 0) {
+      return sendUnauthorizedResponse(res, 'Not authorized to unpin this message')
+    }
+
+    // Check if message is not pinned
+    if (!message.isPinned) {
+      return sendBadRequestResponse(res, 'Message is not pinned')
+    }
+
+    // Unpin the message
+    const unpinnedMessage = await db.message.update({
+      where: {
+        id: Number(messageId),
+      },
+      data: {
+        isPinned: false,
+        pinnedAt: null,
+        pinnedBy: null,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+          },
+        },
+      },
+    })
+
+    // Get all participants in the conversation to broadcast the unpin event
+    const participants = await db.conversationParticipant.findMany({
+      where: { conversationId: message.conversationId },
+      select: { userId: true },
+    })
+
+    // Get access to the socket.io instance
+    const io = req.app.get('io')
+
+    if (io) {
+      const payload = {
+        messageId: Number(messageId),
+        conversationId: message.conversationId,
+      }
+
+      // Broadcast to all participants directly
+      participants.forEach((participant: { userId: number }) => {
+        io.to(`user_${participant.userId}`).emit('message:unpin', payload)
+      })
+
+      // Also broadcast to the conversation room
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:unpin', payload)
+    }
+
+    sendSuccessResponse(res, unpinnedMessage, 'Message unpinned successfully')
+  } catch (error) {
+    console.error('Unpin message error:', error)
+    sendErrorResponse(res, 'Failed to unpin message')
+  }
+}
+
+export const getPinnedMessages = async (req: CustomRequest, res: Response) => {
+  try {
+    const { conversationId } = req.params
+    const userId = req.userId
+
+    if (!conversationId || !userId) {
+      return sendBadRequestResponse(res, 'Missing required parameters')
+    }
+
+    // Verify user is a participant in this conversation
+    const conversation = await db.conversation.findFirst({
+      where: {
+        id: Number(conversationId),
+        participants: {
+          some: { userId },
+        },
+      },
+    })
+
+    if (!conversation) {
+      return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
+    }
+
+    // Get pinned messages
+    const pinnedMessages = await db.message.findMany({
+      where: {
+        conversationId: Number(conversationId),
+        isPinned: true,
+        // Filter out messages that have been deleted for this user
+        userStates: {
+          none: {
+            userId: userId,
+            isDeletedForUser: true,
+          },
+        },
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        pinnedByUser: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+          },
+        },
+      },
+      orderBy: { pinnedAt: 'desc' },
+    })
+
+    sendSuccessResponse(res, pinnedMessages)
+  } catch (error) {
+    console.error('Get pinned messages error:', error)
+    sendErrorResponse(res, 'Failed to get pinned messages')
+  }
+}
+
+export const searchMessages = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    // Validate query parameters
+    const validationResult = searchMessageSchema.safeParse(req.query)
+    if (!validationResult.success) {
+      return sendBadRequestResponse(res, 'Invalid search parameters')
+    }
+
+    const { q: searchQuery, conversationId, page, limit } = validationResult.data
+
+    // Build where clause conditionally
+    let whereClause
+
+    if (conversationId) {
+      // Verify user is a participant in this conversation
+      const conversation = await db.conversation.findFirst({
+        where: {
+          id: conversationId,
+          participants: {
+            some: { userId },
+          },
+        },
+      })
+
+      if (!conversation) {
+        return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
+      }
+
+      whereClause = {
+        content: {
+          contains: searchQuery,
+          mode: 'insensitive' as const,
+        },
+        isDeleted: false,
+        conversationId: conversationId,
+        // Filter out messages that have been deleted for this user
+        userStates: {
+          none: {
+            userId: userId,
+            isDeletedForUser: true,
+          },
+        },
+      }
+    } else {
+      // Search only in conversations where the user is a participant
+      whereClause = {
+        content: {
+          contains: searchQuery,
+          mode: 'insensitive' as const,
+        },
+        isDeleted: false,
+        conversation: {
+          participants: {
+            some: { userId },
+          },
+        },
+        // Filter out messages that have been deleted for this user
+        userStates: {
+          none: {
+            userId: userId,
+            isDeletedForUser: true,
+          },
+        },
+      }
+    }
+
+    // Get messages with pagination
+    const skip = (page - 1) * limit
+    const messages = await db.message.findMany({
+      where: whereClause,
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+          },
+        },
+        conversation: {
+          select: {
+            id: true,
+            name: true,
+            isGroup: true,
+          },
+        },
+        mediaAttachments: true,
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            senderId: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+    })
+
+    // Get total count for pagination
+    const totalCount = await db.message.count({
+      where: whereClause,
+    })
+
+    sendSuccessResponse(res, {
+      messages,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.ceil(totalCount / limit),
+        hasMore: skip + messages.length < totalCount,
+      },
+      searchQuery,
+    })
+  } catch (error) {
+    console.error('Search messages error:', error)
+    sendErrorResponse(res, 'Failed to search messages')
   }
 }

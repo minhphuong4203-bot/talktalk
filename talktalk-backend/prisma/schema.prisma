@@ -19,13 +19,14 @@ model User {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   isVerified  Boolean  @default(false)
-
   participations         ConversationParticipant[]
   sentMessages           Message[]                 @relation("SentMessages")
   sentFriendRequests     FriendRequest[]           @relation("SentFriendRequests")
   receivedFriendRequests FriendRequest[]           @relation("ReceivedFriendRequests")
   messageUserStates      MessageUserState[]
   Conversation           Conversation[]
+  pinnedMessages         Message[]                 @relation("PinnedMessages")
+  messageReactions       MessageReaction[]
 }
 
 model Conversation {
@@ -74,13 +75,17 @@ model Message {
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   replyToId         Int?
-
+  isPinned          Boolean             @default(false)
+  pinnedAt          DateTime?
+  pinnedBy          Int?
   conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User               @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
   replies      Message[]          @relation("MessageReplies")
   replyTo      Message?           @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: Cascade)
   lastMessage  Conversation[]     @relation("LastMessage")
   userStates   MessageUserState[]
+  pinnedByUser User?              @relation("PinnedMessages", fields: [pinnedBy], references: [id], onDelete: SetNull)
+  reactions    MessageReaction[]
 }
 
 enum ParticipantRole {
@@ -138,4 +143,27 @@ enum MessageType {
   AUDIO
   FILE
   SYSTEM
+}
+
+enum ReactionType {
+  LIKE
+  LOVE
+  HAHA
+  WOW
+  SAD
+  ANGRY
+  THUMBSUP
+  THUMBSDOWN
+}
+
+model MessageReaction {
+  messageId Int
+  userId    Int
+  type      ReactionType
+  createdAt DateTime     @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, type])
 }

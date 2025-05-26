@@ -186,13 +186,64 @@ export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
     })
 
     if (existingRequest) {
-      return sendBadRequestResponse(res, 'Friend request already sent')
-    }
+      return sendBadRequestResponse(res, 'Friend request already sent to this user')
+    } // Check if users are already friends (have a direct conversation)
+    const existingConversation = await db.conversation.findFirst({
+      where: {
+        isGroup: false,
+        participants: {
+          some: {
+            userId: userId,
+          },
+        },
+        AND: [
+          {
+            participants: {
+              some: {
+                userId: friendId,
+              },
+            },
+          },
+        ],
+      },
+      include: {
+        participants: true,
+      },
+    })
 
+    // If a direct conversation between exactly these two users exists
+    if (existingConversation && existingConversation.participants.length === 2) {
+      return sendBadRequestResponse(
+        res,
+        'You are already friends with this user (direct conversation exists)'
+      )
+    } // Create the friend request with comprehensive details
     const friendRequest = await db.friendRequest.create({
       data: {
         senderId: userId,
         receiverId: friendId,
+        status: 'PENDING',
+        createdAt: new Date(),
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            avatar: true,
+          },
+        },
       },
     })
 
@@ -228,10 +279,31 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
     if (friendRequest.receiverId !== userId) {
       return sendBadRequestResponse(res, 'Unauthorized', 403)
     }
-
     const updatedRequest = await db.friendRequest.update({
       where: { id: requestId },
       data: { status },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+      },
     })
 
     sendSuccessResponse(res, updatedRequest)
@@ -569,14 +641,41 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
     const isParticipant = conversation.participants.some(p => p.userId === userId)
     if (!isParticipant) {
       return sendBadRequestResponse(res, 'You are not a member of this conversation')
-    }
-
-    // Check if user is the owner of the conversation
+    } // Check if user is the owner of the conversation
     if (conversation.ownerId === userId) {
       // If the user is the owner, check if there are other participants
       if (conversation.participants.length > 1) {
+<<<<<<< HEAD
         // Find another participant to make owner
         const newOwner = conversation.participants.find(p => p.userId !== userId)
+=======
+        // First, get the participant role of the leaving user
+        const userParticipant = conversation.participants.find(
+          (p: ConversationParticipant) => p.userId === userId
+        )
+>>>>>>> origin
+
+        let newOwner
+
+        // If the user is an OWNER, first try to find an ADMIN to transfer ownership
+        if (userParticipant?.role === 'OWNER') {
+          // Try to find an ADMIN participant first
+          newOwner = conversation.participants.find(
+            (p: ConversationParticipant) => p.userId !== userId && p.role === 'ADMIN'
+          )
+
+          // If no ADMIN is found, find any MEMBER
+          if (!newOwner) {
+            newOwner = conversation.participants.find(
+              (p: ConversationParticipant) => p.userId !== userId
+            )
+          }
+        } else {
+          // If user is not owner (safety check), just find any other participant
+          newOwner = conversation.participants.find(
+            (p: ConversationParticipant) => p.userId !== userId
+          )
+        }
 
         if (newOwner) {
           // Make another participant the owner before leaving
@@ -599,6 +698,8 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
               role: 'OWNER',
             },
           })
+
+          console.log(`Transferred ownership of conversation ${convId} to user ${newOwner.userId}`)
         }
       } else {
         // If the user is the only participant and owner, delete the entire conversation

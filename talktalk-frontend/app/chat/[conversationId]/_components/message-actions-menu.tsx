@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { MoreVertical, Trash, EyeOff } from 'lucide-react'
+import { MoreVertical, Trash, EyeOff, Pin, PinOff } from 'lucide-react'
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { deleteMessage, deleteMessageForReceiver, unsendMessage } from '@/actions/message'
+import { deleteMessage, deleteMessageForReceiver, unsendMessage, pinMessage, unpinMessage } from '@/actions/message'
 import { useSocket } from '@/hooks/use-socket'
 
 interface MessageActionsMenuProps {
@@ -19,11 +19,13 @@ interface MessageActionsMenuProps {
   isDeleted: boolean
   isSender: boolean
   conversationId: number
+  isPinned?: boolean
 }
 
-export function MessageActionsMenu({ messageId, isDeleted, isSender, conversationId }: MessageActionsMenuProps) {
+export function MessageActionsMenu({ messageId, isDeleted, isSender, conversationId, isPinned = false }: MessageActionsMenuProps) {
   const [isUnsendPending, setIsUnsendPending] = useState(false)
   const [isDeleteForMePending, setIsDeleteForMePending] = useState(false)
+  const [isPinPending, setIsPinPending] = useState(false)
   
   // Use the socket hook which now gets the token from the auth store
   const { socket, isConnected } = useSocket()
@@ -80,11 +82,38 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender, conversatio
     }
   }
 
+  const handlePinToggle = async () => {
+    try {
+      setIsPinPending(true)
+      
+      if (isPinned) {
+        await unpinMessage(messageId)
+        toast.success('Message unpinned')
+      } else {
+        await pinMessage(messageId)
+        toast.success('Message pinned')
+      }
+      
+      // Emit socket event for real-time updates
+      if (socket && isConnected) {
+        socket.emit('message:pin:toggle', {
+          messageId,
+          conversationId,
+          isPinned: !isPinned
+        })
+      }
+    } catch (error) {
+      console.error('Failed to toggle pin status:', error)
+      toast.error(`Failed to ${isPinned ? 'unpin' : 'pin'} message`)
+    } finally {
+      setIsPinPending(false)
+    }
+  }
+
   // Don't show the menu if the message is already deleted
   if (isDeleted) {
     return null
   }
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -93,7 +122,7 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender, conversatio
           size="icon"
           className={cn(
             'h-6 w-6 rounded-full bg-gray-100 hover:bg-gray-200',
-            (isUnsendPending || isDeleteForMePending) && 'opacity-50 pointer-events-none'
+            (isUnsendPending || isDeleteForMePending || isPinPending) && 'opacity-50 pointer-events-none'
           )}
         >
           <MoreVertical size={12} />
@@ -101,6 +130,25 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender, conversatio
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
+        {/* Pin/Unpin option - available to all participants */}
+        <DropdownMenuItem
+          className="flex items-center cursor-pointer"
+          disabled={isPinPending}
+          onClick={handlePinToggle}
+        >
+          {isPinned ? (
+            <>
+              <PinOff className="mr-2 h-4 w-4" />
+              <span>{isPinPending ? 'Unpinning...' : 'Unpin message'}</span>
+            </>
+          ) : (
+            <>
+              <Pin className="mr-2 h-4 w-4" />
+              <span>{isPinPending ? 'Pinning...' : 'Pin message'}</span>
+            </>
+          )}
+        </DropdownMenuItem>
+        
         {/* Only show unsend option if user is the sender */}
         {isSender && (
           <DropdownMenuItem
