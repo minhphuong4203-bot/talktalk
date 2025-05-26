@@ -7,6 +7,7 @@ import {
   MessageAttachmentType,
   MessageResponse,
   MessagesResponse,
+  Message,
 } from '@/types'
 
 export async function getMessagesByConversationId(
@@ -101,5 +102,48 @@ export async function deleteMessageForReceiver(messageId: number) {
     JSON.stringify({})
   )
   revalidateTag('messages')
+  return payload
+}
+
+/**
+ * Pin a message in a conversation
+ * @param messageId ID of the message to pin
+ * @returns API response with success status and pinned message data
+ */
+export async function pinMessage(messageId: number) {
+  const { payload } = await http.put<MessageResponse>(
+    `/messages/pin/${messageId}`,
+    JSON.stringify({})
+  )
+  revalidateTag('messages')
+  revalidateTag('pinned-messages')
+  return payload
+}
+
+/**
+ * Unpin a message in a conversation
+ * @param messageId ID of the message to unpin
+ * @returns API response with success status and unpinned message data
+ */
+export async function unpinMessage(messageId: number) {
+  const { payload } = await http.put<MessageResponse>(
+    `/messages/unpin/${messageId}`,
+    JSON.stringify({})
+  )
+  revalidateTag('messages')
+  revalidateTag('pinned-messages')
+  return payload
+}
+
+/**
+ * Get all pinned messages in a conversation
+ * @param conversationId ID of the conversation
+ * @returns API response with array of pinned messages
+ */
+export async function getPinnedMessages(conversationId: number) {
+  const { payload } = await http.get<{ success: boolean; data: Message[] }>(
+    `/messages/pinned/${conversationId}`,
+    { next: { tags: ['pinned-messages'] } }
+  )
   return payload
 }

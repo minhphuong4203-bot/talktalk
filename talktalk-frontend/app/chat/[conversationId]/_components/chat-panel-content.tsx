@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, formatMessageTime } from '@/lib/utils'
 import { useReplyStore } from '@/stores/replyStore'
 import { Message, MessageType, User } from '@/types'
-import { ForwardIcon, LogOut } from 'lucide-react'
+import { ForwardIcon, LogOut, Pin } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
@@ -108,12 +108,12 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                       className={cn(
                         'opacity-0 group-hover:opacity-100 transition-opacity mr-1 order-first'
                       )}
-                    >
-                      <MessageActionsMenu
+                    >                      <MessageActionsMenu
                         messageId={message.id}
                         isDeleted={message.isDeleted || false}
                         isSender={true}
                         conversationId={conversationId}
+                        isPinned={message.isPinned || false}
                       />
                     </div>
                   )}
@@ -123,12 +123,12 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                       className={cn(
                         'opacity-0 group-hover:opacity-100 transition-opacity ml-1 order-last'
                       )}
-                    >
-                      <MessageActionsMenu
+                    >                      <MessageActionsMenu
                         messageId={message.id}
                         isDeleted={message.isDeleted || false}
                         isSender={false}
                         conversationId={conversationId}
+                        isPinned={message.isPinned || false}
                       />
                     </div>
                   )}
@@ -256,12 +256,18 @@ export function ChatPanelContent({ messages, isTyping, user, conversationId }: C
                             )}
                           </div>
                         )}
-                      </div>
-
-                      <div className='flex justify-between items-center mt-1'>
-                        <p className='text-xs opacity-70'>
-                          {formatMessageTime(new Date(message.createdAt))}
-                        </p>
+                      </div>                      <div className='flex justify-between items-center mt-1'>
+                        <div className='flex items-center gap-2'>
+                          <p className='text-xs opacity-70'>
+                            {formatMessageTime(new Date(message.createdAt))}
+                          </p>
+                          {message.isPinned && (
+                            <div className='flex items-center gap-1 text-xs opacity-70'>
+                              <Pin size={10} className='text-blue-500' />
+                              <span className='text-blue-500'>Pinned</span>
+                            </div>
+                          )}
+                        </div>
                         {isCurrentUserMessage && (
                           <span className='text-xs px-1'>{message.isRead ? '✓✓' : '✓'}</span>
                         )}

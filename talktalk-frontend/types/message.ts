@@ -40,6 +40,14 @@ export type Message = {
     senderId: number
   }
   isForwarded?: boolean
+  isPinned?: boolean
+  pinnedAt?: string
+  pinnedBy?: number
+  pinnedByUser?: {
+    id: number
+    name: string
+    avatar: string
+  }
 }
 
 export type MessagesResponse = {

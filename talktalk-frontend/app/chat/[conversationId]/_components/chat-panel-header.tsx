@@ -9,6 +9,7 @@ import { ConversationDetailsDialog } from './conversation-details-dialog'
 import { useEffect, useState } from 'react'
 import { getMyInfo } from '@/actions/user/user'
 import { AddFriendToGroupDialog } from './add-friend-to-group-dialog'
+import { PinnedMessagesDialog } from './pinned-messages-dialog'
 
 interface ChatPanelHeaderProps {
   conversation: Conversation
@@ -17,13 +18,15 @@ interface ChatPanelHeaderProps {
 
 export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHeaderProps) {
   const [currentUserId, setCurrentUserId] = useState<number>(0)
+  const [currentUser, setCurrentUser] = useState<any>(null)
   
   useEffect(() => {
-    // Get current user ID
+    // Get current user ID and info
     const getCurrentUser = async () => {
       const { data } = await getMyInfo()
       if (data?.id) {
         setCurrentUserId(data.id)
+        setCurrentUser(data)
       }
     }
     
@@ -59,8 +62,8 @@ export function ChatPanelHeader({ conversation, otherParticipant }: ChatPanelHea
         <div>
           <p className='font-medium'>{displayName}</p>
         </div>
-      </div>
-      <div className='flex items-center gap-2'>
+      </div>      <div className='flex items-center gap-2'>
+        <PinnedMessagesDialog conversationId={conversation.id} />
         {conversation.isGroup && (
           <AddFriendToGroupDialog conversationId={conversation.id} />
         )}

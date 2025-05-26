@@ -42,16 +42,26 @@ const replyMessageSchema = z.object({
   mediaAttachments: z.array(mediaAttachmentSchema).optional(),
 })
 
+const pinMessageSchema = z.object({
+  messageId: z.number({
+    required_error: 'Message ID is required',
+    invalid_type_error: 'Message ID must be a number',
+  }),
+})
+
 type MediaAttachment = z.infer<typeof mediaAttachmentSchema>
 type SendMessage = z.infer<typeof sendMessageSchema>
 type ForwardMessage = z.infer<typeof forwardMessageSchema>
+type PinMessage = z.infer<typeof pinMessageSchema>
 
 export {
   sendMessageSchema,
   mediaAttachmentSchema,
   forwardMessageSchema,
   replyMessageSchema,
+  pinMessageSchema,
   MediaAttachment,
   SendMessage,
   ForwardMessage,
+  PinMessage,
 }
