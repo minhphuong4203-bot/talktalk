@@ -187,25 +187,62 @@ export function useChatEvents({
         if (data.conversationId === conversationId && data.userId === userId) {
           setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
+      }, // Handle message pinning
+      messagePinned: (data: {
+        messageId: number
+        conversationId: number
+        pinnedBy: number
+        pinnedAt: string
+        pinnedByUser?: { id: number; username: string; avatar?: string }
+      }) => {
+        if (data.conversationId === conversationId) {
+          setMessages(prev =>
+            prev.map(message =>
+              message.id === data.messageId
+                ? {
+                    ...message,
+                    isPinned: true,
+                    pinnedAt: data.pinnedAt,
+                    pinnedBy: data.pinnedBy,
+                    pinnedByUser: data.pinnedByUser
+                      ? {
+                          id: data.pinnedByUser.id,
+                          name: data.pinnedByUser.username,
+                          avatar: data.pinnedByUser.avatar || '',
+                        }
+                      : undefined,
+                  }
+                : message
+            )
+          )
+        }
+      }, // Handle message unpinning
+      messageUnpinned: (data: { messageId: number; conversationId: number }) => {
+        if (data.conversationId === conversationId) {
+          setMessages(prev =>
+            prev.map(message =>
+              message.id === data.messageId
+                ? {
+                    ...message,
+                    isPinned: false,
+                    pinnedAt: undefined,
+                    pinnedBy: undefined,
+                    pinnedByUser: undefined,
+                  }
+                : message
+            )
+          )
+        }
       },
-    } // Register all event handlers
-    socket.on('message:receive', handlers.newMessage)
-    socket.on('typing:update', handlers.userTyping)
-    socket.on('message:read:update', handlers.messagesRead)
-    socket.on('message:reaction:update', handlers.reactionUpdate)
-    socket.on('message:unsend', handlers.messageUnsent)
-    socket.on('message:delete', handlers.messageDeleted)
-    socket.on('message:delete:for:sender', handlers.messageDeletedForUser)
-    socket.on('message:delete:for:receiver', handlers.messageDeletedForUser)
-    socket.on('message:forward:success', (data: { messageId: number; conversationId: number }) => {
-      console.log('Message forwarded successfully:', data)
-      router.refresh() // Refresh the page to show updated conversations
-    })
 
-    // Handle user removed from the conversation
-    socket.on(
-      'conversation:user:removed',
-      (data: {
+      // Handle message forwarding success
+      messageForwarded: (data: { messageId: number; conversationId: number }) => {
+        console.log('Message forwarded successfully:', data)
+        router.refresh() // Refresh the page to show updated conversations
+      },
+
+      // Handle user removed from the conversation
+      userRemovedFromConversation: (data: {
         conversationId: number
         removedUserId: number
         removedBy: number
@@ -221,14 +258,13 @@ export function useChatEvents({
           // The conversation update hook will handle updating the UI
           // No need to call router.refresh() here
         }
-      }
-    )    // Handle being removed from a conversation
-    socket.on(
-      'conversation:removed:from',
-      (data: { conversationId: number; removedBy: number }) => {
+      },
+
+      // Handle being removed from a conversation
+      removedFromConversation: (data: { conversationId: number; removedBy: number }) => {
         // Always refresh conversation list even if we're not currently viewing this conversation
         console.log('You were removed from a conversation:', data.conversationId)
-        
+
         // If we're currently viewing this conversation, show error and redirect
         if (data.conversationId === conversationId) {
           console.log('You were removed from the conversation you are currently viewing')
@@ -236,11 +272,26 @@ export function useChatEvents({
           // Navigate back to the chat list
           router.push('/chat')
         }
-        
+
         // Always refresh to update conversation list
         router.refresh()
-      }
-    )
+      },
+    }
+
+    // Register all event handlers
+    socket.on('message:receive', handlers.newMessage)
+    socket.on('typing:update', handlers.userTyping)
+    socket.on('message:read:update', handlers.messagesRead)
+    socket.on('message:reaction:update', handlers.reactionUpdate)
+    socket.on('message:unsend', handlers.messageUnsent)
+    socket.on('message:delete', handlers.messageDeleted)
+    socket.on('message:delete:for:sender', handlers.messageDeletedForUser)
+    socket.on('message:delete:for:receiver', handlers.messageDeletedForUser)
+    socket.on('message:pin', handlers.messagePinned)
+    socket.on('message:unpin', handlers.messageUnpinned)
+    socket.on('message:forward:success', handlers.messageForwarded)
+    socket.on('conversation:user:removed', handlers.userRemovedFromConversation)
+    socket.on('conversation:removed:from', handlers.removedFromConversation)
 
     // Cleanup function
     return () => {
@@ -252,9 +303,11 @@ export function useChatEvents({
       socket.off('message:delete', handlers.messageDeleted)
       socket.off('message:delete:for:sender', handlers.messageDeletedForUser)
       socket.off('message:delete:for:receiver', handlers.messageDeletedForUser)
-      socket.off('message:forward:success')
-      socket.off('conversation:user:removed')
-      socket.off('conversation:removed:from')
+      socket.off('message:pin', handlers.messagePinned)
+      socket.off('message:unpin', handlers.messageUnpinned)
+      socket.off('message:forward:success', handlers.messageForwarded)
+      socket.off('conversation:user:removed', handlers.userRemovedFromConversation)
+      socket.off('conversation:removed:from', handlers.removedFromConversation)
     }
   }, [socket, isConnected, conversationId, userId, router])
 

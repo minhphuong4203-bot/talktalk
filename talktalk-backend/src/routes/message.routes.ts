@@ -10,6 +10,10 @@ import {
   deleteSenderMessageById,
   deleteReceiverMessageById,
   replyToMessage, // Added the new controller function
+  pinMessage,
+  unpinMessage,
+  getPinnedMessages,
+  searchMessages,
 } from '@/controllers/message.controller'
 import { protectAuth } from '@/middlewares/auth.middleware'
 import { upload } from '@/middlewares/upload.middleware'
@@ -688,5 +692,218 @@ router.delete('/:messageId', protectAuth, deleteMessageById)
  *         description: Server error
  */
 router.put('/delete-receiver/:messageId', protectAuth, deleteReceiverMessageById)
+
+/**
+ * @swagger
+ * /api/messages/pin/{messageId}:
+ *   put:
+ *     summary: Pin a message in a conversation
+ *     description: Pins a message in a conversation. Only participants can pin messages. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to pin
+ *     responses:
+ *       200:
+ *         description: Message pinned successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message pinned successfully
+ *                 data:
+ *                   $ref: '#/components/schemas/Message'
+ *       400:
+ *         description: Invalid message ID or message already pinned
+ *       401:
+ *         description: Unauthorized access (invalid token or not a participant)
+ *       500:
+ *         description: Server error
+ */
+router.put('/pin/:messageId', protectAuth, pinMessage)
+
+/**
+ * @swagger
+ * /api/messages/unpin/{messageId}:
+ *   put:
+ *     summary: Unpin a message in a conversation
+ *     description: Unpins a previously pinned message in a conversation. Only participants can unpin messages. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the message to unpin
+ *     responses:
+ *       200:
+ *         description: Message unpinned successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Message unpinned successfully
+ *                 data:
+ *                   $ref: '#/components/schemas/Message'
+ *       400:
+ *         description: Invalid message ID or message not pinned
+ *       401:
+ *         description: Unauthorized access (invalid token or not a participant)
+ *       500:
+ *         description: Server error
+ */
+router.put('/unpin/:messageId', protectAuth, unpinMessage)
+
+/**
+ * @swagger
+ * /api/messages/pinned/{conversationId}:
+ *   get:
+ *     summary: Get all pinned messages in a conversation
+ *     description: Retrieves all pinned messages in a specific conversation. Only participants can access pinned messages. Requires a valid JWT token in the Authorization header.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: conversationId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: The ID of the conversation
+ *     responses:
+ *       200:
+ *         description: Pinned messages retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Message'
+ *       400:
+ *         description: Invalid conversation ID
+ *       401:
+ *         description: Unauthorized access (invalid token or not a participant)
+ *       500:
+ *         description: Server error
+ */
+router.get('/pinned/:conversationId', protectAuth, getPinnedMessages)
+
+/**
+ * @swagger
+ * /api/messages/search:
+ *   get:
+ *     summary: Search messages by keywords
+ *     description: Search for messages containing specific keywords across all conversations or within a specific conversation. Only messages from conversations where the user is a participant will be returned.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema:
+ *           type: string
+ *           minLength: 1
+ *         description: Search query/keywords
+ *         example: "hello world"
+ *       - in: query
+ *         name: conversationId
+ *         schema:
+ *           type: integer
+ *         description: Optional conversation ID to search within a specific conversation
+ *         example: 123
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Page number for pagination
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 20
+ *           maximum: 100
+ *         description: Number of messages per page
+ *     responses:
+ *       200:
+ *         description: Search results retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     messages:
+ *                       type: array
+ *                       items:
+ *                         allOf:
+ *                           - $ref: '#/components/schemas/Message'
+ *                           - type: object
+ *                             properties:
+ *                               conversation:
+ *                                 type: object
+ *                                 properties:
+ *                                   id:
+ *                                     type: integer
+ *                                   name:
+ *                                     type: string
+ *                                   isGroup:
+ *                                     type: boolean
+ *                     pagination:
+ *                       type: object
+ *                       properties:
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
+ *                         totalCount:
+ *                           type: integer
+ *                         totalPages:
+ *                           type: integer
+ *                         hasMore:
+ *                           type: boolean
+ *                     searchQuery:
+ *                       type: string
+ *       400:
+ *         description: Missing or invalid search query
+ *       401:
+ *         description: Unauthorized access
+ *       500:
+ *         description: Server error
+ */
+router.get('/search', protectAuth, searchMessages)
 
 export default router

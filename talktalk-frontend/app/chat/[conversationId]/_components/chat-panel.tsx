@@ -1,8 +1,9 @@
 'use client'
 
-import { ChatPanelContent } from '@/app/chat/[conversationId]/_components/chat-panel-content'
+import { ChatPanelContent, ChatPanelContentRef } from '@/app/chat/[conversationId]/_components/chat-panel-content'
 import { ChatPanelHeader } from '@/app/chat/[conversationId]/_components/chat-panel-header'
 import { MessageForm } from '@/app/chat/[conversationId]/_components/message-form'
+import { SearchMessages } from '@/app/chat/[conversationId]/_components/search-messages'
 import { useChatEvents } from '@/hooks/use-chat-events'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
@@ -46,12 +47,12 @@ export function ChatPanel({
   // Set the access token in the store when component mounts or token changes
   useEffect(() => {
     setAccessToken(accessToken)
-  }, [accessToken, setAccessToken])
-
-  // Get socket connection that will now use the token from the auth store
+  }, [accessToken, setAccessToken])  // Get socket connection that will now use the token from the auth store
   const { socket, isConnected } = useSocket()
   const messageInProgress = useRef(false)
   const [hasInitialized, setHasInitialized] = useState(false)
+  const [isSearchVisible, setIsSearchVisible] = useState(false)
+  const chatContentRef = useRef<ChatPanelContentRef>(null)
 
   // Initialize chat events (messages, typing indicators, etc.)
   const { messages, isTyping, initializeMessages, addMessage } = useChatEvents({
@@ -141,19 +142,46 @@ export function ChatPanel({
       messageInProgress.current = false
     }
   }
-
   // Wrap the implementation with debounce
   const handleSendMessage = debounce(handleSendMessageImpl, 300)
+
+  // Handle search toggle
+  const handleToggleSearch = () => {
+    setIsSearchVisible(!isSearchVisible)
+  }
+
+  // Handle message click from search results
+  const handleSearchMessageClick = (messageId: number, conversationId: number) => {
+    // Scroll to the message
+    chatContentRef.current?.scrollToMessage(messageId)
+    // Optionally close the search
+    setIsSearchVisible(false)
+  }
 
   return (
     <div className='flex flex-col h-screen'>
       <ChatPanelHeader
         conversation={conversation}
         otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
+        onScrollToMessage={(messageId) => chatContentRef.current?.scrollToMessage(messageId)}
+        isSearchVisible={isSearchVisible}
+        onToggleSearch={handleToggleSearch}
       />
+
+      {/* Inline Search Component */}
+      {isSearchVisible && (
+        <div className='border-b border-gray-200 p-4 bg-gray-50'>
+          <SearchMessages
+            conversationId={conversationId}
+            onMessageClick={handleSearchMessageClick}
+            className="max-h-96"
+          />
+        </div>
+      )}
 
       <div className='flex-1 overflow-hidden'>
         <ChatPanelContent
+          ref={chatContentRef}
           messages={messages}
           isTyping={isTyping}
           user={user}
