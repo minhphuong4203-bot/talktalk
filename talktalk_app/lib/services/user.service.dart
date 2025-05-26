@@ -244,26 +244,26 @@ class UserService {
     // Nếu bạn có chức năng làm mới dữ liệu như revalidateTag('/chat'), có thể trigger ở đây
   }
 
-  Future<List<dynamic>> getConversations() async {
-    final token = await _authService.getAccessToken();
-    final response = await http.get(
-      Uri.parse('$_baseUrl/conversations'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-    );
+  // Future<List<dynamic>> getConversations() async {
+  //   final token = await _authService.getAccessToken();
+  //   final response = await http.get(
+  //     Uri.parse('$_baseUrl/conversations'),
+  //     headers: {
+  //       'Authorization': 'Bearer $token',
+  //       'Content-Type': 'application/json',
+  //     },
+  //   );
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return data['data']; // hoặc parse thành List<ConversationModel> nếu có model
-    } else {
-      final json = jsonDecode(response.body);
-      throw Exception(
-        json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
-      );
-    }
-  }
+  //   if (response.statusCode == 200) {
+  //     final data = jsonDecode(response.body);
+  //     return data['data']; // hoặc parse thành List<ConversationModel> nếu có model
+  //   } else {
+  //     final json = jsonDecode(response.body);
+  //     throw Exception(
+  //       json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
+  //     );
+  //   }
+  // }
 
   // Future<void> updateProfilePicture(File imageFile) async {
   //   final token = await _authService.getAccessToken();

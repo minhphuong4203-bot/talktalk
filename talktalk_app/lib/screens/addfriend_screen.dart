@@ -115,7 +115,10 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
       await _userService.changeFriendStatus(friendRequestId!, 'ACCEPTED');
 
       // Then, create a conversation with the new friend
-      await _conversationService.createConversation(searchResult!['id']);
+      await _conversationService.createConversation(
+        searchResult!['id'],
+        searchResult!['name'],
+      );
 
       if (!mounted) return;
       setState(() {

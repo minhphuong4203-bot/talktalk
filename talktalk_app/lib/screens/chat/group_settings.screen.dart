@@ -102,6 +102,54 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     }
   }
 
+  Future<void> _leaveGroup() async {
+    try {
+      final currentUserId = await _authService.getCurrentUserId();
+
+      if (currentUserId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể xác định người dùng hiện tại')),
+        );
+        return;
+      }
+
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder:
+            (_) => AlertDialog(
+              title: Text('Xác nhận thoát nhóm'),
+              content: Text('Bạn có chắc muốn rời khỏi nhóm này?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text('Hủy'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text('Thoát'),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                ),
+              ],
+            ),
+      );
+
+      if (confirm == true) {
+        await _conversationService.leaveGroup(widget.conversationId);
+        if (mounted) {
+          Navigator.pop(context); // Thoát màn hình cài đặt nhóm
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Bạn đã rời khỏi nhóm')));
+        }
+      }
+    } catch (e) {
+      print('Lỗi khi thoát nhóm: $e');
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể rời khỏi nhóm')));
+    }
+  }
+
   Future<void> _pickImage() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
@@ -315,6 +363,22 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
 
                     // Group actions section
                     _buildGroupActions(context),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16.0,
+                        vertical: 24.0,
+                      ),
+                      child: ElevatedButton.icon(
+                        onPressed: _leaveGroup,
+                        icon: Icon(Icons.exit_to_app),
+                        label: Text('Thoát nhóm'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red,
+                          foregroundColor: Colors.white,
+                          minimumSize: Size(double.infinity, 48),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

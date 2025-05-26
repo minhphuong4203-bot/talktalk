@@ -42,96 +42,6 @@ class _MessageFormState extends State<MessageForm> {
 
   bool _showEmojiPicker = false;
   final FocusNode _focusNode = FocusNode();
-  final List<String> commonEmojis = [
-    '😀',
-    '😁',
-    '😂',
-    '🤣',
-    '😃',
-    '😄',
-    '😅',
-    '😆',
-    '😉',
-    '😊',
-    '😋',
-    '😎',
-    '😍',
-    '😘',
-    '😗',
-    '😙',
-    '😚',
-    '☺',
-    '🙂',
-    '🤗',
-    '🤩',
-    '🤔',
-    '🤨',
-    '😐',
-    '😑',
-    '😶',
-    '🙄',
-    '😏',
-    '😣',
-    '😥',
-    '😮',
-    '🤐',
-    '😀',
-    '😃',
-    '😄',
-    '😁',
-    '😆',
-    '😅',
-    '😂',
-    '🤣',
-    '😊',
-    '😇',
-    '🙂',
-    '🙃',
-    '😍',
-    '😘',
-    '😋',
-    '😜',
-    '😎',
-    '😴',
-    '🥺',
-    '😢',
-    '😭',
-    '😤',
-    '😠',
-    '😡',
-    '👍',
-    '👎',
-    '👏',
-    '🙌',
-    '🤝',
-    '👊',
-    '✌️',
-    '🤞',
-    '❤️',
-    '🧡',
-    '💛',
-    '💚',
-    '💙',
-    '💜',
-    '🖤',
-    '💔',
-    '🐶',
-    '🐱',
-    '🐭',
-    '🐹',
-    '🐰',
-    '🦊',
-    '🐻',
-    '🐼',
-    '🍎',
-    '🍐',
-    '🍊',
-    '🍋',
-    '🍌',
-    '🍉',
-    '🍇',
-    '🍓',
-  ];
 
   bool _isTyping = false;
 
@@ -510,6 +420,23 @@ class _MessageFormState extends State<MessageForm> {
               ],
             ),
           ),
+        if (_showEmojiPicker)
+          SizedBox(
+            height: 300,
+            child: EmojiPicker(
+              textEditingController: _controller,
+              config: Config(
+                emojiViewConfig: EmojiViewConfig(
+                  horizontalSpacing: 8,
+                  verticalSpacing: 8,
+                ),
+                categoryViewConfig: CategoryViewConfig(
+                  recentTabBehavior: RecentTabBehavior.RECENT,
+                ),
+              ),
+            ),
+          ),
+
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
           decoration: BoxDecoration(
@@ -533,47 +460,7 @@ class _MessageFormState extends State<MessageForm> {
                         ? Icons.keyboard
                         : Icons.emoji_emotions_outlined,
                   ),
-                  onPressed: () {
-                    showModalBottomSheet(
-                      context: context,
-                      builder: (BuildContext context) {
-                        return SizedBox(
-                          height: 300,
-                          child: EmojiPicker(
-                            onEmojiSelected: (Category? category, Emoji emoji) {
-                              setState(() {
-                                _controller.text =
-                                    _controller.text + emoji.emoji;
-                                _controller
-                                    .selection = TextSelection.fromPosition(
-                                  TextPosition(offset: _controller.text.length),
-                                );
-                              });
-                            },
-                            textEditingController: _controller,
-                            config: Config(
-                              // Các thuộc tính cơ bản
-                              emojiViewConfig: EmojiViewConfig(
-                                // Thay thế cho gridPadding
-                                horizontalSpacing: 8,
-                                verticalSpacing: 8,
-                              ),
-                              categoryViewConfig: CategoryViewConfig(
-                                // Thay thế cho initCategory
-                                // tabType: CategoryTabType.RECENT,
-                                // Thay thế cho recentTabBehavior
-                                recentTabBehavior: RecentTabBehavior.RECENT,
-                              ),
-                              // Thay thế cho noRecents
-                              // noRecentsWidget: const Text(
-                              //   "Không có emoji nào gần đây",
-                              // ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
+                  onPressed: _toggleEmojiPicker,
                   splashRadius: 20,
                   constraints: BoxConstraints(),
                   padding: EdgeInsets.all(8),
@@ -647,6 +534,7 @@ class _MessageFormState extends State<MessageForm> {
           ),
         ),
       ],
+      // da
     );
   }
 

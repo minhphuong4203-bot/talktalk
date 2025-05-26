@@ -46,7 +46,7 @@ class _FriendRequestDialogState extends State<FriendRequestDialog> {
     setState(() => _processingRequestIds.add(requestId));
     try {
       await _userService.changeFriendStatus(requestId, 'ACCEPTED');
-      await _conversationService.createConversation(senderId);
+      await _conversationService.createConversation(senderId, sender['name']);
 
       if (!context.mounted) return;
       showSnackBar(context, 'Đã chấp nhận kết bạn');

@@ -1,6 +1,7 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:talktalk_app/services/auth_service.dart';
+import 'message.service.dart';
 import 'dart:async';
 
 typedef MessageCallback = void Function(Map<String, dynamic> data);
@@ -11,6 +12,7 @@ class SocketService {
   static Stream<Map<String, dynamic>> get messageStream =>
       messageStreamController.stream;
   static SocketService? _instance;
+  final MessageService _messageService = MessageService();
   late IO.Socket socket;
   final String? token;
   final AuthService _authService = AuthService();
@@ -202,6 +204,11 @@ class SocketService {
 
       print('Emitting send_message: $data');
       socket.emit('send_message', data);
+      _messageService.sendMessage(
+        receiverId: receiverId,
+        content: content,
+        conversationId: conversationId,
+      );
     } catch (e) {
       print('Error sending message: $e');
       throw e;
