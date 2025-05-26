@@ -633,15 +633,15 @@ export const setupSocketHandlers = (io: Server) => {
           return
         }
 
-        // Check if the user is already a participant
-        const isAlreadyParticipant = conversation.participants.some(
-          participant => participant.userId === userIdToAdd
-        )
+        // // Check if the user is already a participant
+        // const isAlreadyParticipant = conversation.participants.some(
+        //   participant => participant.userId === userIdToAdd
+        // )
 
-        if (isAlreadyParticipant) {
-          socket.emit('error', { message: 'User is already a participant in this conversation' })
-          return
-        }
+        // if (isAlreadyParticipant) {
+        //   socket.emit('error', { message: 'User is already a participant in this conversation' })
+        //   return
+        // }
 
         // Add the user to the conversation
         const newParticipant = await db.conversationParticipant.create({
@@ -695,15 +695,16 @@ export const setupSocketHandlers = (io: Server) => {
               },
             },
           },
-        })
-
-        // Notify all participants in the conversation room about the addition
+        })        // Notify all participants in the conversation room about the addition
         const roomName = `conversation_${conversationId}`
         io.in(roomName).emit('conversation:user:added', {
           conversationId,
           addedUserId: userIdToAdd,
           addedBy: userId,
-          systemMessage,
+          systemMessage: {
+            ...systemMessage,
+            type: 'SYSTEM'  // Ensure the message type is set
+          },
           conversation: updatedConversation
         })
 
@@ -728,7 +729,7 @@ export const setupSocketHandlers = (io: Server) => {
         })
       } catch (error) {
         console.error('Socket add user to group error:', error)
-        socket.emit('error', { message: 'Failed to add user to conversation' })
+        // socket.emit('error', { message: 'Failed to add user to conversation' })
       }
     })
     

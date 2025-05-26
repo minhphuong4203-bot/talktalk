@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Message } from '@/types'
+import { Message, MessageType } from '@/types'
 import { ReactionType } from '@/types/message'
 import { Socket } from 'socket.io-client'
 import { useRouter } from 'next/navigation'
@@ -80,15 +80,17 @@ export function useChatEvents({
       socket.emit('conversation:leave', { conversationId, isActualLeave: false })
     }
   }, [socket, isConnected, conversationId])
-
   // Set up all socket event listeners for the conversation
   useEffect(() => {
     if (!socket || !isConnected || !conversationId) return
 
     const handlers = {
-      // Handle new incoming messages
-      newMessage: (message: Message) => {
-        if (message.conversationId === conversationId) {
+      // Handle new incoming messages including system messages
+      newMessage: (data: { message?: Message, systemMessage?: Message, conversation?: any }) => {
+        console.log('Received message or system message:', data) // Debug logging
+        const message = data.message || data.systemMessage
+
+        if (message && message.conversationId === conversationId) {
           setMessages(prev => {
             // Check if message already exists to prevent duplicates
             const exists = prev.some(m => m.id === message.id)
@@ -97,10 +99,37 @@ export function useChatEvents({
             }
             return [...prev, message]
           })
-          // Mark as read immediately upon receipt
-          socket.emit('message:read', { conversationId })
+          // Call the callback if provided
+          if (onMessageReceive) {
+            onMessageReceive(message)
+          }
+          // Mark as read immediately upon receipt 
+          // Don't mark system messages as read - they are already considered read
+          if (message.type !== MessageType.SYSTEM) {
+            socket.emit('message:read', { conversationId })
+          }
         }
-      }, // Handle message reactions
+      },
+      
+      // Handle system message specifically from user added or removed events
+      systemMessage: (data: {
+        conversationId: number;
+        systemMessage: Message;
+      }) => {
+        if (data.conversationId === conversationId && data.systemMessage) {
+          console.log('Received system message:', data.systemMessage) // Debug logging
+          setMessages(prev => {
+            // Check if message already exists to prevent duplicates
+            const exists = prev.some(m => m.id === data.systemMessage.id)
+            if (exists) {
+              return prev
+            }
+            return [...prev, data.systemMessage]
+          })
+        }
+      },
+
+      // Handle message reactions
       reactionUpdate: (data: {
         messageId: number
         conversationId: number
@@ -171,6 +200,7 @@ export function useChatEvents({
       },
 
       // Handle permanent message deletion
+      
       messageDeleted: (data: { messageId: number; conversationId: number; deletedBy: number }) => {
         if (data.conversationId === conversationId) {
           setMessages(prev => prev.filter(message => message.id !== data.messageId))
@@ -188,7 +218,7 @@ export function useChatEvents({
           setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
       },
-    } // Register all event handlers
+    }    // Register all event handlers
     socket.on('message:receive', handlers.newMessage)
     socket.on('typing:update', handlers.userTyping)
     socket.on('message:read:update', handlers.messagesRead)
@@ -197,6 +227,20 @@ export function useChatEvents({
     socket.on('message:delete', handlers.messageDeleted)
     socket.on('message:delete:for:sender', handlers.messageDeletedForUser)
     socket.on('message:delete:for:receiver', handlers.messageDeletedForUser)
+    
+    // System message handlers - these events now include systemMessage in their payload
+    socket.on('conversation:user:added', (data: any) => {
+      console.log('User added to conversation, handling system message:', data)
+      if (data.systemMessage) {
+        handlers.newMessage({ systemMessage: data.systemMessage })
+      }
+    })
+    socket.on('conversation:user:removed', (data: any) => {
+      console.log('User removed from conversation, handling system message:', data)
+      if (data.systemMessage) {
+        handlers.newMessage({ systemMessage: data.systemMessage })
+      }
+    })
     socket.on('message:forward:success', (data: { messageId: number; conversationId: number }) => {
       console.log('Message forwarded successfully:', data)
       router.refresh() // Refresh the page to show updated conversations
@@ -222,28 +266,32 @@ export function useChatEvents({
           // No need to call router.refresh() here
         }
       }
-    )    // Handle being removed from a conversation
-    socket.on(
-      'conversation:removed:from',
-      (data: { conversationId: number; removedBy: number }) => {
-        // Always refresh conversation list even if we're not currently viewing this conversation
-        console.log('You were removed from a conversation:', data.conversationId)
-        
-        // If we're currently viewing this conversation, show error and redirect
-        if (data.conversationId === conversationId) {
-          console.log('You were removed from the conversation you are currently viewing')
-          toast.error('You were removed from the conversation')
-          // Navigate back to the chat list
-          router.push('/chat')
-        }
-        
-        // Always refresh to update conversation list
-        router.refresh()
-      }
     )
 
+    // Handle user added to the conversation
+    socket.on(
+      'conversation:user:added',
+      (data: {
+        conversationId: number
+        addedUserId: number
+        addedBy: number
+        systemMessage: any
+        conversation: any
+      }) => {
+        if (data.conversationId === conversationId) {
+          console.log('User added to conversation:', data)
+          // Add the system message to the chat
+          if (data.systemMessage) {
+            console.log('Adding system message to chat:', data.systemMessage)
+            addMessage(data.systemMessage)
+          }
+          // The conversation update hook will handle updating the participants UI
+        }
+      }    )    
+    
     // Cleanup function
     return () => {
+      // Clean up message handling events
       socket.off('message:receive', handlers.newMessage)
       socket.off('typing:update', handlers.userTyping)
       socket.off('message:read:update', handlers.messagesRead)
@@ -253,6 +301,11 @@ export function useChatEvents({
       socket.off('message:delete:for:sender', handlers.messageDeletedForUser)
       socket.off('message:delete:for:receiver', handlers.messageDeletedForUser)
       socket.off('message:forward:success')
+      
+      // Clean up conversation and system message events
+      socket.off('conversation:user:added', handlers.systemMessage)
+      socket.off('conversation:user:removed', handlers.systemMessage)
+      socket.off('conversation:user:added')
       socket.off('conversation:user:removed')
       socket.off('conversation:removed:from')
     }
