@@ -50,9 +50,7 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
           conv.id === data.conversationId ? data.conversation : conv
         )
       )
-    }
-
-    // Handle user added to a conversation
+    }    // Handle user added to a conversation
     const handleAddedToConversation = (data: { 
       conversationId: number; 
       addedBy: number;
@@ -71,15 +69,35 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
       // Refresh server data
       router.refresh()
     }
+    
+    // Handle when any user is added to a conversation
+    const handleUserAddedToConversation = (data: {
+      conversationId: number;
+      addedUserId: number;
+      addedBy: number;
+      conversation: Conversation;
+      systemMessage: any;
+    }) => {
+      console.log('User was added to conversation:', data)
+      
+      // Update the conversation with new participant list
+      setConversations(prevConversations => 
+        prevConversations.map(conv => 
+          conv.id === data.conversationId ? data.conversation : conv
+        )
+      )
+    }
 
     socket.on('conversation:removed:from', handleRemovedFromConversation)
     socket.on('conversation:user:removed', handleUserRemovedFromConversation)
     socket.on('conversation:added:to', handleAddedToConversation)
-
+    socket.on('conversation:user:added', handleUserAddedToConversation)
+    
     return () => {
       socket.off('conversation:removed:from', handleRemovedFromConversation)
       socket.off('conversation:user:removed', handleUserRemovedFromConversation)
       socket.off('conversation:added:to', handleAddedToConversation)
+      socket.off('conversation:user:added', handleUserAddedToConversation)
     }
   }, [socket, isConnected, router])
 

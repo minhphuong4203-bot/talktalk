@@ -584,7 +584,155 @@ export const setupSocketHandlers = (io: Server) => {
           console.error('Error processing conversation update:', error)
         }
       }
-    ) // Handle removing user from group
+    ) // Handle adding user to group
+    socket.on('conversation:add:user', async ({ conversationId, userIdToAdd }) => {
+      try {
+        // Check if the conversation exists and is a group
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            isGroup: true,
+          },
+          include: {
+            participants: true,
+          },
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found or not a group' })
+          return
+        }        // Check if the requesting user is a participant in the conversation
+        const requestingUserParticipant = conversation.participants.find(
+          participant => participant.userId === userId
+        )
+
+        if (!requestingUserParticipant) {
+          socket.emit('error', { message: 'You are not a participant in this conversation' })
+          return
+        }
+    
+        // Check if the user to add exists
+        const userToAdd = await db.user.findUnique({
+          where: { id: userIdToAdd },
+          select: { id: true, name: true, avatar: true },
+        })
+
+        if (!userToAdd) {
+          socket.emit('error', { message: 'User not found' })
+          return
+        }
+
+        // Get the current user's information
+        const currentUser = await db.user.findUnique({
+          where: { id: userId },
+          select: { name: true },
+        })
+
+        if (!currentUser) {
+          socket.emit('error', { message: 'Current user information not found' })
+          return
+        }
+
+        // Check if the user is already a participant
+        const isAlreadyParticipant = conversation.participants.some(
+          participant => participant.userId === userIdToAdd
+        )
+
+        if (isAlreadyParticipant) {
+          socket.emit('error', { message: 'User is already a participant in this conversation' })
+          return
+        }
+
+        // Add the user to the conversation
+        const newParticipant = await db.conversationParticipant.create({
+          data: {
+            userId: userIdToAdd,
+            conversationId: conversationId,
+            role: ParticipantRole.MEMBER,
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+              },
+            },
+          },
+        })
+
+        // Create a system message indicating the user was added
+        const systemMessage = await db.message.create({
+          data: {
+            content: `${userToAdd.name} was added to the conversation by ${currentUser.name}`,
+            senderId: userId,
+            conversationId: conversationId,
+            type: MessageType.SYSTEM,
+          },
+          include: {
+            sender: { select: { id: true, name: true, avatar: true } }
+          }
+        })
+
+        // Update conversation with last message
+        await db.conversation.update({
+          where: { id: conversationId },
+          data: {
+            lastMessageId: systemMessage.id,
+            updatedAt: new Date(),
+          },
+        })
+
+        // Get updated conversation data
+        const updatedConversation = await db.conversation.findFirst({
+          where: { id: conversationId },
+          include: {
+            participants: {
+              include: {
+                user: {
+                  select: { id: true, name: true, avatar: true },
+                },
+              },
+            },
+          },
+        })
+
+        // Notify all participants in the conversation room about the addition
+        const roomName = `conversation_${conversationId}`
+        io.in(roomName).emit('conversation:user:added', {
+          conversationId,
+          addedUserId: userIdToAdd,
+          addedBy: userId,
+          systemMessage,
+          conversation: updatedConversation
+        })
+
+        // Notify the added user that they've been added to a conversation
+        io.to(`user_${userIdToAdd}`).emit('conversation:added:to', {
+          conversationId,
+          addedBy: userId,
+          conversation: updatedConversation
+        })
+        
+        // Make the added user join the room
+        const addedUserSockets = await io.in(`user_${userIdToAdd}`).fetchSockets()
+        for (const socket of addedUserSockets) {
+          socket.join(`conversation_${conversationId}`)
+        }
+
+        // Confirm to the sender
+        socket.emit('conversation:add:user:success', {
+          conversationId,
+          addedUserId: userIdToAdd,
+          conversation: updatedConversation
+        })
+      } catch (error) {
+        console.error('Socket add user to group error:', error)
+        socket.emit('error', { message: 'Failed to add user to conversation' })
+      }
+    })
+    
+    // Handle removing user from group
     socket.on('conversation:remove:user', async ({ conversationId, userIdToRemove }) => {
       try {
         // Check if the conversation exists and is a group
