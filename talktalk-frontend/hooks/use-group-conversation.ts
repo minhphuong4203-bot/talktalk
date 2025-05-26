@@ -35,10 +35,28 @@ export const useGroupConversation = () => {
     // When just navigating away, set isActualLeave to false
     socket.emit('conversation:leave', { conversationId, isActualLeave: false })
   }
+  const removeUserFromGroup = async (conversationId: number, userIdToRemove: number) => {
+    if (!socket || !isConnected) return false
+
+    try {
+      // Emit the remove user event
+      socket.emit('conversation:remove:user', { 
+        conversationId, 
+        userIdToRemove 
+      })
+      
+      return true
+    } catch (error) {
+      console.error('Error removing user from group:', error)
+      toast.error('Failed to remove user from group')
+      return false
+    }
+  }
 
   return {
     leaveGroup,
     joinConversation,
     leaveConversationRoom,
+    removeUserFromGroup
   }
 }

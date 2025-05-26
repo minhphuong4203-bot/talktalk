@@ -9,6 +9,7 @@ interface UpdatedConversationInfo {
   conversationId: number
   name?: string
   avatar?: string
+  conversation?: Conversation
 }
 
 export function useConversationUpdate(conversation: Conversation | null) {
@@ -19,38 +20,55 @@ export function useConversationUpdate(conversation: Conversation | null) {
     setUpdatedConversation(conversation)
   }, [conversation])
   useEffect(() => {
-    if (!socket || !conversation) return    
-    
-    console.log(`Setting up conversation:info:update listener for conversation ID: ${conversation.id}`);
+    if (!socket || !conversation) return
+
+    console.log(`Setting up conversation listeners for conversation ID: ${conversation.id}`)
 
     // Set up event listener for conversation updates
     const handleConversationUpdate = (data: UpdatedConversationInfo) => {
-      console.log('Received conversation:info:update', data);
-      
+      console.log('Received conversation:info:update', data)
+
       if (data.conversationId === conversation.id) {
-        console.log('Updating conversation data for', conversation.id);
+        console.log('Updating conversation data for', conversation.id)
         setUpdatedConversation(prev => {
-          if (!prev) return conversation;
-          
+          if (!prev) return conversation
+
           const updated = {
             ...prev,
             ...(data.name !== undefined && { name: data.name }),
-            ...(data.avatar !== undefined && { avatar: data.avatar })
-          };
-          
-          console.log('Updated conversation:', updated);
-          return updated;
-        });
+            ...(data.avatar !== undefined && { avatar: data.avatar }),
+          }
+
+          console.log('Updated conversation:', updated)
+          return updated
+        })
       }
-    };
+    }
+
+    // Handle user removed from conversation
+    const handleUserRemovedFromConversation = (data: {
+      conversationId: number
+      removedUserId: number
+      removedBy: number
+      conversation: Conversation
+    }) => {
+      console.log('Received conversation:user:removed', data)
+
+      if (data.conversationId === conversation.id && data.conversation) {
+        console.log('Updating participants list after user removal')
+        setUpdatedConversation(data.conversation)
+      }
+    }
 
     // Listen for conversation detail updates
-    socket.on('conversation:info:update', handleConversationUpdate);
+    socket.on('conversation:info:update', handleConversationUpdate)
+    socket.on('conversation:user:removed', handleUserRemovedFromConversation)
 
     return () => {
-      socket.off('conversation:info:update', handleConversationUpdate);
-    };
-  }, [socket, conversation]); // Removed isConnected dependency to avoid unnecessary re-registrations
+      socket.off('conversation:info:update', handleConversationUpdate)
+      socket.off('conversation:user:removed', handleUserRemovedFromConversation)
+    }
+  }, [socket, conversation]) // Removed isConnected dependency to avoid unnecessary re-registrations
 
-  return { updatedConversation };
+  return { updatedConversation }
 }

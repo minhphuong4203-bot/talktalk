@@ -2,6 +2,8 @@ import { Server, Socket } from 'socket.io'
 import { authenticateSocket } from '@/middlewares/socket.middleware'
 import { SendMessage } from '@/schemas/message.schema'
 import { db } from '@/lib/db'
+import { MessageType } from '@prisma/client'
+import { ParticipantRole } from '@prisma/client'
 
 export const setupSocketHandlers = (io: Server) => {
   // Apply authentication middleware
@@ -582,7 +584,218 @@ export const setupSocketHandlers = (io: Server) => {
           console.error('Error processing conversation update:', error)
         }
       }
-    ) // Mark messages as read
+    ) // Handle removing user from group
+    socket.on('conversation:remove:user', async ({ conversationId, userIdToRemove }) => {
+      try {
+        // Check if the conversation exists and is a group
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            isGroup: true,
+          },
+          include: {
+            participants: true,
+          },
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found or not a group' })
+          return
+        }
+
+        // Check if the requesting user is a participant in the conversation
+        const requestingUserParticipant = conversation.participants.find(
+          participant => participant.userId === userId
+        )
+
+        if (!requestingUserParticipant) {
+          socket.emit('error', { message: 'You are not a participant in this conversation' })
+          return
+        }
+
+        // Check if the requesting user has permission to remove users
+        // Only OWNER or ADMIN can remove users
+        if (
+          requestingUserParticipant.role !== ParticipantRole.OWNER &&
+          requestingUserParticipant.role !== ParticipantRole.ADMIN &&
+          userId !== userIdToRemove
+        ) {
+          socket.emit('error', { message: 'You do not have permission to remove users' })
+          return
+        }
+
+        // Check if the user to remove exists in the conversation
+        const userToRemoveParticipant = conversation.participants.find(
+          participant => participant.userId === userIdToRemove
+        )
+
+        if (!userToRemoveParticipant) {
+          socket.emit('error', { message: 'User is not a participant in this conversation' })
+          return
+        }
+
+        // Cannot remove the owner unless it's the owner themselves leaving
+        if (userIdToRemove === conversation.ownerId && userId !== conversation.ownerId) {
+          socket.emit('error', { message: 'Cannot remove the conversation owner' })
+          return
+        }
+
+        // Get names for system message
+        const userToRemove = await db.user.findUnique({
+          where: { id: userIdToRemove },
+          select: { name: true },
+        })
+
+        const currentUser = await db.user.findUnique({
+          where: { id: userId },
+          select: { name: true },
+        })
+
+        if (!userToRemove || !currentUser) {
+          socket.emit('error', { message: 'User information not found' })
+          return
+        }
+
+        // Remove the participant
+        await db.conversationParticipant.delete({
+          where: {
+            userId_conversationId: {
+              userId: userIdToRemove,
+              conversationId: conversationId,
+            },
+          },
+        })
+
+        // Create a system message indicating the user was removed
+        let systemMessageContent = ''
+        if (userId === userIdToRemove) {
+          systemMessageContent = `${userToRemove.name} left the conversation`
+        } else {
+          systemMessageContent = `${userToRemove.name} was removed from the conversation by ${currentUser.name}`
+        }
+
+        const systemMessage = await db.message.create({
+          data: {
+            content: systemMessageContent,
+            senderId: userId,
+            conversationId: conversationId,
+            type: MessageType.SYSTEM,
+          },
+          include: {
+            sender: { select: { id: true, name: true, avatar: true } }
+          }
+        })
+
+        // If the owner is leaving, transfer ownership to another participant if any remain
+        if (userIdToRemove === conversation.ownerId) {
+          const remainingParticipants = conversation.participants.filter(
+            participant => participant.userId !== userIdToRemove
+          )
+
+          if (remainingParticipants.length > 0) {
+            // First try to find an admin to promote
+            const adminParticipant = remainingParticipants.find(
+              participant => participant.role === ParticipantRole.ADMIN
+            )
+
+            // If no admin, promote the first member
+            const newOwnerId = adminParticipant
+              ? adminParticipant.userId
+              : remainingParticipants[0].userId
+
+            await db.conversation.update({
+              where: { id: conversationId },
+              data: { ownerId: newOwnerId },
+            })
+
+            await db.conversationParticipant.update({
+              where: {
+                userId_conversationId: {
+                  userId: newOwnerId,
+                  conversationId: conversationId,
+                },
+              },
+              data: { role: ParticipantRole.OWNER },
+            })
+
+            const newOwner = await db.user.findUnique({
+              where: { id: newOwnerId },
+              select: { name: true },
+            })
+
+            if (newOwner) {
+              await db.message.create({
+                data: {
+                  content: `${newOwner.name} is now the owner of this conversation`,
+                  senderId: userId,
+                  conversationId: conversationId,
+                  type: MessageType.SYSTEM,
+                },
+              })
+            }
+          }
+        }
+
+        // Update conversation with last message
+        await db.conversation.update({
+          where: { id: conversationId },
+          data: {
+            lastMessageId: systemMessage.id,
+            updatedAt: new Date(),
+          },
+        })
+
+        // Notify all participants in the conversation room about the removal
+        const roomName = `conversation_${conversationId}`
+        
+        // Include updated conversation participants in the response
+        const updatedConversation = await db.conversation.findFirst({
+          where: { id: conversationId },
+          include: {
+            participants: {
+              include: {
+                user: {
+                  select: { id: true, name: true, avatar: true },
+                },
+              },
+            },
+          },
+        })
+        
+        io.in(roomName).emit('conversation:user:removed', {
+          conversationId,
+          removedUserId: userIdToRemove,
+          removedBy: userId,
+          systemMessage,
+          conversation: updatedConversation
+        })
+
+        // Notify the removed user that they've been removed
+        if (userId !== userIdToRemove) {
+          io.to(`user_${userIdToRemove}`).emit('conversation:removed:from', {
+            conversationId,
+            removedBy: userId
+          })
+          
+          // Make the removed user leave the room
+          const removedUserSockets = await io.in(`user_${userIdToRemove}`).fetchSockets()
+          for (const socket of removedUserSockets) {
+            socket.leave(`conversation_${conversationId}`)
+          }
+        }
+
+        // Confirm to the sender
+        socket.emit('conversation:remove:user:success', {
+          conversationId,
+          removedUserId: userIdToRemove,
+        })
+      } catch (error) {
+        console.error('Socket remove user from group error:', error)
+        socket.emit('error', { message: 'Failed to remove user from conversation' })
+      }
+    })
+    
+    // Mark messages as read
     socket.on('message:read', async ({ conversationId }) => {
       try {
         await db.message.updateMany({

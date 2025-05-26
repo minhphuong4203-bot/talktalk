@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation'
 import { changeUserRole, updateGroupConversation, removeUserFromGroup } from '@/actions/conversation'
 import { useSocket } from '@/hooks/use-socket'
 import { useConversationUpdate } from '@/hooks/use-conversation-update'
+import { useGroupConversation } from '@/hooks/use-group-conversation'
 import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
@@ -38,6 +39,8 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const router = useRouter()
   const { socket, isConnected } = useSocket()
   const { updatedConversation } = useConversationUpdate(conversation)
+  const { removeUserFromGroup: socketRemoveUser } = useGroupConversation()
+  const { removeUserFromGroup } = useGroupConversation()
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -161,13 +164,15 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     } finally {
       setChangingRole(false)
     }
-  }
-  
-  // Function to handle removing a user from the group
+  }  // Function to handle removing a user from the group
   const handleRemoveUser = (targetUserId: number, userName: string) => {
     if (window.confirm(`Are you sure you want to remove ${userName} from this group?`)) {
       startTransition(async () => {
         try {
+          // First, emit the socket event for real-time updates using our hook
+          await socketRemoveUser(conversation.id, targetUserId)
+          
+          // Then call the server action to ensure it persists in the database
           await removeUserFromGroup(conversation.id, targetUserId)
           toast.success(`${userName} removed from the group`)
           router.refresh()
@@ -177,7 +182,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
         }
       })
     }
-  }  // Function to handle leaving the group
+  }// Function to handle leaving the group
   const handleLeaveGroup = async () => {
     if (isOwner) {
       const confirmMessage = conversation.participants.length > 1 

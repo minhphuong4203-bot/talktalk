@@ -5,6 +5,7 @@ import { Message } from '@/types'
 import { ReactionType } from '@/types/message'
 import { Socket } from 'socket.io-client'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 
 interface UseChatEventsProps {
   socket?: Socket | null
@@ -199,7 +200,44 @@ export function useChatEvents({
     socket.on('message:forward:success', (data: { messageId: number; conversationId: number }) => {
       console.log('Message forwarded successfully:', data)
       router.refresh() // Refresh the page to show updated conversations
-    }) // Cleanup function
+    })
+
+    // Handle user removed from the conversation
+    socket.on(
+      'conversation:user:removed',
+      (data: {
+        conversationId: number
+        removedUserId: number
+        removedBy: number
+        systemMessage: any
+        conversation: any
+      }) => {
+        if (data.conversationId === conversationId) {
+          console.log('User removed from conversation:', data)
+          // Add the system message to the chat
+          if (data.systemMessage) {
+            addMessage(data.systemMessage)
+          }
+          // The conversation update hook will handle updating the UI
+          // No need to call router.refresh() here
+        }
+      }
+    )
+    // Handle being removed from a conversation
+    socket.on(
+      'conversation:removed:from',
+      (data: { conversationId: number; removedBy: number }) => {
+        if (data.conversationId === conversationId) {
+          console.log('You were removed from the conversation')
+          toast.error('You were removed from the conversation')
+          // Navigate back to the chat list
+          router.push('/chat')
+          router.refresh()
+        }
+      }
+    )
+
+    // Cleanup function
     return () => {
       socket.off('message:receive', handlers.newMessage)
       socket.off('typing:update', handlers.userTyping)
@@ -210,6 +248,8 @@ export function useChatEvents({
       socket.off('message:delete:for:sender', handlers.messageDeletedForUser)
       socket.off('message:delete:for:receiver', handlers.messageDeletedForUser)
       socket.off('message:forward:success')
+      socket.off('conversation:user:removed')
+      socket.off('conversation:removed:from')
     }
   }, [socket, isConnected, conversationId, userId, router])
 
