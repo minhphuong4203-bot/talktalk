@@ -267,6 +267,20 @@ export function useChatEvents({
         }
       }
     )
+    
+    // Handle when current user is removed from the conversation they're viewing
+    const handleRemovedFromConversation = (data: { conversationId: number; removedBy: number }) => {
+      if (data.conversationId === conversationId) {
+        console.log('You were removed from this conversation:', data)
+        // Show a toast notification
+        toast.error('You were removed from this conversation')
+        // Redirect to the main chat page
+        router.push('/chat')
+        router.refresh()
+      }
+    }
+    
+    socket.on('conversation:removed:from', handleRemovedFromConversation)
 
     // Handle user added to the conversation
     socket.on(
@@ -307,7 +321,7 @@ export function useChatEvents({
       socket.off('conversation:user:removed', handlers.systemMessage)
       socket.off('conversation:user:added')
       socket.off('conversation:user:removed')
-      socket.off('conversation:removed:from')
+      socket.off('conversation:removed:from', handleRemovedFromConversation)
     }
   }, [socket, isConnected, conversationId, userId, router])
 
