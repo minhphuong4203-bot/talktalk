@@ -460,7 +460,9 @@ class _MessageFormState extends State<MessageForm> {
                         ? Icons.keyboard
                         : Icons.emoji_emotions_outlined,
                   ),
+
                   onPressed: _toggleEmojiPicker,
+
                   splashRadius: 20,
                   constraints: BoxConstraints(),
                   padding: EdgeInsets.all(8),

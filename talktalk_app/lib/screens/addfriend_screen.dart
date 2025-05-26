@@ -36,36 +36,28 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     try {
       final user = await _userService.getUserByPhone(phone);
 
-      // Get friend list to check if searched user is already a friend
-      final friendsList = await _userService.getFriends();
-      final isAlreadyFriend = friendsList.any(
-        (friend) => friend['id'] == user['id'],
-      );
-
       // Check friend requests to determine status
       final requests = await _userService.getFriendRequests();
       String? status;
       int? requestId;
 
-      // If already friends, set status to 'accepted'
-      if (isAlreadyFriend) {
-        status = 'accepted';
-      } else {
-        // Look through requests to find any that involve this user
-        for (final request in requests) {
-          if (request['sender']['id'] == user['id']) {
-            // They sent you a request
-            status = 'received';
-            requestId = request['id'];
-            break;
-          } else if (request['receiver']['id'] == user['id']) {
-            // You sent them a request
-            status = 'sent';
-            requestId = request['id'];
-            break;
-          }
+      // Look through requests to find any that involve this user
+      for (final request in requests) {
+        if (request['sender']['id'] == user['id']) {
+          // They sent you a request
+          status = 'received';
+          requestId = request['id'];
+          break;
+        } else if (request['receiver']['id'] == user['id']) {
+          // You sent them a request
+          status = 'sent';
+          requestId = request['id'];
+          break;
         }
       }
+
+      // If the user has the status "accepted", they're already a friend
+      // You might need to add logic to check for existing friends
 
       setState(() {
         searchResult = user;
