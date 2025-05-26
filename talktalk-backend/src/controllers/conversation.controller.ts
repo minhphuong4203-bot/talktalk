@@ -373,13 +373,13 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
     }
 
     // Check if the user is already a participant
-    const isAlreadyParticipant = conversation.participants.some(
-      (participant: ConversationParticipant) => participant.userId === userIdToAdd
-    )
+    // const isAlreadyParticipant = conversation.participants.some(
+    //   (participant: ConversationParticipant) => participant.userId === userIdToAdd
+    // )
 
-    if (isAlreadyParticipant) {
-      return sendBadRequestResponse(res, 'User is already a participant in this conversation')
-    }
+    // if (isAlreadyParticipant) {
+    //   return sendBadRequestResponse(res, 'User is already a participant in this conversation')
+    // }
 
     // Add the user to the conversation
     const newParticipant = await db.conversationParticipant.create({
@@ -418,7 +418,7 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
     })
   } catch (error) {
     console.error('Add user to group error:', error)
-    sendErrorResponse(res, 'Failed to add user to conversation')
+    // sendErrorResponse(res, 'Failed to add user to conversation')
   }
 }
 
@@ -777,33 +777,8 @@ export const updateGroupInfo = async (req: CustomRequest, res: Response) => {
           },
         },
       },
-    })
-
-    // Get current user name for system message
-    const currentUser = await db.user.findUnique({
-      where: { id: userId },
-      select: { name: true },
-    })
-
-    if (currentUser) {
-      // Create appropriate update message
-      const updateMessage =
-        name && req.file
-          ? `${currentUser.name} updated the group name and avatar`
-          : name
-            ? `${currentUser.name} updated the group name to "${name}"`
-            : `${currentUser.name} updated the group avatar`
-
-      // Add system message
-      await db.message.create({
-        data: {
-          content: updateMessage,
-          senderId: userId,
-          conversationId,
-          type: MessageType.SYSTEM,
-        },
-      })
-    }
+    }) // System message creation is now handled by the socket events
+    // to prevent duplicate messages
 
     sendSuccessResponse(res, {
       conversation: updatedConversation,

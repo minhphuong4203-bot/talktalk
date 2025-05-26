@@ -15,6 +15,8 @@ import { toast } from 'sonner'
 import { getConversations } from '@/actions/conversation'
 import { CornerUpRight } from 'lucide-react'
 import { Conversation } from '@/types'
+import { useForwardMessage } from '@/hooks/use-forward-message'
+import { useSocket } from '@/hooks/use-socket'
 
 interface ForwardMessageDialogProps {
   messageId: number
@@ -23,8 +25,25 @@ interface ForwardMessageDialogProps {
 
 export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialogProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
   const [conversations, setConversations] = useState<Conversation[]>([])
+  const { handleForward, isLoading } = useForwardMessage()
+  const { socket, isConnected } = useSocket()
+
+  // Listen for socket events
+  useEffect(() => {
+    if (!socket || !isConnected) return
+
+    // Listen for forward success events
+    const handleForwardSuccess = () => {
+      setIsOpen(false)
+    }
+
+    socket.on('message:receive', handleForwardSuccess)
+
+    return () => {
+      socket.off('message:receive', handleForwardSuccess)
+    }
+  }, [socket, isConnected])
 
   useEffect(() => {
     const fetchConversations = async () => {
@@ -40,22 +59,10 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
 
     fetchConversations().then(() => {})
   }, [])
-
-  const handleForward = async (conversationId: number) => {
-    try {
-      setIsLoading(true)
-      await forwardMessage({
-        messageId,
-        conversationId, // Using conversationId instead of receiverId
-      })
-
+  const onForward = async (conversationId: number) => {
+    const success = await handleForward(messageId, conversationId)
+    if (success) {
       setIsOpen(false)
-      toast.success('Message forwarded successfully')
-    } catch (error) {
-      toast.error('Failed to forward message')
-      console.error('Forward message error:', error)
-    } finally {
-      setIsLoading(false)
     }
   }
 
@@ -103,7 +110,7 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
                     key={conversation.id}
                     variant='ghost'
                     className='w-full justify-start px-2 py-6 hover:bg-accent'
-                    onClick={() => handleForward(conversation.id)}
+                    onClick={() => onForward(conversation.id)}
                     disabled={isLoading}
                   >
                     <div className='flex items-center gap-3'>

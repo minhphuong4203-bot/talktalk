@@ -5,7 +5,9 @@ import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { User } from '@/types'
 import { getMyFriends } from '@/actions/user/friend'
-import { addUserToGroup, getConversationById } from '@/actions/conversation'
+import { addUserToGroup as addUserAction, getConversationById } from '@/actions/conversation'
+import { useGroupConversation } from '@/hooks/use-group-conversation'
+import { useConversationUpdate } from '@/hooks/use-conversation-update'
 
 import {
   Dialog,
@@ -25,6 +27,7 @@ interface AddFriendToGroupDialogProps {
 
 export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialogProps) {
   const router = useRouter()
+  const { addUserToGroup } = useGroupConversation()
   const [open, setOpen] = useState(false)
   const [friends, setFriends] = useState<User[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -75,15 +78,18 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
       setIsLoading(false)
     }
   }
-
   const handleAddToGroup = async (friendId: number) => {
     startTransition(async () => {
       try {
-        const { success, message } = await addUserToGroup(conversationId, friendId)
+        // First emit the socket event for real-time updates
+        await addUserToGroup(conversationId, friendId)
+        
+        // Then call the server action to ensure it persists in the database
+        const { success, message } = await addUserAction(conversationId, friendId)
         
         if (success) {
           toast.success('Friend added to group successfully!')
-          router.refresh() // Refresh the page to update the participants list
+          // No need to refresh the page - the conversation update hook will handle this
           setOpen(false)
         } else {
           toast.error(message || 'Failed to add friend to group')

@@ -63,9 +63,7 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
 
     if (!conversation) {
       return sendUnauthorizedResponse(res, 'Not authorized to access this conversation')
-    }
-
-    // Get messages with pagination
+    }    // Get messages with pagination
     const skip = (Number(page) - 1) * Number(limit)
     const messages = await db.message.findMany({
       where: {
@@ -94,6 +92,12 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
             senderId: true,
           },
         },
+        reactions: {
+          select: {
+            type: true,
+            userId: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
       skip,
@@ -108,10 +112,36 @@ export const getMessagesByConversationId = async (req: CustomRequest, res: Respo
         isRead: false,
       },
       data: { isRead: true },
-    })
-
+    })    // Process messages to include reaction data in the expected format
+    const processedMessages = messages.map(message => {
+      // Group reactions by type and count them
+      const reactions = message.reactions.reduce((acc: any, reaction) => {
+        if (!acc[reaction.type]) {
+          acc[reaction.type] = 0;
+        }
+        acc[reaction.type]++;
+        return acc;
+      }, {});
+      
+      // Get this user's reactions for this message
+      const userReactions = message.reactions
+        .filter(reaction => reaction.userId === userId)
+        .map(reaction => reaction.type);
+        
+      // Omit reactions from the returned message to avoid sending raw data
+      const { reactions: _, ...messageWithoutReactions } = message;
+      
+      return {
+        ...messageWithoutReactions,
+        reactions,
+        userReactions,
+        // For backward compatibility
+        likeCount: reactions['LIKE'] || 0
+      };
+    });
+    
     sendSuccessResponse(res, {
-      messages: messages.reverse(), // Return in ascending order
+      messages: processedMessages.reverse(), // Return in ascending order
       pagination: {
         page: Number(page),
         limit: Number(limit),
@@ -658,15 +688,91 @@ export const likeMessage = async (req: CustomRequest, res: Response) => {
       return sendUnauthorizedResponse(res, 'You are not authorized to like this message')
     }
 
-    // Increment like count
+    // Check if the user already has a LIKE reaction for this message
+    const existingReaction = await db.messageReaction.findUnique({
+      where: {
+        messageId_userId_type: {
+          messageId: Number(messageId),
+          userId,
+          type: 'LIKE',
+        },
+      },
+    })
+
+    if (existingReaction) {
+      // If reaction exists, remove it (toggle behavior)
+      await db.messageReaction.delete({
+        where: {
+          messageId_userId_type: {
+            messageId: Number(messageId),
+            userId,
+            type: 'LIKE',
+          },
+        },
+      })
+    } else {
+      // If no reaction, create one
+      await db.messageReaction.create({
+        data: {
+          messageId: Number(messageId),
+          userId,
+          type: 'LIKE',
+        },
+      })
+    }
+
+    // For backward compatibility, also update the message's likeCount
+    const likeCount = await db.messageReaction.count({
+      where: {
+        messageId: Number(messageId),
+        type: 'LIKE',
+      },
+    })
+    
     const updatedMessage = await db.message.update({
       where: { id: Number(messageId) },
-      data: { likeCount: { increment: 1 } },
+      data: { likeCount },
       select: { likeCount: true },
     })
 
-    // Return success response
-    sendSuccessResponse(res, { likeCount: updatedMessage.likeCount })
+    // Get all reactions for this message
+    const allReactions = await db.messageReaction.groupBy({
+      by: ['type'],
+      where: {
+        messageId: Number(messageId),
+      },
+      _count: {
+        type: true,
+      },
+    })
+
+    // Format the reactions for the response
+    const formattedReactions = allReactions.reduce((acc, curr) => {
+      acc[curr.type] = curr._count.type
+      return acc
+    }, {} as Record<string, number>)
+
+    // Get socket.io instance to emit events
+    const io = req.app.get('io')
+    if (io) {
+      const payload = {
+        messageId: Number(messageId),
+        conversationId: message.conversationId,
+        reactions: formattedReactions,
+        userId,
+      }
+
+      // Broadcast to all participants in the conversation
+      const roomName = `conversation_${message.conversationId}`
+      io.in(roomName).emit('message:reaction:update', payload)
+    }
+
+    // Return success response with both old and new formats
+    sendSuccessResponse(res, { 
+      likeCount: updatedMessage.likeCount,
+      reactions: formattedReactions,
+      added: !existingReaction
+    })
   } catch (error) {
     console.error('Like message error:', error)
     sendErrorResponse(res, 'Failed to like message')
