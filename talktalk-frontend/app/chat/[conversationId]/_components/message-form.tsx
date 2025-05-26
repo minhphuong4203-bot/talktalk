@@ -7,16 +7,18 @@ import { Form, FormControl, FormField, FormItem } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ImageIcon, Loader2, Paperclip, Send, Smile } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
 import { MediaPreview } from './media-preview'
 import { toast } from 'sonner'
 import { uploadMultipleMessageAttachments } from '@/actions/message'
-import { MessageAttachmentType } from '@/types'
+import { Message, MessageAttachmentType } from '@/types'
 import { adaptApiAttachment } from '@/lib/adapters'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react'
+import { ReplyPreview } from './reply-preview'
+import { useReplyStore } from '@/stores/replyStore'
 
 const formSchema = z.object({
   content: z.string(),
@@ -26,10 +28,11 @@ type MessageFormData = z.infer<typeof formSchema>
 
 type MessageFormProps = {
   onInputChange?: () => void
-  conversationId: number // Add conversationId to props
+  conversationId: number
   handleSendMessage: (data: {
     content: string
-    conversationId: number // Make conversationId required
+    conversationId: number
+    replyToId?: number
     mediaAttachments?: MessageAttachmentType[]
   }) => void
 }
@@ -39,6 +42,7 @@ export function MessageForm({
   conversationId,
   handleSendMessage,
 }: MessageFormProps) {
+  const { replyTo, clearReplyTo } = useReplyStore()
   const [files, setFiles] = useState<File[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dropzoneActive, setDropzoneActive] = useState(false)
@@ -55,7 +59,7 @@ export function MessageForm({
   const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
 
   // Setup react-dropzone
-  const onDrop = useCallback((acceptedFiles: File[]) => {
+  const onDrop = (acceptedFiles: File[]) => {
     const validFiles = acceptedFiles.filter(file => file.size <= MAX_FILE_SIZE)
     const oversizedFiles = acceptedFiles.filter(file => file.size > MAX_FILE_SIZE)
 
@@ -65,7 +69,7 @@ export function MessageForm({
 
     setFiles(prev => [...prev, ...validFiles])
     setDropzoneActive(false)
-  }, [])
+  }
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
@@ -132,13 +136,16 @@ export function MessageForm({
         }
       }
 
-      // Pass the conversationId to the handleSendMessage function
+      // Pass the replyToId if we're replying to a message
       handleSendMessage({
         content: data.content,
         conversationId,
+        replyToId: replyTo?.id,
         mediaAttachments,
       })
 
+      // Reset the reply state after sending
+      clearReplyTo()
       form.reset()
       setFiles([])
     } catch (error) {
@@ -166,6 +173,14 @@ export function MessageForm({
             <p>Drop files here to send</p>
           </div>
         </div>
+      )}
+
+      {/* Show reply preview if replying to a message */}
+      {replyTo && (
+        <ReplyPreview 
+          replyTo={replyTo}
+          onClearReply={clearReplyTo}
+        />
       )}
 
       {files.length > 0 && (

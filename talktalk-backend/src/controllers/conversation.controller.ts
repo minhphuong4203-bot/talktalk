@@ -1,7 +1,6 @@
-import { Response } from 'express'
-import { ParticipantRole } from '@prisma/client'
-
 import { db } from '@/lib/db'
+import { updateGroupInfoSchema } from '@/schemas/conversation.schema'
+import { uploadFileToS3 } from '@/services/s3.service'
 import { CustomRequest } from '@/types/auth.type'
 import {
   sendBadRequestResponse,
@@ -9,7 +8,13 @@ import {
   sendSuccessResponse,
   sendUnauthorizedResponse,
 } from '@/utils/apiResponse'
-import { uploadFileToS3 } from '@/services/s3.service'
+import { Response } from 'express'
+import {
+  Conversation,
+  ConversationParticipant,
+  MessageType,
+  ParticipantRole,
+} from '../types/prisma.types'
 
 export const addConversation = async (req: CustomRequest, res: Response) => {
   try {
@@ -34,13 +39,21 @@ export const addConversation = async (req: CustomRequest, res: Response) => {
     }
 
     // Create an array of participants including the owner and all other participants
-    const participantsData = [
-      { userId: userId, role: ParticipantRole.OWNER },
-      ...participantIds.map(participantId => ({
-        userId: participantId,
-        role: ParticipantRole.MEMBER,
-      })),
-    ]
+    const participantsData = isGroup
+      ? [
+          { userId: userId, role: ParticipantRole.OWNER },
+          ...participantIds.map(participantId => ({
+            userId: participantId,
+            role: ParticipantRole.MEMBER,
+          })),
+        ]
+      : [
+          { userId: userId, role: ParticipantRole.MEMBER },
+          ...participantIds.map(participantId => ({
+            userId: participantId,
+            role: ParticipantRole.MEMBER,
+          })),
+        ]
 
     // Set default avatar for group conversations
     let avatar = undefined
@@ -122,7 +135,7 @@ export const getMyConversations = async (req: CustomRequest, res: Response) => {
       }
 
       // For single chats, find the other participant (not current user)
-      const otherParticipant = conversation.participants.find(p => p.userId !== userId)?.user
+      const otherParticipant = conversation.participants?.find(p => p.userId !== userId)?.user
 
       if (otherParticipant) {
         // Create a new conversation object with the other participant's info
@@ -282,7 +295,7 @@ export const deleteConversationById = async (req: CustomRequest, res: Response) 
     }
 
     // Check if user is the owner
-    if (conversation.ownerId !== userId) {
+    if (conversation.ownerId !== userId && conversation.isGroup) {
       return sendUnauthorizedResponse(res, 'Only the owner can delete the conversation')
     }
 
@@ -356,13 +369,19 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
     }
 
     // Check if the user is already a participant
+<<<<<<< HEAD
     const isAlreadyParticipant = conversation.participants.some(
       participant => participant.userId === userIdToAdd
     )
+=======
+    // const isAlreadyParticipant = conversation.participants.some(
+    //   (participant: ConversationParticipant) => participant.userId === userIdToAdd
+    // )
+>>>>>>> origin
 
-    if (isAlreadyParticipant) {
-      return sendBadRequestResponse(res, 'User is already a participant in this conversation')
-    }
+    // if (isAlreadyParticipant) {
+    //   return sendBadRequestResponse(res, 'User is already a participant in this conversation')
+    // }
 
     // Add the user to the conversation
     const newParticipant = await db.conversationParticipant.create({
@@ -391,6 +410,7 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
         content: `${userToAdd.name} was added to the conversation by ${currentUser.name}`,
         senderId: userId,
         conversationId: conversationId,
+        type: MessageType.SYSTEM,
       },
     })
 
@@ -400,7 +420,7 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
     })
   } catch (error) {
     console.error('Add user to group error:', error)
-    sendErrorResponse(res, 'Failed to add user to conversation')
+    // sendErrorResponse(res, 'Failed to add user to conversation')
   }
 }
 
@@ -507,6 +527,7 @@ export const removeUserFromGroup = async (req: CustomRequest, res: Response) => 
         content: systemMessageContent,
         senderId: userId,
         conversationId: conversationId,
+        type: MessageType.SYSTEM,
       },
     })
 
@@ -551,6 +572,7 @@ export const removeUserFromGroup = async (req: CustomRequest, res: Response) => 
               content: `${newOwnerUser.name} is now the owner of the conversation`,
               senderId: userId,
               conversationId: conversationId,
+              type: MessageType.SYSTEM,
             },
           })
         }
@@ -678,6 +700,7 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
         content: `${targetUser.name} is now a ${newRole.toLowerCase()} of the conversation`,
         senderId: userId,
         conversationId: conversationId,
+        type: MessageType.SYSTEM,
       },
     })
 
@@ -694,72 +717,52 @@ export const changeUserRole = async (req: CustomRequest, res: Response) => {
 export const updateGroupInfo = async (req: CustomRequest, res: Response) => {
   try {
     const userId = req.userId
-    const { conversationId, name } = req.body
+    if (!userId) return sendUnauthorizedResponse(res)
 
-    if (!userId) {
-      return sendUnauthorizedResponse(res)
+    // Validate request body
+    const result = updateGroupInfoSchema.safeParse(req.body)
+    if (!result.success) {
+      return sendBadRequestResponse(res, result.error.errors[0].message)
     }
 
-    if (!conversationId) {
-      return sendBadRequestResponse(res, 'Conversation ID is required')
-    }
+    const { conversationId, name } = result.data
 
-    // Convert conversationId to integer
-    const conversationIdInt = parseInt(conversationId, 10)
-
-    if (isNaN(conversationIdInt)) {
-      return sendBadRequestResponse(res, 'Invalid conversation ID format')
-    }
-
-    // Check if the conversation exists and is a group
-    const conversation = await db.conversation.findUnique({
+    // Find conversation and validate user access
+    const conversation = await db.conversation.findFirst({
       where: {
-        id: conversationIdInt,
+        id: conversationId,
         isGroup: true,
+        participants: { some: { userId } },
       },
-      include: {
-        participants: true,
-      },
+      include: { participants: true },
     })
 
     if (!conversation) {
-      return sendBadRequestResponse(res, 'Group conversation not found')
+      return sendBadRequestResponse(
+        res,
+        'Group conversation not found or you are not a participant'
+      )
     }
-
-    // Check if the requesting user is a participant
-    const requestingUserParticipant = conversation.participants.find(
-      participant => participant.userId === userId
-    )
-
-    if (!requestingUserParticipant) {
-      return sendBadRequestResponse(res, 'You are not a participant in this conversation', 403)
-    }
-
-    // Any participant can update group information now
-    // No role check needed as we're removing the restriction
 
     // Prepare update data
-    const updateData: any = {}
+    const updateData: Partial<{
+      name: string
+      avatar: string
+    }> = {}
 
-    // Add name to update data if provided
-    if (name) {
-      updateData.name = name
-    }
+    if (name) updateData.name = name
 
-    // Process avatar upload if file is provided
     if (req.file) {
-      const avatarKey = await uploadFileToS3(req.file)
-      updateData.avatar = avatarKey
+      updateData.avatar = await uploadFileToS3(req.file)
     }
 
-    // If nothing to update, return error
     if (Object.keys(updateData).length === 0) {
       return sendBadRequestResponse(res, 'No updates provided')
     }
 
-    // Update the conversation
+    // Update conversation
     const updatedConversation = await db.conversation.update({
-      where: { id: conversationIdInt },
+      where: { id: conversationId },
       data: updateData,
       include: {
         participants: {
@@ -775,33 +778,8 @@ export const updateGroupInfo = async (req: CustomRequest, res: Response) => {
           },
         },
       },
-    })
-
-    // Create a system message about the update
-    const currentUser = await db.user.findUnique({
-      where: { id: userId },
-      select: { name: true },
-    })
-
-    if (currentUser) {
-      let updateMessage = `${currentUser.name} updated the group`
-
-      if (name && req.file) {
-        updateMessage = `${currentUser.name} updated the group name and avatar`
-      } else if (name) {
-        updateMessage = `${currentUser.name} updated the group name to "${name}"`
-      } else if (req.file) {
-        updateMessage = `${currentUser.name} updated the group avatar`
-      }
-
-      await db.message.create({
-        data: {
-          content: updateMessage,
-          senderId: userId,
-          conversationId: conversationIdInt,
-        },
-      })
-    }
+    }) // System message creation is now handled by the socket events
+    // to prevent duplicate messages
 
     sendSuccessResponse(res, {
       conversation: updatedConversation,

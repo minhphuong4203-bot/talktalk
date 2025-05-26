@@ -1,6 +1,14 @@
 import { Request, Response } from 'express'
 
 import { db } from '@/lib/db'
+import {
+  customEmailRequestSchema,
+  customOTPRequestSchema,
+  customResetPasswordRequestSchema,
+  friendRequestStatusSchema,
+  phoneNumberSchema,
+  sendFriendRequestSchema,
+} from '@/schemas/user.schema'
 import { CustomRequest } from '@/types/auth.type'
 import {
   sendBadRequestResponse,
@@ -10,20 +18,13 @@ import {
   sendUnauthorizedResponse,
   sendValidationError,
 } from '@/utils/apiResponse'
-import {
-  customEmailRequestSchema,
-  customOTPRequestSchema,
-  customResetPasswordRequestSchema,
-  friendRequestStatusSchema,
-  phoneNumberSchema,
-  sendFriendRequestSchema,
-} from '@/schemas/user.schema'
 
-import { uploadFileToS3 } from '@/services/s3.service'
-import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
 import { sendEmail } from '@/services/mailer.service'
+import { generateOtp, saveOtp, verifyOtp } from '@/services/otpStore.service'
+import { uploadFileToS3 } from '@/services/s3.service'
 
 import { comparePasswords, hashPassword } from '@/lib/bcrypt'
+import { MessageType } from '@/types/prisma.types'
 
 export const getMyInfo = async (req: CustomRequest, res: Response) => {
   try {
@@ -185,13 +186,64 @@ export const sendFriendRequest = async (req: CustomRequest, res: Response) => {
     })
 
     if (existingRequest) {
-      return sendBadRequestResponse(res, 'Friend request already sent')
-    }
+      return sendBadRequestResponse(res, 'Friend request already sent to this user')
+    } // Check if users are already friends (have a direct conversation)
+    const existingConversation = await db.conversation.findFirst({
+      where: {
+        isGroup: false,
+        participants: {
+          some: {
+            userId: userId,
+          },
+        },
+        AND: [
+          {
+            participants: {
+              some: {
+                userId: friendId,
+              },
+            },
+          },
+        ],
+      },
+      include: {
+        participants: true,
+      },
+    })
 
+    // If a direct conversation between exactly these two users exists
+    if (existingConversation && existingConversation.participants.length === 2) {
+      return sendBadRequestResponse(
+        res,
+        'You are already friends with this user (direct conversation exists)'
+      )
+    } // Create the friend request with comprehensive details
     const friendRequest = await db.friendRequest.create({
       data: {
         senderId: userId,
         receiverId: friendId,
+        status: 'PENDING',
+        createdAt: new Date(),
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            avatar: true,
+          },
+        },
       },
     })
 
@@ -227,10 +279,31 @@ export const changeFriendRequestStatus = async (req: CustomRequest, res: Respons
     if (friendRequest.receiverId !== userId) {
       return sendBadRequestResponse(res, 'Unauthorized', 403)
     }
-
     const updatedRequest = await db.friendRequest.update({
       where: { id: requestId },
       data: { status },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            bio: true,
+            avatar: true,
+          },
+        },
+      },
     })
 
     sendSuccessResponse(res, updatedRequest)
@@ -283,6 +356,7 @@ export const deleteFriendRequest = async (req: CustomRequest, res: Response) => 
       return sendUnauthorizedResponse(res)
     }
 
+    // Check if the user is either the sender or receiver of the request
     const friendRequest = await db.friendRequest.findUnique({
       where: { id: parseInt(requestId) },
     })
@@ -291,7 +365,6 @@ export const deleteFriendRequest = async (req: CustomRequest, res: Response) => 
       return sendBadRequestResponse(res, 'Friend request not found')
     }
 
-    // Check if the user is either the sender or receiver of the request
     if (friendRequest.senderId !== userId && friendRequest.receiverId !== userId) {
       return sendBadRequestResponse(res, 'Unauthorized to delete this request', 403)
     }
@@ -521,16 +594,157 @@ export const getFriends = async (req: CustomRequest, res: Response) => {
       },
     })
 
-    // Map the results to get a clean list of friends
     const friends = acceptedFriendRequests.map(request => {
-      // If the current user is the sender, return the receiver as the friend
-      // Otherwise, return the sender as the friend
+      // Use type assertion to align Prisma types with our custom types
       return request.senderId === userId ? request.receiver : request.sender
     })
 
-    sendSuccessResponse(res, friends)
+    const uniqueFriends = friends.filter(
+      (friend, index, self) => index === self.findIndex(f => f.id === friend.id)
+    )
+
+    sendSuccessResponse(res, uniqueFriends)
   } catch (error) {
     console.error('Get friends error:', error)
     sendErrorResponse(res, 'Failed to get friends')
+  }
+}
+
+export const leaveGroup = async (req: CustomRequest, res: Response) => {
+  try {
+    const userId = req.userId
+    const { conversationId } = req.params
+
+    if (!userId) {
+      return sendUnauthorizedResponse(res)
+    }
+
+    if (!conversationId || isNaN(parseInt(conversationId))) {
+      return sendBadRequestResponse(res, 'Invalid conversation ID')
+    }
+
+    const convId = parseInt(conversationId)
+
+    // Check if the conversation exists
+    const conversation = await db.conversation.findUnique({
+      where: { id: convId },
+      include: {
+        participants: true,
+      },
+    })
+
+    if (!conversation) {
+      return sendBadRequestResponse(res, 'Conversation not found')
+    }
+
+    // Check if user is a participant in the conversation
+    const isParticipant = conversation.participants.some(p => p.userId === userId)
+    if (!isParticipant) {
+      return sendBadRequestResponse(res, 'You are not a member of this conversation')
+    } // Check if user is the owner of the conversation
+    if (conversation.ownerId === userId) {
+      // If the user is the owner, check if there are other participants
+      if (conversation.participants.length > 1) {
+<<<<<<< HEAD
+        // Find another participant to make owner
+        const newOwner = conversation.participants.find(p => p.userId !== userId)
+=======
+        // First, get the participant role of the leaving user
+        const userParticipant = conversation.participants.find(
+          (p: ConversationParticipant) => p.userId === userId
+        )
+>>>>>>> origin
+
+        let newOwner
+
+        // If the user is an OWNER, first try to find an ADMIN to transfer ownership
+        if (userParticipant?.role === 'OWNER') {
+          // Try to find an ADMIN participant first
+          newOwner = conversation.participants.find(
+            (p: ConversationParticipant) => p.userId !== userId && p.role === 'ADMIN'
+          )
+
+          // If no ADMIN is found, find any MEMBER
+          if (!newOwner) {
+            newOwner = conversation.participants.find(
+              (p: ConversationParticipant) => p.userId !== userId
+            )
+          }
+        } else {
+          // If user is not owner (safety check), just find any other participant
+          newOwner = conversation.participants.find(
+            (p: ConversationParticipant) => p.userId !== userId
+          )
+        }
+
+        if (newOwner) {
+          // Make another participant the owner before leaving
+          await db.conversation.update({
+            where: { id: convId },
+            data: {
+              ownerId: newOwner.userId,
+            },
+          })
+
+          // Also update the participant role to owner
+          await db.conversationParticipant.update({
+            where: {
+              userId_conversationId: {
+                userId: newOwner.userId,
+                conversationId: convId,
+              },
+            },
+            data: {
+              role: 'OWNER',
+            },
+          })
+
+          console.log(`Transferred ownership of conversation ${convId} to user ${newOwner.userId}`)
+        }
+      } else {
+        // If the user is the only participant and owner, delete the entire conversation
+        await db.conversation.delete({
+          where: { id: convId },
+        })
+
+        return sendSuccessNoDataResponse(
+          res,
+          'Conversation deleted as you were the only participant'
+        )
+      }
+    }
+
+    // Get user name before removing from conversation
+    const userName = await db.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    })
+
+    // Remove the user from the conversation
+    await db.conversationParticipant.delete({
+      where: {
+        userId_conversationId: {
+          userId: userId,
+          conversationId: convId,
+        },
+      },
+    })
+
+    // Add a notification message to inform others that the user has left
+    if (conversation.isGroup) {
+      await db.message.create({
+        data: {
+          content: `${userName ? userName.name : 'A user'} has left the group`,
+          senderId: userId,
+          conversationId: convId,
+          type: MessageType.SYSTEM,
+        },
+      })
+    }
+
+    sendSuccessNoDataResponse(res, 'Successfully left the conversation')
+  } catch (error) {
+    console.error('Leave group error:', error)
+    sendErrorResponse(res, 'Failed to leave the conversation')
   }
 }

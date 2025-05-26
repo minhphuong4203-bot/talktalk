@@ -25,8 +25,8 @@ export interface Friend {
   receiverId: number
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED'
   createdAt: string
-  updatedAt: string
   sender: User
+  receiver: User
 }
 
 export interface FriendResponse extends ApiResponse<Friend> {}
