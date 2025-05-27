@@ -1168,77 +1168,15 @@ export const setupSocketHandlers = (io: Server) => {
             `Friend request not found: ID ${requestId}, senderId ${senderId}, receiverId ${userId}`
           )
           return socket.emit('error', { message: 'Friend request not found or unauthorized' })
-        }        // Emit detailed information including both users' IDs
+        }
+
+        // Emit detailed information including both users' IDs
         if (status === 'ACCEPTED') {
           // Update the friend request status in the database
           await db.friendRequest.update({
             where: { id: requestId },
             data: { status: 'ACCEPTED' },
           })
-            // Create a new conversation between the users (if one doesn't already exist)
-          // First check if they already have a conversation
-          const existingConversation = await db.conversation.findFirst({
-            where: {
-              isGroup: false,
-              AND: [
-                {
-                  participants: {
-                    some: {
-                      userId: userId
-                    }
-                  }
-                },
-                {
-                  participants: {
-                    some: {
-                      userId: senderId
-                    }
-                  }
-                }
-              ]
-            }
-          });
-            // Only create a new conversation if one doesn't already exist
-          let newConversation = existingConversation;
-          if (!existingConversation) {
-            // Create a new conversation between the two users
-            newConversation = await db.conversation.create({
-              data: {
-                isGroup: false,
-                ownerId: userId,
-                participants: {
-                  createMany: {
-                    data: [
-                      { userId: userId, role: 'MEMBER' },
-                      { userId: senderId, role: 'MEMBER' },
-                    ]
-                  }
-                }
-              },
-              include: {
-                participants: {
-                  include: {
-                    user: true,
-                  },
-                },
-              }
-            });
-            
-            console.log(`Created new conversation ${newConversation.id} for users ${userId} and ${senderId}`);
-            
-            // Broadcast the new conversation to both users
-            if (newConversation) {
-              io.to(`user_${userId}`).emit('conversation:added:to', {
-                conversationId: newConversation.id,
-                conversation: newConversation
-              });
-              
-              io.to(`user_${senderId}`).emit('conversation:added:to', {
-                conversationId: newConversation.id,
-                conversation: newConversation
-              });
-            }
-          }
 
           // Use io.to to send to a specific user's room
           io.to(`user_${senderId}`).emit('friend:request:accepted', {

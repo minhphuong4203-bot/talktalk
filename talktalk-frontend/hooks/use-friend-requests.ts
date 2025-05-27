@@ -54,7 +54,8 @@ export function useFriendRequests({
         return updated
       })
     }
-      const handleFriendRequestAccepted = (data: { requestId: number, senderId: number, receiverId?: number } | number) => {
+    
+    const handleFriendRequestAccepted = (data: { requestId: number, senderId: number, receiverId?: number } | number) => {
       // Handle both old and new data format for backward compatibility
       const requestId = typeof data === 'number' ? data : data.requestId
       console.log('Handling friend request accepted/rejected:', data)
@@ -64,11 +65,6 @@ export function useFriendRequests({
         setPendingCount(updated.length)
         return updated
       })
-      
-      // Also refresh the page to update conversations list
-      if (router) {
-        router.refresh()
-      }
     }
     
     // Add handlers for receiving notifications about our sent requests
