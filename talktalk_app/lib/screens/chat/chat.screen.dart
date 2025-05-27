@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:talktalk_app/models/message.model.dart';
-import 'package:talktalk_app/models/user.model.dart'; // Import thêm UserModel
+import 'package:talktalk_app/models/user.model.dart';
 import 'package:talktalk_app/services/auth_service.dart';
 import 'package:talktalk_app/services/message.service.dart';
 import 'package:talktalk_app/services/socket.service.dart';
@@ -53,11 +54,25 @@ class _ChatScreenState extends State<ChatScreen> {
   // Thêm một biến để theo dõi các tin nhắn đã được gửi
   Set<String> _processedMessageKeys = {};
 
+  // Thêm biến kiểm soát việc cuộn
+  bool _isAtBottom = true;
+
   @override
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+    _scrollController.addListener(_handleScroll);
     _initializeChat();
+  }
+
+  void _handleScroll() {
+    if (_scrollController.hasClients) {
+      if (_scrollController.position.pixels == _scrollController.position.minScrollExtent) {
+        _isAtBottom = true;
+      } else {
+        _isAtBottom = false;
+      }
+    }
   }
 
   Future<void> _initializeChat() async {
@@ -359,10 +374,12 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       print('=== SENDING MESSAGE ===');
       print('- content: $content');
+      
+      // Tạo haptic feedback nhẹ khi gửi tin nhắn
+      HapticFeedback.lightImpact();
 
       // Tạo một key duy nhất cho tin nhắn này
-      final String messageKey =
-          "${_currentUserId}-$content-${DateTime.now().millisecondsSinceEpoch}";
+      final String messageKey = "${_currentUserId}-$content-${DateTime.now().millisecondsSinceEpoch}";
       _processedMessageKeys.add(messageKey);
 
       // Tạo tin nhắn tạm
@@ -370,8 +387,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final tempMessage = MessageModel(
         id: tempId,
         content: content,
-        senderId:
-            _currentUserId == 63 ? 62 : _currentUserId!, // Xử lý case đặc biệt
+        senderId: _currentUserId == 63 ? 62 : _currentUserId!, // Xử lý case đặc biệt
         receiverId: widget.receiverUser['id'],
         conversationId: widget.conversationId,
         isRead: false,
@@ -384,9 +400,31 @@ class _ChatScreenState extends State<ChatScreen> {
         messages.insert(0, tempMessage);
         messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       });
+      
+      // Cuộn xuống để hiển thị tin nhắn mới
+      _scrollToBottom();
 
       // Gửi tin nhắn qua socket
       if (_socketService != null) {
+        // Thử kết nối lại nếu socket đã ngắt
+        if (!_socketService!.isConnected) {
+          await _socketService!.connect();
+        }
+        
+        _socketService!.sendMessage(
+          receiverId: widget.receiverUser['id'],
+          content: content,
+          conversationId: widget.conversationId,
+        );
+      } else {
+        // Nếu socket chưa được khởi tạo, khởi tạo lại
+        print('Socket chưa được khởi tạo, khởi tạo lại...');
+        final token = await _authService.getAccessToken();
+        _socketService = SocketService(token: token);
+        await _socketService!.connect();
+        _initializeSocketListeners();
+        
+        // Thử gửi lại tin nhắn
         _socketService!.sendMessage(
           receiverId: widget.receiverUser['id'],
           content: content,
@@ -400,9 +438,15 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     } catch (e) {
       print('Error sending message: $e');
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Lỗi gửi tin nhắn: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi gửi tin nhắn: $e'), 
+          action: SnackBarAction(
+            label: 'Thử lại',
+            onPressed: () => _sendMessage(content),
+          ),
+        )
+      );
     }
   }
 
@@ -498,6 +542,13 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
+    // Thêm ping định kỳ để giữ kết nối
+    Timer.periodic(Duration(seconds: 30), (_) {
+      if (_socketService != null) {
+        _socketService!.ping();
+      }
+    });
+
     _socketService!.joinConversation(widget.conversationId);
 
     // Cập nhật xử lý khi message gửi thành công
@@ -526,14 +577,12 @@ class _ChatScreenState extends State<ChatScreen> {
           bool replaced = false;
           for (int i = 0; i < messages.length; i++) {
             // Tìm tin nhắn tạm có nội dung giống với tin nhắn vừa gửi thành công
-            if (messages[i].content == msgContent &&
-                messages[i].id > 1000000 && // ID tạm thường rất lớn (timestamp)
-                messages[i].senderId == serverMessage.senderId) {
+            if (messages[i].content == msgContent && 
+                messages[i].senderId == serverMessage.senderId &&
+                messages[i].id > 1000000000) { // ID tạm thời có dạng timestamp microseconds
               messages[i] = serverMessage;
               replaced = true;
-              print(
-                'Đã thay thế tin nhắn tạm bằng tin nhắn từ server: ${msgId}',
-              );
+              print('Thay thế tin nhắn tạm thời với tin nhắn từ server: ${msgId}');
               break;
             }
           }
@@ -547,10 +596,15 @@ class _ChatScreenState extends State<ChatScreen> {
             messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           }
         });
+        
+        // Cuộn tới tin nhắn mới nếu đang ở cuối
+        if (_isAtBottom) {
+          _scrollToBottom();
+        }
       }
     });
 
-    // Sửa phần onMessageReceived
+    // Cải thiện phần onMessageReceived để phản hồi nhanh hơn
     _socketService!.onMessageReceived((data) {
       if (!mounted) return;
 
@@ -559,15 +613,19 @@ class _ChatScreenState extends State<ChatScreen> {
 
       final msgContent = data['content'] as String;
       final senderId = data['senderId'] as int;
+      final msgId = data['id'] as int;
 
       // Tạo key để kiểm tra xem tin nhắn đã được xử lý chưa
-      final String messageKey =
-          "$senderId-$msgContent-${DateTime.now().millisecondsSinceEpoch}";
+      final String messageKey = "$senderId-$msgContent-$msgId";
 
       // Kiểm tra xem tin nhắn này có phải do người dùng hiện tại gửi không
-      bool isSentByCurrentUser =
-          senderId == _currentUserId ||
-          (senderId == 62 && _currentUserId == 63);
+      bool isSentByCurrentUser = senderId == _currentUserId || (senderId == 62 && _currentUserId == 63);
+
+      // Kiểm tra xem tin nhắn đã tồn tại chưa
+      if (messages.any((m) => m.id == msgId && msgId > 0)) {
+        print('Tin nhắn đã tồn tại trong danh sách: $msgId');
+        return;
+      }
 
       // Nếu là tin nhắn của người dùng hiện tại và đã được xử lý, bỏ qua
       for (String key in _processedMessageKeys) {
@@ -577,13 +635,16 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
 
+      // Thêm một vibration nhỏ khi nhận tin nhắn mới từ người khác
+      if (!isSentByCurrentUser) {
+        HapticFeedback.lightImpact();
+      }
+
       // Tạo một bản sao của data
       final enhancedData = Map<String, dynamic>.from(data);
 
       // Xác định đúng người gửi
-      if (_currentUserId == 63 &&
-          senderId == 62 &&
-          data['receiverId'] == widget.receiverUser['id']) {
+      if (_currentUserId == 63 && senderId == 62 && data['receiverId'] == widget.receiverUser['id']) {
         enhancedData['isFromCurrentUser'] = true;
         isSentByCurrentUser = true;
       } else if (senderId == _currentUserId) {
@@ -594,9 +655,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
       // Kiểm tra xem tin nhắn đã tồn tại trong danh sách chưa
       final existingMsgIndex = messages.indexWhere(
-        (msg) =>
-            (msg.id == newMessage.id &&
-                newMessage.id != 0) || // Trùng ID chính xác
+        (msg) => (msg.id == newMessage.id && newMessage.id != 0) || // Trùng ID chính xác
             (msg.content == newMessage.content &&
                 msg.senderId == newMessage.senderId &&
                 msg.id > 1000000000 && // ID tạm thời
@@ -619,6 +678,11 @@ class _ChatScreenState extends State<ChatScreen> {
       // Đánh dấu đã đọc nếu là tin nhắn từ người khác
       if (!isSentByCurrentUser) {
         _socketService?.sendReadStatus(widget.conversationId);
+      }
+
+      // Cuộn tới tin nhắn mới nếu đang ở cuối
+      if (_isAtBottom || !isSentByCurrentUser) {
+        _scrollToBottom();
       }
     });
 
@@ -772,9 +836,102 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  void _scrollToBottom() {
+    if (_scrollController.hasClients) {
+      Future.delayed(Duration(milliseconds: 100), () {
+        _scrollController.animateTo(
+          0,
+          duration: Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      });
+    }
+  }
+
+  // Thêm nút cuộn xuống nếu người dùng không ở cuối
+  Widget _buildScrollToBottomButton() {
+    return AnimatedOpacity(
+      opacity: _isAtBottom ? 0.0 : 1.0,
+      duration: Duration(milliseconds: 300),
+      child: _isAtBottom ? SizedBox.shrink() : Positioned(
+        bottom: 70,
+        right: 15,
+        child: FloatingActionButton(
+          mini: true,
+          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          onPressed: _scrollToBottom,
+          child: Icon(Icons.arrow_downward),
+        ),
+      ),
+    );
+  }
+
+  // Cập nhật phần build của widget MessageList
+  Widget _buildMessageList() {
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8.0),
+          child: ListView.builder(
+            controller: _scrollController,
+            reverse: true, // Danh sách hiển thị từ dưới lên (tin nhắn mới nhất ở dưới)
+            padding: EdgeInsets.only(bottom: 8, top: isTyping ? 50 : 8),
+            itemCount: messages.length,
+            itemBuilder: (context, index) {
+              final message = messages[index];
+              final isFromCurrentUser = message.senderId == _currentUserId || 
+                                       (message.senderId == 62 && _currentUserId == 63);
+              
+              // Xác định tin nhắn có phải là chuỗi từ cùng một người không
+              bool isSequential = index < messages.length - 1 && 
+                                 messages[index + 1].senderId == message.senderId;
+                                 
+              return MessageBubble(
+                message: message,
+                isMe: isFromCurrentUser,
+                isSequential: isSequential,
+                userAvatar: isFromCurrentUser 
+                  ? {'avatar': _getCurrentUserAvatar(), 'name': _currentUserInfo?.name ?? 'Me'}
+                  : {'avatar': widget.receiverUser['avatar'], 'name': widget.receiverUser['name']},
+                onLongPress: () => _showMessageOptions(message),
+              );
+            },
+          ),
+        ),
+        
+        // Hiển thị thông báo đang nhập
+        if (isTyping)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+              color: Theme.of(context).scaffoldBackgroundColor.withOpacity(0.8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Text('${widget.receiverUser['name']} đang nhập...'),
+                ],
+              ),
+            ),
+          ),
+        
+        // Nút cuộn xuống
+        _buildScrollToBottomButton(),
+      ],
+    );
+  }
+
   @override
   void dispose() {
-    _socketService?.disconnect(); // Thêm dấu ? để xử lý nullable
+    _scrollController.removeListener(_handleScroll);
+    _socketService?.disconnect();
     _scrollController.dispose();
     super.dispose();
   }
@@ -783,116 +940,50 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: buildAppBar(context),
-      resizeToAvoidBottomInset: false,
-      body:
-          isLoading
-              ? Center(child: CircularProgressIndicator())
-              : Column(
-                children: [
-                  // Danh sách tin nhắn
-                  Expanded(
-                    child:
-                        messages.isEmpty
-                            ? Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text('Chưa có tin nhắn'),
-                                  const SizedBox(height: 16),
-                                  ElevatedButton.icon(
-                                    onPressed: _fetchMessages,
-                                    icon: Icon(Icons.refresh),
-                                    label: Text('Thử lại'),
-                                  ),
-                                ],
-                              ),
-                            )
-                            : ListView.builder(
-                              controller: _scrollController,
-                              reverse: true,
-                              itemCount: messages.length,
-                              itemBuilder: (context, index) {
-                                final message = messages[index];
-
-                                // Xác định tin nhắn có phải của người dùng hiện tại không
-                                bool isMe;
-                                if (message.isFromCurrentUser == true) {
-                                  isMe = true;
-                                } else if (_currentUserId == 63 &&
-                                    message.senderId == 62) {
-                                  // Trường hợp đặc biệt user 63/62
-                                  if (message.receiverId ==
-                                      widget.receiverUser['id']) {
-                                    isMe = true;
-                                  } else {
-                                    isMe = false;
-                                  }
-                                } else {
-                                  isMe = message.senderId == _currentUserId;
-                                }
-
-                                // Kiểm tra tin nhắn liên tiếp từ cùng người gửi
-                                final isSequential =
-                                    index < messages.length - 1 &&
-                                    messages[index + 1].senderId ==
-                                        message.senderId;
-
-                                // Xác định avatar cho tin nhắn
-                                Map<String, dynamic>? userAvatar;
-                                if (!isMe) {
-                                  // Người khác gửi tin nhắn cho bạn - hiển thị avatar của họ
-                                  userAvatar = widget.receiverUser;
-                                } else {
-                                  // Bạn gửi tin nhắn - có thể hiển thị avatar của bạn
-                                  // Cần lấy thông tin avatar của user hiện tại
-                                  userAvatar = {
-                                    'id': _currentUserId,
-                                    'name':
-                                        _currentUserInfo?.name ??
-                                        'Bạn', // Lấy tên từ UserModel
-                                    'avatar':
-                                        _currentUserInfo
-                                            ?.avatar, // Lấy avatar từ UserModel
-                                  };
-                                }
-
-                                return MessageBubble(
-                                  message: message,
-                                  isMe: isMe,
-                                  isSequential: isSequential,
-                                  userAvatar: userAvatar,
-                                  onLongPress: () {
-                                    _showMessageOptions(message);
-                                  },
-                                );
-                              },
-                            ),
-                  ),
-
-                  // Form nhập tin nhắn
-                  MessageForm(
+      resizeToAvoidBottomInset: true,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Hiển thị thông báo kết nối
+            if (_socketService != null && !_socketService!.isConnected)
+              Container(
+                padding: EdgeInsets.symmetric(vertical: 4, horizontal: 16),
+                color: Colors.amber.withOpacity(0.8),
+                child: Row(
+                  children: [
+                    SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    SizedBox(width: 8),
+                    Text('Đang kết nối...'),
+                  ],
+                ),
+              ),
+              
+            // Phần danh sách tin nhắn
+            Expanded(
+              child: isLoading
+                  ? Center(child: CircularProgressIndicator())
+                  : _buildMessageList(),
+            ),
+            
+            // Phần form nhập tin nhắn
+            MessageForm(
+              conversationId: widget.conversationId,
+              receiverId: widget.receiverUser['id'],
+              socketService: _socketService,
+              onMessageSent: _handleMessageFromForm,
+              onTyping: (isTyping) {
+                if (_socketService != null && _socketService!.isConnected) {
+                  _socketService!.sendTypingStatus(
                     conversationId: widget.conversationId,
                     receiverId: widget.receiverUser['id'],
-                    socketService: null,
-                    onMessageSent: (messageData) {
-                      final content = messageData['content'] as String;
-                      final files = messageData['files'] as List<File>?;
-
-                      if (files != null && files.isNotEmpty) {
-                        _sendMessageWithAttachments(content, files);
-                      } else {
-                        _sendMessage(content);
-                      }
-                    },
-                    onTyping: (isTyping) {
-                      _socketService?.sendTypingStatus(
-                        conversationId: widget.conversationId,
-                        isTyping: isTyping,
-                      );
-                    },
-                  ),
-                ],
-              ),
+                    isTyping: isTyping,
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 

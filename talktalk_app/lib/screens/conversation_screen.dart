@@ -36,6 +36,7 @@ class ConversationsScreenState extends State<ConversationsScreen>
   StreamSubscription? _messageSubscription;
   StreamSubscription? _friendAcceptedSubscription;
   StreamSubscription? _conversationCreatedSubscription;
+  StreamSubscription? _conversationUpdatedSubscription;
   final RouteObserver<PageRoute> _routeObserver = RouteObserver();
   @override
   void initState() {
@@ -45,19 +46,70 @@ class ConversationsScreenState extends State<ConversationsScreen>
     _fetchConversations();
     _searchController.addListener(_filterConversations);
     _initializeSocket();
-
+    
+    // Lắng nghe các sự kiện tin nhắn mới
     _messageSubscription = SocketService.messageStream.listen((data) {
       if (mounted) {
         print('ConversationScreen: Stream nhận được sự kiện tin nhắn mới');
-        _fetchConversations();
+        
+        // Tìm conversation trong danh sách và cập nhật
+        final conversationId = data['conversationId'];
+        final conversationIndex = _conversations.indexWhere((conv) => conv['id'] == conversationId);
+        
+        if (conversationIndex >= 0) {
+          // Cập nhật lastMessage của conversation này
+          setState(() {
+            final updatedConversation = Map<String, dynamic>.from(_conversations[conversationIndex]);
+            updatedConversation['lastMessage'] = data;
+            
+            // Xử lý unreadCount
+            final currentUserId = user?.id;
+            if (data['senderId'] != currentUserId) {
+              updatedConversation['unreadCount'] = (updatedConversation['unreadCount'] ?? 0) + 1;
+            }
+            
+            // Thay thế conversation cũ
+            _conversations.removeAt(conversationIndex);
+            _conversations.insert(0, updatedConversation); // Di chuyển lên đầu danh sách
+            
+            // Cập nhật các cuộc trò chuyện được lọc nếu cần
+            if (_isSearching) {
+              _filterConversations();
+            } else {
+              _filteredConversations = _conversations;
+            }
+          });
+        } else {
+          // Nếu không tìm thấy conversation, có thể là conversation mới
+          _fetchConversations();
+        }
       }
     });
 
-    // Thêm lắng nghe cho conversation mới được tạo
+    // Lắng nghe sự kiện conversation đã được cập nhật
+    _conversationUpdatedSubscription = SocketService.conversationUpdatedStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện cập nhật conversation: $data');
+        _updateConversationFromEvent(data);
+      }
+    });
+
+    // Lắng nghe sự kiện conversation mới được tạo
     _conversationCreatedSubscription = SocketService.conversationCreatedStream.listen((data) {
       if (mounted) {
         print('ConversationScreen: Stream nhận được sự kiện conversation mới: $data');
         _handleNewConversation(data);
+      }
+    });
+
+    // Lắng nghe sự kiện chấp nhận lời mời kết bạn
+    _friendAcceptedSubscription = SocketService.friendAcceptedStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện chấp nhận lời mời kết bạn: $data');
+        // Chờ một khoảng thời gian ngắn rồi tải lại danh sách
+        Future.delayed(Duration(milliseconds: 500), () {
+          if (mounted) _fetchConversations();
+        });
       }
     });
   }
@@ -249,9 +301,12 @@ class ConversationsScreenState extends State<ConversationsScreen>
     WidgetsBinding.instance.removeObserver(this);
     _searchController.removeListener(_filterConversations);
     _searchController.dispose();
-    _socketService.disconnect();
     _messageSubscription?.cancel();
-    _conversationCreatedSubscription?.cancel(); // Hủy đăng ký
+    _conversationCreatedSubscription?.cancel();
+    _conversationUpdatedSubscription?.cancel();
+    _friendAcceptedSubscription?.cancel();
+    _socketService.disconnect();
+    _routeObserver.unsubscribe(this);
     super.dispose();
   }
 
@@ -890,5 +945,53 @@ class ConversationsScreenState extends State<ConversationsScreen>
         );
       },
     );
+  }
+
+  // Thêm phương thức mới để cập nhật một conversation từ sự kiện
+  void _updateConversationFromEvent(Map<String, dynamic> data) {
+    final conversationId = data['conversationId'];
+    if (conversationId == null) return;
+    
+    final index = _conversations.indexWhere((conv) => conv['id'] == conversationId);
+    if (index >= 0) {
+      setState(() {
+        // Tạo bản sao của cuộc trò chuyện hiện tại
+        final updatedConv = Map<String, dynamic>.from(_conversations[index]);
+        
+        // Cập nhật lastMessage nếu có
+        if (data['lastMessage'] != null) {
+          updatedConv['lastMessage'] = data['lastMessage'];
+          
+          // Xử lý unreadCount
+          final currentUserId = user?.id;
+          final senderId = data['lastMessage']['senderId'];
+          if (senderId != null && senderId != currentUserId) {
+            updatedConv['unreadCount'] = (updatedConv['unreadCount'] ?? 0) + 1;
+          }
+        }
+        
+        // Cập nhật các trường khác nếu có
+        if (data['name'] != null) updatedConv['name'] = data['name'];
+        if (data['avatar'] != null) updatedConv['avatar'] = data['avatar'];
+        if (data['isGroup'] != null) updatedConv['isGroup'] = data['isGroup'];
+        if (data['unreadCount'] != null) updatedConv['unreadCount'] = data['unreadCount'];
+        
+        // Loại bỏ conversation cũ
+        _conversations.removeAt(index);
+        
+        // Thêm conversation đã cập nhật vào đầu danh sách
+        _conversations.insert(0, updatedConv);
+        
+        // Cập nhật danh sách đã lọc nếu cần
+        if (_isSearching) {
+          _filterConversations();
+        } else {
+          _filteredConversations = _conversations;
+        }
+      });
+    } else {
+      // Nếu conversation không tìm thấy trong danh sách, tải lại từ server
+      _fetchConversations();
+    }
   }
 }
