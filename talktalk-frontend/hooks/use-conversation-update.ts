@@ -44,6 +44,8 @@ export function useConversationUpdate(conversation: Conversation | null) {
         })
       }
     }    // Handle user removed from conversation
+    
+    
     const handleUserRemovedFromConversation = (data: {
       conversationId: number
       removedUserId: number

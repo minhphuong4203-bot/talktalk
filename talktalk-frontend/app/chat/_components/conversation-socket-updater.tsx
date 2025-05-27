@@ -1,6 +1,7 @@
 'use client'
 
 import { useSocket } from '@/hooks/use-socket'
+import { useFriendRequests } from '@/hooks/use-friend-requests'
 import { Conversation } from '@/types'
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -13,6 +14,22 @@ export function ConversationSocketUpdater({ conversations }: ConversationSocketU
   const { socket, isConnected } = useSocket()
   const router = useRouter()
   const previousConversationsRef = useRef<number[]>([])
+    // Set up friend request notifications - this will handle notifications 
+  // when someone accepts your friend requests
+  const { latestAcceptedRequest } = useFriendRequests({ 
+    socket, 
+    isConnected, 
+    showNotifications: true 
+  })
+  
+  // When someone accepts your friend request, a new conversation is created
+  // This effect ensures we refresh the conversation list
+  useEffect(() => {
+    if (latestAcceptedRequest) {
+      console.log('Friend request was accepted, refreshing conversations', latestAcceptedRequest)
+      router.refresh()
+    }
+  }, [latestAcceptedRequest, router])
 
   // Join all conversation rooms on mount or when the list changes
   useEffect(() => {

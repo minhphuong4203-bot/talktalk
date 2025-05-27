@@ -109,9 +109,7 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
           return [data.conversation, ...prev]
         })
         router.refresh()
-      },
-
-      userRemovedFromConversation: (data: { 
+      },      userRemovedFromConversation: (data: { 
         conversationId: number
         removedUserId: number
         conversation: Conversation
@@ -121,21 +119,31 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
           prev.map(conv => conv.id === data.conversationId ? data.conversation : conv)
         )
         router.refresh()
+      },
+        // Handle friend request acceptances - they create new conversations
+      friendRequestAccepted: (data: {
+        requestId: number,
+        senderId: number,
+        receiverId: number
+      }) => {
+        console.log('Friend request accepted, refreshing conversations:', data)
+        // We'll do a full refresh to get the new conversation from the server
+        router.refresh()
       }
     }
-
+    
     socket.on('conversation:removed:from', handlers.removedFromConversation)
     socket.on('conversation:user:removed', handlers.userRemovedFromConversation)
     socket.on('conversation:added:to', handlers.addedToConversation)
     socket.on('conversation:user:added', handlers.userAddedToConversation)
-    // socket.on('conversation:add:user:success', handlers.handleUserAddedSuccess)
-
-
+    socket.on('friend:request:accepted', handlers.friendRequestAccepted)
+    
     return () => {
       socket.off('conversation:removed:from', handlers.removedFromConversation)
       socket.off('conversation:user:removed', handlers.userRemovedFromConversation)
       socket.off('conversation:added:to', handlers.addedToConversation)
       socket.off('conversation:user:added', handlers.userAddedToConversation)
+      socket.off('friend:request:accepted', handlers.friendRequestAccepted)
     }
   }, [socket, isConnected, router, joinConversation])
 
