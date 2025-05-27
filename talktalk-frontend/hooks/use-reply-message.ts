@@ -37,8 +37,15 @@ export function useReplyMessage({
     async (params: ReplyMessageParams) => {
       setError(null)
 
-      if (!socket?.connected) {
-        const errorMsg = 'Socket not connected'
+      if (!socket) {
+        const errorMsg = 'Socket not initialized'
+        setError(errorMsg)
+        toast.error(errorMsg)
+        return null
+      }
+
+      if (!socket.connected) {
+        const errorMsg = 'Not connected to server - please check your internet connection'
         setError(errorMsg)
         toast.error(errorMsg)
         return null
@@ -51,10 +58,11 @@ export function useReplyMessage({
           socket.off('message_sent')
           socket.off('error')
           setIsLoading(false)
-          setError('Reply message sending timed out')
-          toast.error('Reply message sending timed out')
+          const errorMsg = 'Reply message sending timed out - please check your connection'
+          setError(errorMsg)
+          toast.error(errorMsg)
           resolve(null)
-        }, 10000)
+        }, 15000) // Increased timeout to 15 seconds
 
         socket.once('message_sent', (message: Message) => {
           clearTimeout(timeoutId)
