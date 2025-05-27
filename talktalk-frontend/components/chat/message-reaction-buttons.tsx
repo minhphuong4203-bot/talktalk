@@ -18,6 +18,7 @@ import {
   Flame,
   Frown,
   Angry,
+  SmilePlus,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { getMyInfo } from '@/actions/user/user'
@@ -95,8 +96,6 @@ export function MessageReactionButtons({ message, size = 'md', showCount = true 
     if (!message.id || !userId) return
 
     toggleReaction(message.id, message.conversationId, type)
-    // Don't close the popover anymore to allow adding multiple reactions
-    // setIsPopoverOpen(false)
   }
 
   // Size classes for the reaction buttons
@@ -141,18 +140,7 @@ export function MessageReactionButtons({ message, size = 'md', showCount = true 
         messageId={message.id || 0}
         conversationId={message.conversationId}
         existingReactions={message.reactions}
-      />      {/* Quick reaction button - thumbs up - style to ensure visibility */}
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn(
-          "h-7 w-7 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700",
-          hasUserReacted(ReactionType.LIKE) && "text-blue-500 border-blue-300"
-        )}
-        onClick={() => handleReaction(ReactionType.LIKE)}
-      >
-        <ThumbsUp className="h-4 w-4" />
-      </Button>
+      />
       
       {/* Reaction picker */}
       <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
@@ -162,7 +150,9 @@ export function MessageReactionButtons({ message, size = 'md', showCount = true 
             size="icon"
             className="h-7 w-7 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
           >
-            <span className="text-xs">+</span>
+            <span className="text-xs">
+              <SmilePlus />
+            </span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-2 flex gap-1" align="start">

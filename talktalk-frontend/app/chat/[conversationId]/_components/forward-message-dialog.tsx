@@ -26,8 +26,11 @@ interface ForwardMessageDialogProps {
 export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialogProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [conversations, setConversations] = useState<Conversation[]>([])
-  const { handleForward, isLoading } = useForwardMessage()
+  const { handleForward, isLoading: isForwarding } = useForwardMessage()
   const { socket, isConnected } = useSocket()
+  const [isLoadingConversations, setIsLoadingConversations] = useState(false)
+  // Cache status to avoid unnecessary fetches
+  const [hasFetched, setHasFetched] = useState(false)
 
   // Listen for socket events
   useEffect(() => {
@@ -43,22 +46,31 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
     return () => {
       socket.off('message:receive', handleForwardSuccess)
     }
-  }, [socket, isConnected])
-
+  }, [socket, isConnected])  // Fetch conversations only when the dialog is opened
   useEffect(() => {
+    if (!isOpen) return
+    
+    // Skip fetching if we already have conversations loaded
+    if (hasFetched && conversations.length > 0) return
+    
     const fetchConversations = async () => {
       try {
+        setIsLoadingConversations(true)
         const response = await getConversations()
         if (response.success) {
           setConversations(response.data)
+          setHasFetched(true) // Mark as fetched successfully
         }
       } catch (error) {
         console.error('Error fetching conversations:', error)
+        toast.error('Failed to load conversations')
+      } finally {
+        setIsLoadingConversations(false)
       }
     }
 
-    fetchConversations().then(() => {})
-  }, [])
+    fetchConversations()
+  }, [isOpen, hasFetched, conversations.length])
   const onForward = async (conversationId: number) => {
     const success = await handleForward(messageId, conversationId)
     if (success) {
@@ -80,10 +92,12 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
       <DialogContent className='max-w-md'>
         <DialogHeader>
           <DialogTitle>Forward message to...</DialogTitle>
-        </DialogHeader>
-
-        <div className='mt-4 max-h-[400px] overflow-y-auto'>
-          {conversations.length === 0 ? (
+        </DialogHeader>        <div className='mt-4 max-h-[400px] overflow-y-auto'>
+          {isLoadingConversations ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          ) : conversations.length === 0 ? (
             <p className='text-center text-muted-foreground py-4'>No conversations found</p>
           ) : (
             <div className='space-y-2'>
@@ -109,9 +123,8 @@ export function ForwardMessageDialog({ messageId, userId }: ForwardMessageDialog
                   <Button
                     key={conversation.id}
                     variant='ghost'
-                    className='w-full justify-start px-2 py-6 hover:bg-accent'
-                    onClick={() => onForward(conversation.id)}
-                    disabled={isLoading}
+                    className='w-full justify-start px-2 py-6 hover:bg-accent'                    onClick={() => onForward(conversation.id)}
+                    disabled={isForwarding}
                   >
                     <div className='flex items-center gap-3'>
                       <Avatar>

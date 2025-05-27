@@ -24,8 +24,15 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
   const sendMessage = async (params: SendMessageParams) => {
     setError(null)
 
-    if (!socket?.connected) {
-      const errorMsg = 'Socket not connected'
+    if (!socket) {
+      const errorMsg = 'Socket not initialized'
+      setError(errorMsg)
+      toast.error(errorMsg)
+      return null
+    }
+
+    if (!socket.connected) {
+      const errorMsg = 'Not connected to server - please check your internet connection'
       setError(errorMsg)
       toast.error(errorMsg)
       return null
@@ -59,10 +66,11 @@ export function useSendMessage({ socket, onSendMessage }: UseSendMessageProps = 
         socket.off('message:receive', handleMessageSent)
         socket.off('error', handleError)
         setIsLoading(false)
-        setError('Message sending timed out')
-        toast.error('Message sending timed out')
+        const errorMsg = 'Message sending timed out - please check your connection'
+        setError(errorMsg)
+        toast.error(errorMsg)
         resolve(null)
-      }, 10000)
+      }, 15000) // Increased timeout to 15 seconds
 
       // Attach our handlers
       socket.on('message:receive', handleMessageSent)

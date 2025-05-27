@@ -41,27 +41,50 @@ export function ConversationSocketUpdater({ conversations }: ConversationSocketU
         socket.emit('conversation:leave', { conversationId: conversation.id })
       })
     }
-  }, [socket, isConnected, conversations])
-
-  // Listen for global events that affect the conversation list
+  }, [socket, isConnected, conversations])  // Listen for global events that affect the conversation list
   useEffect(() => {
     if (!socket || !isConnected) return
     
     // We're already handling these events in the useConversationListUpdate hook,
     // but we'll register some listeners here for additional system handling
     
-    const handleSystemEvent = () => {
+    const handleSystemEvent = (data: any) => {
+      // Log important events for debugging
+      console.log('System event received in socket-updater:', data)
+      
       // Force a refresh of the server components when a significant event happens
       // that affects the conversation list to ensure data consistency
       router.refresh()
     }
     
+    // Handle specific leave events that require special attention
+    const handleLeaveEvent = (data: any) => {
+      console.log('Leave event received in socket-updater:', data)
+      
+      // If this is an actual leave (not just navigating away), refresh to update UI
+      if (data.isActualLeave) {
+        console.log('Actual leave detected, refreshing conversation list')
+        
+        // Using setTimeout to ensure this happens after other event processing
+        setTimeout(() => {
+          router.refresh()
+        }, 500)
+      }
+    }
+    
+    // Register all relevant conversation events
     socket.on('conversation:user:added', handleSystemEvent)
     socket.on('conversation:user:removed', handleSystemEvent)
+    socket.on('conversation:removed:from', handleSystemEvent)
+    socket.on('conversation:leave', handleLeaveEvent)
+    socket.on('conversation:update:info', handleSystemEvent)
     
     return () => {
       socket.off('conversation:user:added', handleSystemEvent)
       socket.off('conversation:user:removed', handleSystemEvent)
+      socket.off('conversation:removed:from', handleSystemEvent)
+      socket.off('conversation:leave', handleLeaveEvent)
+      socket.off('conversation:update:info', handleSystemEvent)
     }
   }, [socket, isConnected, router])
 

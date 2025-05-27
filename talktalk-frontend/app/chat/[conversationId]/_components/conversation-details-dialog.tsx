@@ -180,9 +180,7 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
         }
       })
     }
-  }
-  
-  // Function to handle leaving the group
+  }  // Function to handle leaving the group
   const handleLeaveGroup = async () => {
     if (isOwner) {
       const confirmMessage = currentConversation.participants.length > 1 
@@ -198,18 +196,53 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     
     try {
       setIsLeaving(true);
-        // First notify through socket that we're leaving so system message gets created
+      
+      // First notify through socket that we're leaving
+      // This creates the system message "X left the group"
       if (socket && isConnected) {
-        socket.emit('conversation:leave', { conversationId: currentConversation.id });
-        
-        // Short delay to ensure the socket event is processed before navigating away
-        await new Promise(resolve => setTimeout(resolve, 100));
+        console.log(`Emitting conversation:leave for conversation ${currentConversation.id}`);
+        socket.emit('conversation:leave', { 
+          conversationId: currentConversation.id,
+          isActualLeave: true 
+        });
       }
       
-      // Then call the server action to actually leave the group in the database
+      // Slight delay to ensure the system message is created before we remove ourselves
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
+      // Then call the server action to leave the group in the database
       await leaveGroup(currentConversation.id);
+      
+      // After server action completes, emit removed:from event to update conversations list
+      if (socket && isConnected) {
+        console.log(`Emitting conversation:removed:from for conversation ${currentConversation.id}`);
+        socket.emit('conversation:removed:from', { 
+          conversationId: currentConversation.id,
+          removedBy: undefined // Undefined means voluntary leave
+        });
+      }
+      
+      // Ensure the client-side conversation list is updated
+      setTimeout(() => {
+        if (socket && isConnected) {
+          socket.emit('conversation:removed:from', { 
+            conversationId: currentConversation.id,
+            removedBy: undefined // Undefined means voluntary leave
+          });
+        }
+      }, 500);
+      
       toast.success('You have left the group');
+      
+      // Wait before navigating to ensure events are processed
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Use window.location instead of router.push for more immediate effect
+      window.location.href = '/chat';
+      
+      // These won't run after window.location changes, but include as fallback
       router.push('/chat');
+      router.refresh();
     } catch (error) {
       console.error('Error leaving group:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to leave the group');
