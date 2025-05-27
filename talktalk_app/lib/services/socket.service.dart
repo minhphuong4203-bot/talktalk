@@ -11,6 +11,18 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   static Stream<Map<String, dynamic>> get messageStream =>
       messageStreamController.stream;
+      
+  // Thêm stream controllers cho friend requests
+  static final StreamController<Map<String, dynamic>> _friendRequestStreamController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  static Stream<Map<String, dynamic>> get friendRequestStream =>
+      _friendRequestStreamController.stream;
+      
+  static final StreamController<Map<String, dynamic>> _friendAcceptedStreamController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  static Stream<Map<String, dynamic>> get friendAcceptedStream =>
+      _friendAcceptedStreamController.stream;
+      
   static SocketService? _instance;
   final MessageService _messageService = MessageService();
   late IO.Socket socket;
@@ -58,7 +70,7 @@ class SocketService {
       if (token != null) {
         socket.emit('authenticate', {
           'token': token,
-        }); // Make sure you're sending the token correctly
+        });
         print('Đã gửi xác thực đến server với token');
       } else {
         print('WARNING: No token available for socket authentication');
@@ -79,11 +91,34 @@ class SocketService {
 
     // Xử lý sự kiện xác thực thành công
     socket.on('authenticated', (data) {
+      _authenticatedUserId = data['userId'];
       print('Socket xác thực thành công: $data');
+      print('Socket authenticated with userId: $_authenticatedUserId');
     });
 
     socket.on('auth_error', (data) {
       print('Lỗi xác thực socket: $data');
+    });
+    
+    // Thiết lập listeners cho friend requests
+    _setupFriendRequestListeners();
+  }
+  
+  void _setupFriendRequestListeners() {
+    // Nhận lời mời kết bạn
+    socket.on('friend_request_received', (data) {
+      print('Nhận được lời mời kết bạn: $data');
+      if (data is Map<String, dynamic>) {
+        _friendRequestStreamController.add(data);
+      }
+    });
+    
+    // Chấp nhận lời mời kết bạn
+    socket.on('friend_request_accepted', (data) {
+      print('Lời mời kết bạn được chấp nhận: $data');
+      if (data is Map<String, dynamic>) {
+        _friendAcceptedStreamController.add(data);
+      }
     });
   }
 
@@ -293,5 +328,42 @@ class SocketService {
 
   void onError(Function(dynamic) callback) {
     socket.on('error', (data) => callback(data));
+  }
+  
+  // Thêm callbacks cho friend requests
+  void onFriendRequestReceived(Function(dynamic) callback) {
+    socket.on('friend_request_received', (data) {
+      print('Received friend request event: $data');
+      if (data is Map<String, dynamic>) {
+        _friendRequestStreamController.add(data);
+        callback(data);
+      }
+    });
+  }
+  
+  void onFriendRequestAccepted(Function(dynamic) callback) {
+    socket.on('friend_request_accepted', (data) {
+      print('Friend request accepted event: $data');
+      if (data is Map<String, dynamic>) {
+        _friendAcceptedStreamController.add(data);
+        callback(data);
+      }
+    });
+  }
+  
+  // Thêm các phương thức mới cho friend requests
+  void sendFriendRequest(int friendId) {
+    print('Gửi lời mời kết bạn qua socket đến user $friendId');
+    socket.emit('friend:request:send', {'receiverId': friendId});
+  }
+  
+  void acceptFriendRequest(int requestId) {
+    print('Chấp nhận lời mời kết bạn $requestId');
+    socket.emit('accept_friend_request', {'requestId': requestId});
+  }
+
+  void rejectFriendRequest(int requestId) {
+    print('Từ chối lời mời kết bạn $requestId');
+    socket.emit('reject_friend_request', {'requestId': requestId});
   }
 }

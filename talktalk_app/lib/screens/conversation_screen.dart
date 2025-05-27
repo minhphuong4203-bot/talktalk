@@ -10,6 +10,8 @@ import 'package:talktalk_app/screens/chat/chatgroup.screen.dart'; // This contai
 import 'package:talktalk_app/services/auth_service.dart';
 import 'package:talktalk_app/services/conversatoin.service.dart';
 import 'package:talktalk_app/services/socket.service.dart';
+import 'package:talktalk_app/widgets/conversation/friendRequestBadge.widget.dart';
+import '../screens/friend_request_dialog.dart';
 
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({super.key});
@@ -373,19 +375,21 @@ class ConversationsScreenState extends State<ConversationsScreen>
               );
             },
           ),
-          IconButton(
-            icon: Icon(Icons.person_add, color: colorScheme.primary),
-            onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              final token = prefs.getString('token');
-              if (token != null && mounted) {
-                Navigator.pushNamed(
-                  context,
-                  '/add-friend',
-                  arguments: {'accessToken': token},
-                ).then((_) => _fetchConversations());
-              }
-            },
+          FriendRequestBadge(
+            child: IconButton(
+              icon: Icon(Icons.person_add, color: colorScheme.primary),
+              onPressed: () async {
+                final prefs = await SharedPreferences.getInstance();
+                final token = prefs.getString('token');
+                if (token != null && mounted) {
+                  // Hiển thị dialog lời mời kết bạn
+                  showDialog(
+                    context: context,
+                    builder: (context) => const FriendRequestDialog(),
+                  ).then((_) => _fetchConversations());
+                }
+              },
+            ),
           ),
         ],
       ),
