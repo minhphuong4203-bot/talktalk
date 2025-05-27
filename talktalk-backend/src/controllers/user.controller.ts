@@ -645,15 +645,10 @@ export const leaveGroup = async (req: CustomRequest, res: Response) => {
     if (conversation.ownerId === userId) {
       // If the user is the owner, check if there are other participants
       if (conversation.participants.length > 1) {
-<<<<<<< HEAD
-        // Find another participant to make owner
-        const newOwner = conversation.participants.find(p => p.userId !== userId)
-=======
         // First, get the participant role of the leaving user
         const userParticipant = conversation.participants.find(
           (p: ConversationParticipant) => p.userId === userId
         )
->>>>>>> origin
 
         let newOwner
 

@@ -1,5 +1,5 @@
 import envConfig from '@/config/env-config'
-import { cookies } from 'next/headers'
+import { getAccessToken, getRefreshToken } from '@/actions/auth/get-token'
 
 type CustomOptions = Omit<RequestInit, 'method'> & {
   baseUrl?: string
@@ -39,14 +39,15 @@ const request = async <Response>(
           credentials: 'include',
         }
 
-  const cookieStore = await cookies()
-  const accessToken = cookieStore.get('accessToken')?.value
-  if (accessToken) {
-    baseHeaders.Authorization = `Bearer ${accessToken}`
-  }
+  // Get both tokens using server actions
+  const [accessToken, refreshToken] = await Promise.all([
+    getAccessToken(),
+    getRefreshToken(),
+  ])
 
-  if (options?.noAuth) {
-    delete baseHeaders.Authorization
+  // Add Authorization header if token exists and auth is not disabled
+  if (accessToken && !options?.noAuth) {
+    baseHeaders.Authorization = `Bearer ${accessToken}`
   }
 
   if (options?.isFileUpload) {
@@ -55,20 +56,67 @@ const request = async <Response>(
 
   const baseUrl = options?.baseUrl ?? envConfig.NEXT_PUBLIC_API_ENDPOINT
 
-  const res = await fetch(formatUrl(url, baseUrl), {
-    ...options,
-    headers: {
-      ...baseHeaders,
-      ...options?.headers,
-    } as Headers,
-    body,
-    method,
-  })
-  const payload: Response = await res.json()
+  try {
+    const res = await fetch(formatUrl(url, baseUrl), {
+      ...options,
+      headers: {
+        ...baseHeaders,
+        ...options?.headers,
+      } as Headers,
+      body,
+      method,
+      credentials: 'include', // Always include credentials
+    })
 
-  return {
-    status: res.status,
-    payload,
+    // Handle 401 errors by attempting to refresh token
+    if (res.status === 401 && refreshToken && !url.includes('/auth/refresh')) {
+      try {
+        const refreshRes = await fetch(formatUrl('/auth/refresh', baseUrl), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ refreshToken }),
+        })
+
+        if (refreshRes.ok) {
+          // Retry the original request with the new token
+          const { payload: refreshData } = await refreshRes.json()
+          if (refreshData?.data?.accessToken) {
+            // Update headers with new token
+            baseHeaders.Authorization = `Bearer ${refreshData.data.accessToken}`
+
+            // Retry original request
+            const retryRes = await fetch(formatUrl(url, baseUrl), {
+              ...options,
+              headers: {
+                ...baseHeaders,
+                ...options?.headers,
+              } as Headers,
+              body,
+              method,
+            })
+
+            const retryPayload: Response = await retryRes.json()
+            return {
+              status: retryRes.status,
+              payload: retryPayload,
+            }
+          }
+        }
+      } catch (refreshError) {
+        console.error('Token refresh failed:', refreshError)
+      }
+    }
+
+    const payload: Response = await res.json()
+    return {
+      status: res.status,
+      payload,
+    }
+  } catch (error) {
+    console.error('Request failed:', error)
+    throw error
   }
 }
 

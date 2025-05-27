@@ -62,6 +62,32 @@ export function ChatPanel({
     userId: user.id,
   })
 
+  // // Handle system messages separately to ensure they're displayed
+  // useEffect(() => {
+  //   if (!socket || !isConnected || !conversationId) return
+
+  //   console.log('Setting up system message handlers')
+
+  //   const handleSystemMessage = (data: {
+  //     conversationId: number
+  //     systemMessage: Message
+  //   }) => {
+  //     console.log('Handling system message in chat panel:', data)
+  //     if (data.conversationId === conversationId && data.systemMessage) {
+  //       console.log('Adding system message to messages:', data.systemMessage)
+  //       addMessage(data.systemMessage)
+  //     }
+  //   }
+
+  //   socket.on('conversation:user:added', handleSystemMessage)
+  //   socket.on('conversation:user:removed', handleSystemMessage)
+
+  //   return () => {
+  //     socket.off('conversation:user:added', handleSystemMessage)
+  //     socket.off('conversation:user:removed', handleSystemMessage)
+  //   }
+  // }, [socket, isConnected, conversationId, addMessage])
+
   // Initialize typing indicator handler
   const { handleInputChange, cleanupTypingIndicator } = useTypingIndicator({
     socket,

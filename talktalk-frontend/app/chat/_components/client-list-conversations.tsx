@@ -12,7 +12,7 @@ interface ClientListConversationsProps {
 }
 
 export function ClientListConversations({ conversations, currentUser }: ClientListConversationsProps) {
-  // Use the new hook for real-time conversation list updates
+  // Use the hook for real-time conversation list updates
   const { conversations: updatedConversations } = useConversationListUpdate(conversations)
   
   // For debugging purposes
@@ -20,10 +20,16 @@ export function ClientListConversations({ conversations, currentUser }: ClientLi
     if (updatedConversations.length !== conversations.length) {
       console.log('Conversation list updated in real time:', { 
         before: conversations.length, 
-        after: updatedConversations.length 
+        after: updatedConversations.length,
+        removedIds: conversations
+          .filter(conv => !updatedConversations.some(uConv => uConv.id === conv.id))
+          .map(conv => conv.id),
+        addedIds: updatedConversations
+          .filter(uConv => !conversations.some(conv => conv.id === uConv.id))
+          .map(uConv => uConv.id)
       })
     }
-  }, [updatedConversations, conversations.length])
+  }, [updatedConversations, conversations])
   
   return (
     <>
