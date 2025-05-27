@@ -84,13 +84,17 @@ export function useChatEvents({
   useEffect(() => {
     if (!socket || !isConnected || !conversationId) return
 
-    const handlers = {
-      // Handle new incoming messages including system messages
+    const handlers = {      // Handle new incoming messages including system messages
       newMessage: (data: { message?: Message, systemMessage?: Message, conversation?: any }) => {
         console.log('Received message or system message:', data) // Debug logging
         const message = data.message || data.systemMessage
 
         if (message && message.conversationId === conversationId) {
+          // For debugging system messages specifically
+          if (message.type === MessageType.SYSTEM) {
+            console.log('System message received:', message)
+          }
+          
           setMessages(prev => {
             // Check if message already exists to prevent duplicates
             const exists = prev.some(m => m.id === message.id)
@@ -275,18 +279,45 @@ export function useChatEvents({
     socket.on('message:delete:for:receiver', handlers.messageDeletedForUser)
     socket.on('message:pin', handlers.messagePinned);
     socket.on('message:unpin', handlers.messageUnpinned);
-    
-    // System message handlers - these events now include systemMessage in their payload
+      // System message handlers - these events now include systemMessage in their payload
     socket.on('conversation:user:added', (data: any) => {
       console.log('User added to conversation, handling system message:', data)
       if (data.systemMessage) {
         handlers.newMessage({ systemMessage: data.systemMessage })
       }
     })
+    
     socket.on('conversation:user:removed', (data: any) => {
       console.log('User removed from conversation, handling system message:', data)
       if (data.systemMessage) {
         handlers.newMessage({ systemMessage: data.systemMessage })
+      }
+    })
+      // Handle leave group system messages
+    socket.on('message:receive', (data: any) => {
+      console.log('Message receive event for potential system message:', data)
+      if (data.type === MessageType.SYSTEM && data.content?.includes('left the conversation')) {
+        console.log('Processing leave group system message:', data)
+        // This is a leave group system message, make sure it's added to the chat
+        handlers.newMessage({ systemMessage: data })
+        
+        // If the message contains the user's own name, they left the group
+        // Router refresh will likely happen automatically from other hooks, but ensure it here too
+        if (data.conversationId === conversationId) {
+          console.log('Leave group system message received, ensuring UI is updated');
+          setTimeout(() => router.refresh(), 200);
+        }
+      }
+    })
+    
+    // Dedicated handler for group leave events
+    socket.on('conversation:leave', (data: any) => {
+      console.log('Leave event received in chat-events:', data)
+      
+      if (data.conversationId === conversationId && data.isActualLeave) {
+        console.log('Processing actual leave event for current conversation')
+        // No UI update needed here - the server should send a system message
+        // which will be handled by the message:receive handler above
       }
     })
     socket.on('message:forward:success', (data: { messageId: number; conversationId: number }) => {

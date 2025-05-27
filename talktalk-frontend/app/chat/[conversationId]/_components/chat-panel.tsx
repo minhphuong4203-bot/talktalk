@@ -43,6 +43,16 @@ export function ChatPanel({
   
   // Get reply store functions
   const { replyTo, clearReplyTo } = useReplyStore()
+    // Handle case where conversation is undefined or removed
+  useEffect(() => {
+    if (!conversation) {
+      console.log('Conversation not found or removed, redirecting to chat home');
+      // Using client-side navigation (window.location) to ensure immediate redirect
+      setTimeout(() => {
+        window.location.href = '/chat';
+      }, 100); // Small delay to ensure proper cleanup
+    }
+  }, [conversation])
 
   // Set the access token in the store when component mounts or token changes
   useEffect(() => {
@@ -185,8 +195,7 @@ export function ChatPanel({
   }
 
   return (
-    <div className='flex flex-col h-screen'>
-      <ChatPanelHeader
+    <div className='flex flex-col h-screen'>      <ChatPanelHeader
         conversation={conversation}
         otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
         onScrollToMessage={(messageId) => chatContentRef.current?.scrollToMessage(messageId)}
