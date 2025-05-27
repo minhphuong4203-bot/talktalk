@@ -4,6 +4,7 @@ import { ChatPanelContent, ChatPanelContentRef } from '@/app/chat/[conversationI
 import { ChatPanelHeader } from '@/app/chat/[conversationId]/_components/chat-panel-header'
 import { MessageForm } from '@/app/chat/[conversationId]/_components/message-form'
 import { SearchMessages } from '@/app/chat/[conversationId]/_components/search-messages'
+import { AuthSync } from '@/components/common/auth-sync'
 import { useChatEvents } from '@/hooks/use-chat-events'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
@@ -195,7 +196,9 @@ export function ChatPanel({
   }
 
   return (
-    <div className='flex flex-col h-screen'>      <ChatPanelHeader
+    <div className='flex flex-col h-screen'>
+      <AuthSync />
+      <ChatPanelHeader
         conversation={conversation}
         otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
         onScrollToMessage={(messageId) => chatContentRef.current?.scrollToMessage(messageId)}

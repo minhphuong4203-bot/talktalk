@@ -71,7 +71,10 @@ async function handleTokenRefresh(
   try {
     const decoded = decodeToken(accessToken)
 
-    if (decoded?.exp && decoded.exp < Date.now() / 1000) {
+    // Only refresh if token expires within the next 5 minutes (300 seconds)
+    const bufferTime = 300
+    if (decoded?.exp && decoded.exp < (Date.now() / 1000) + bufferTime) {
+      console.log('Refreshing token due to expiration')
       const { data } = await refreshAccessToken(refreshToken)
       if (data?.accessToken && data?.refreshToken) {
         return {
