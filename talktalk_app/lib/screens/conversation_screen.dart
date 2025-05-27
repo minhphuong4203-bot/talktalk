@@ -20,7 +20,7 @@ class ConversationsScreen extends StatefulWidget {
 
 class ConversationsScreenState extends State<ConversationsScreen>
     with WidgetsBindingObserver, RouteAware {
-  final _userService = UserService();
+  // final _userService = UserService();
   final _authService = AuthService();
   final _conversationService = ConversationService();
   late SocketService _socketService;
@@ -193,6 +193,7 @@ class ConversationsScreenState extends State<ConversationsScreen>
     try {
       final myId = await _authService.getCurrentUserId();
       final friendId = friend['id'];
+      final friendName = friend['name'];
 
       print("=== SELECTING FRIEND ===");
       print("Friend info: $friend");
@@ -253,6 +254,7 @@ class ConversationsScreenState extends State<ConversationsScreen>
         print("Không tìm thấy cuộc trò chuyện hiện có, đang tạo mới...");
         final newConversation = await _conversationService.createConversation(
           friendId,
+          friendName,
         );
 
         if (newConversation == null) {

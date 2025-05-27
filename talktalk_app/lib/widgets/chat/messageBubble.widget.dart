@@ -24,6 +24,7 @@ class MessageBubble extends StatelessWidget {
     bool isSystemMessage =
         message.content.contains('was added to the conversation') ||
         message.content.contains('was removed from the conversation') ||
+        message.content.contains('has left the group') ||
         message.content.contains('updated the group name') ||
         message.content.contains('is now a admin') ||
         message.content.contains('Tin nhắn đã bị thu hồi');
