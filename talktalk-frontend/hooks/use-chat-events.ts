@@ -277,7 +277,6 @@ export function useChatEvents({
     socket.on('message:unpin', handlers.messageUnpinned);
     
     // System message handlers - these events now include systemMessage in their payload
-    
     socket.on('conversation:user:added', (data: any) => {
       console.log('User added to conversation, handling system message:', data)
       if (data.systemMessage) {

@@ -36,10 +36,11 @@ interface ConversationDetailsDialogProps {
 }
 
 export function ConversationDetailsDialog({ conversation, currentUserId }: ConversationDetailsDialogProps) {
-  const router = useRouter()  
+  const router = useRouter()
   const { socket, isConnected } = useSocket()
   const { updatedConversation } = useConversationUpdate(conversation)
   const { removeUserFromGroup: socketRemoveUser } = useGroupConversation()
+  const { removeUserFromGroup } = useGroupConversation()
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -48,26 +49,15 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [avatarPreview, setAvatarPreview] = useState('')
   const [changingRole, setChangingRole] = useState(false)
   const [isPending, startTransition] = useTransition()
-
-  // Use updatedConversation for real-time updates
+    // Use updatedConversation for real-time updates
   const currentConversation = updatedConversation || conversation
   
-  // Log for debugging purposes and trigger UI refresh on conversation updates
+  // Log for debugging purposes
   useEffect(() => {
     if (updatedConversation) {
       console.log('ConversationDetailsDialog received updated conversation:', updatedConversation);
-      
-      // Update name input when conversation name changes
-      if (updatedConversation.name !== nameInput) {
-        setNameInput(updatedConversation.name || '');
-      }
-      
-      // Update avatar preview when conversation avatar changes
-      if (updatedConversation.avatar && updatedConversation.avatar !== avatarPreview) {
-        setAvatarPreview(updatedConversation.avatar);
-      }
     }
-  }, [updatedConversation, nameInput, avatarPreview])
+  }, [updatedConversation])
   
   // Determine if it's a group chat or individual chat
   const isGroupChat = currentConversation?.isGroup || false
@@ -166,34 +156,36 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
       setChangingRole(true)
       await changeUserRole(conversation.id, targetUserId, newRole)
       toast.success(`User role changed to ${newRole.toLowerCase()}`)
-      // Refresh to update the UI
-      router.refresh()
-      router.push('/chat');
+      // No need to refresh the page, the conversation update hook will handle UI updates
     } catch (error) {
       console.error('Error changing user role:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to change user role')
     } finally {
       setChangingRole(false)
     }
-  }  // Function to handle removing a user from the group  
+  }  // Function to handle removing a user from the group
   const handleRemoveUser = (targetUserId: number, userName: string) => {
     if (window.confirm(`Are you sure you want to remove ${userName} from this group?`)) {
       startTransition(async () => {
-        try {
-          // Use only the socket event for real-time updates and persistence
+        try {          // First, emit the socket event for real-time updates using our hook
           await socketRemoveUser(conversation.id, targetUserId)
+          
+          // Then call the server action to ensure it persists in the database
+          await removeUserFromGroup(conversation.id, targetUserId)
           toast.success(`${userName} removed from the group`)
-          router.refresh()
+          // No need to refresh page, the conversation update hook will handle UI updates
         } catch (error) {
           console.error('Error removing user from group:', error)
           toast.error(error instanceof Error ? error.message : 'Failed to remove user from group')
         }
       })
     }
-  }// Function to handle leaving the group
+  }
+  
+  // Function to handle leaving the group
   const handleLeaveGroup = async () => {
     if (isOwner) {
-      const confirmMessage = conversation.participants.length > 1 
+      const confirmMessage = currentConversation.participants.length > 1 
         ? 'As the owner, leaving will transfer ownership to another member. Are you sure you want to leave this group?'
         : 'You are the only member. Leaving will delete this group. Are you sure?';
       
@@ -206,17 +198,16 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     
     try {
       setIsLeaving(true);
-      
-      // First notify through socket that we're leaving so system message gets created
+        // First notify through socket that we're leaving so system message gets created
       if (socket && isConnected) {
-        socket.emit('conversation:leave', { conversationId: conversation.id });
+        socket.emit('conversation:leave', { conversationId: currentConversation.id });
         
         // Short delay to ensure the socket event is processed before navigating away
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       
       // Then call the server action to actually leave the group in the database
-      await leaveGroup(conversation.id);
+      await leaveGroup(currentConversation.id);
       toast.success('You have left the group');
       router.push('/chat');
     } catch (error) {
@@ -325,18 +316,17 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
       </div>
       
       <Separator />
-      
-      <div className="mt-4">
+        <div className="mt-4">
         <h4 className="text-sm font-medium mb-3">Participants</h4>
         <div className="max-h-60 overflow-y-auto space-y-3">
-          {conversation?.participants?.map((participant) => {
+          {currentConversation?.participants?.map((participant) => {
             const isCurrentUser = participant.userId === currentUserId
             const isParticipantOwner = participant.role === 'OWNER'
             // Determine if user can be removed (can't remove yourself or the owner)
             const canRemove = (isOwner || isAdmin) && 
                              !isParticipantOwner && 
                              !isCurrentUser && 
-                             participant.userId !== conversation.ownerId
+                             participant.userId !== currentConversation.ownerId
             
             return (
               <div key={participant.userId} className="flex items-center space-x-3">

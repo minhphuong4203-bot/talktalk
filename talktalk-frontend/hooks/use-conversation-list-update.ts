@@ -1,105 +1,117 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useSocket } from './use-socket'
 import { Conversation } from '@/types'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 export function useConversationListUpdate(initialConversations: Conversation[]) {
-  const { socket, isConnected } = useSocket()
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations)
+  const { socket, isConnected } = useSocket()
   const router = useRouter()
 
+  // Memoize the join conversation function
+  const joinConversation = useCallback((conversationId: number) => {
+    if (!socket || !isConnected) return
+    console.log(`Joining conversation room: ${conversationId}`)
+    socket.emit('conversation:join', { conversationId })
+  }, [socket, isConnected])
+
+  // Update conversations and preserve real-time updates
   useEffect(() => {
-    setConversations(initialConversations)
+    setConversations(prev => {
+      const merged = [...initialConversations]
+      prev.forEach(realtimeConv => {
+        if (!merged.some(conv => conv.id === realtimeConv.id)) {
+          merged.unshift(realtimeConv)
+        }
+      })
+      return merged
+    })
   }, [initialConversations])
 
+  // Join conversation rooms after connection
+  useEffect(() => {
+    if (!socket || !isConnected) return
+    
+    conversations.forEach(conversation => {
+      joinConversation(conversation.id)
+    })
+  }, [isConnected, joinConversation, conversations])
+
+  // Handle socket events
   useEffect(() => {
     if (!socket || !isConnected) return
 
-    console.log('Setting up conversation list update listeners')
+    const handlers = {
+      addedToConversation: (data: { conversationId: number; conversation: Conversation }) => {
+        console.log('Added to new conversation:', data)
+        joinConversation(data.conversationId)
+        
+        setConversations(prev => {
+          if (prev.some(conv => conv.id === data.conversation.id)) {
+            return prev.map(conv => 
+              conv.id === data.conversation.id ? data.conversation : conv
+            )
+          }
+          return [data.conversation, ...prev]
+        })
+        
+        toast.success('Added to new conversation')
+        router.refresh()
+      },
 
-    // Handle user removed from a conversation
-    const handleRemovedFromConversation = (data: { conversationId: number; removedBy: number }) => {
-      console.log('You were removed from conversation:', data.conversationId)
-      toast.info('You were removed from a conversation')
-      
-      // Remove the conversation from the list
-      setConversations(prevConversations => 
-        prevConversations.filter(conv => conv.id !== data.conversationId)
-      )
-      
-      // Refresh server data
-      router.refresh()
-    }
+      removedFromConversation: (data: { conversationId: number }) => {
+        console.log('Removed from conversation:', data)
+        setConversations(prev => prev.filter(conv => conv.id !== data.conversationId))
+        router.refresh()
+      },
 
-    // Handle when any user is removed from conversation
-    const handleUserRemovedFromConversation = (data: { 
-      conversationId: number; 
-      removedUserId: number;
-      removedBy: number;
-      conversation: Conversation;
-      systemMessage: any;
-    }) => {
-      console.log('User was removed from conversation:', data)
-      
-      // Update the conversation with new participant list
-      setConversations(prevConversations => 
-        prevConversations.map(conv => 
-          conv.id === data.conversationId ? data.conversation : conv
+      userAddedToConversation: (data: { 
+        conversationId: number
+        addedUserId: number
+        conversation: Conversation
+      }) => {
+        console.log('User added to conversation:', data)
+        setConversations(prev => {
+          const exists = prev.some(conv => conv.id === data.conversationId)
+          if (exists) {
+            return prev.map(conv => conv.id === data.conversationId ? data.conversation : conv)
+          }
+          // If not exists, add to top (like addedToConversation)
+          return [data.conversation, ...prev]
+        })
+        router.refresh()
+      },
+
+      userRemovedFromConversation: (data: { 
+        conversationId: number
+        removedUserId: number
+        conversation: Conversation
+      }) => {
+        console.log('User removed from conversation:', data)
+        setConversations(prev => 
+          prev.map(conv => conv.id === data.conversationId ? data.conversation : conv)
         )
-      )
-    }    // Handle user added to a conversation
-    const handleAddedToConversation = (data: { 
-      conversationId: number; 
-      addedBy: number;
-      conversation: Conversation 
-    }) => {
-      console.log('You were added to conversation:', data.conversation)
-      toast.success('You were added to a conversation')
-      
-      // Add the conversation to the list if it's not already there
-      setConversations(prevConversations => {
-        const exists = prevConversations.some(conv => conv.id === data.conversation.id)
-        if (exists) return prevConversations
-        return [data.conversation, ...prevConversations]
-      })
-      
-      // Refresh server data
-      router.refresh()
-    }
-    
-    // Handle when any user is added to a conversation
-    const handleUserAddedToConversation = (data: {
-      conversationId: number;
-      addedUserId: number;
-      addedBy: number;
-      conversation: Conversation;
-      systemMessage: any;
-    }) => {
-      console.log('User was added to conversation:', data)
-      
-      // Update the conversation with new participant list
-      setConversations(prevConversations => 
-        prevConversations.map(conv => 
-          conv.id === data.conversationId ? data.conversation : conv
-        )
-      )
+        router.refresh()
+      }
     }
 
-    socket.on('conversation:removed:from', handleRemovedFromConversation)
-    socket.on('conversation:user:removed', handleUserRemovedFromConversation)
-    socket.on('conversation:added:to', handleAddedToConversation)
-    socket.on('conversation:user:added', handleUserAddedToConversation)
-    
+    socket.on('conversation:removed:from', handlers.removedFromConversation)
+    socket.on('conversation:user:removed', handlers.userRemovedFromConversation)
+    socket.on('conversation:added:to', handlers.addedToConversation)
+    socket.on('conversation:user:added', handlers.userAddedToConversation)
+    // socket.on('conversation:add:user:success', handlers.handleUserAddedSuccess)
+
+
     return () => {
-      socket.off('conversation:removed:from', handleRemovedFromConversation)
-      socket.off('conversation:user:removed', handleUserRemovedFromConversation)
-      socket.off('conversation:added:to', handleAddedToConversation)
-      socket.off('conversation:user:added', handleUserAddedToConversation)
+      socket.off('conversation:removed:from', handlers.removedFromConversation)
+      socket.off('conversation:user:removed', handlers.userRemovedFromConversation)
+      socket.off('conversation:added:to', handlers.addedToConversation)
+      socket.off('conversation:user:added', handlers.userAddedToConversation)
     }
-  }, [socket, isConnected, router])
+  }, [socket, isConnected, router, joinConversation])
 
   return { conversations }
 }

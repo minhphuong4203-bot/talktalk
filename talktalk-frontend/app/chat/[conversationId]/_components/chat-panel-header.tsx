@@ -95,9 +95,11 @@ export function ChatPanelHeader({
         >
           <Search size={20} />
         </Button>
-        <PinnedMessagesDialog conversationId={conversation.id} />
-        {currentConversation.isGroup && (
-          <AddFriendToGroupDialog conversationId={currentConversation.id} />
+        <PinnedMessagesDialog conversationId={conversation.id} />        {currentConversation.isGroup && (
+          <AddFriendToGroupDialog 
+            conversationId={currentConversation.id}
+            conversation={currentConversation} 
+          />
         )}
         <Button variant='ghost' size='icon' className='text-purple-600'>
           <Video size={20} />

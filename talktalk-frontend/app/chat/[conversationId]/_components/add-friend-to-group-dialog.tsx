@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, useEffect } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { User } from '@/types'
@@ -8,6 +8,7 @@ import { getMyFriends } from '@/actions/user/friend'
 import { addUserToGroup as addUserAction, getConversationById } from '@/actions/conversation'
 import { useGroupConversation } from '@/hooks/use-group-conversation'
 import { useConversationUpdate } from '@/hooks/use-conversation-update'
+import { Conversation } from '@/types'
 
 import {
   Dialog,
@@ -23,11 +24,13 @@ import { UserPlus } from 'lucide-react'
 
 interface AddFriendToGroupDialogProps {
   conversationId: number
+  conversation: Conversation
 }
 
-export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialogProps) {
+export function AddFriendToGroupDialog({ conversationId, conversation }: AddFriendToGroupDialogProps) {
   const router = useRouter()
   const { addUserToGroup } = useGroupConversation()
+  const { updatedConversation } = useConversationUpdate(conversation)
   const [open, setOpen] = useState(false)
   const [friends, setFriends] = useState<User[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -43,19 +46,18 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
       setSearchQuery('')
     }
   }
-
   const fetchFriendsNotInGroup = async () => {
     setIsLoading(true)
     try {
       // Get all friends
       const friendsResponse = await getMyFriends()
       
-      // Get conversation details to get participants
-      const conversationResponse = await getConversationById(conversationId)
-      
-      if (friendsResponse.success && conversationResponse.success) {
+      if (friendsResponse.success) {
+        // Use the updated conversation data from the hook if available
+        const currentConversation = updatedConversation || conversation
+        
         // Get all participant user IDs from the conversation
-        const participantIds = conversationResponse.data.participants.map(
+        const participantIds = currentConversation.participants.map(
           participant => participant.userId
         )
         
@@ -70,6 +72,9 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
         )
         
         setFriends(uniqueFriends)
+        
+        // Log for debugging
+        console.log('Available friends to add:', uniqueFriends.length)
       }
     } catch (error) {
       console.error('Error fetching friends:', error)
@@ -78,17 +83,25 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
       setIsLoading(false)
     }
   }
-  
   const handleAddToGroup = async (friendId: number) => {
     startTransition(async () => {
       try {
-        // Use the server action only, which will handle both database update and socket event
+        // First emit the socket event for real-time updates
+        await addUserToGroup(conversationId, friendId)
+        
+        // Then call the server action to ensure it persists in the database
         const { success, message } = await addUserAction(conversationId, friendId)
         
         if (success) {
           toast.success('Friend added to group successfully!')
-          // No need to refresh the page - the conversation update hook will handle this
-          setOpen(false)
+          
+          // Remove this friend from the available friends list
+          setFriends(prevFriends => prevFriends.filter(f => f.id !== friendId))
+          
+          // Close the dialog if there are no more friends to add
+          if (friends.length <= 1) {
+            setOpen(false)
+          }
         } else {
           toast.error(message || 'Failed to add friend to group')
         }
@@ -98,6 +111,13 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
       }
     })
   }
+
+  // Re-fetch friends list when conversation participants change
+  useEffect(() => {
+    if (open && updatedConversation) {
+      fetchFriendsNotInGroup()
+    }
+  }, [updatedConversation?.participants?.length, open])
 
   // Filter friends based on search query
   const filteredFriends = searchQuery
