@@ -26,8 +26,7 @@ export function ChatPanelHeader({
   onScrollToMessage,
   isSearchVisible,
   onToggleSearch,
-}: ChatPanelHeaderProps) {
-  const [currentUserId, setCurrentUserId] = useState<number>(0)
+}: ChatPanelHeaderProps) {  const [currentUserId, setCurrentUserId] = useState<number>(0)
   const [currentUser, setCurrentUser] = useState<any>(null)
   const { updatedConversation } = useConversationUpdate(conversation)
 
@@ -42,16 +41,41 @@ export function ChatPanelHeader({
     }
 
     getCurrentUser()
-  }, [])
+  }, [])  
+  
   // Use updatedConversation for real-time updates
   const currentConversation = updatedConversation || conversation
 
+  // Handle case when conversation becomes unavailable
+  useEffect(() => {
+    if (!updatedConversation && !conversation) {
+      console.log('ChatPanelHeader: Conversation has become unavailable');
+      // Will be handled by ChatPanel component with redirect
+    }
+  }, [updatedConversation, conversation])
+  
   // Log for debugging purposes
   useEffect(() => {
     if (updatedConversation) {
       console.log('ChatPanelHeader received updated conversation:', updatedConversation)
     }
   }, [updatedConversation])
+
+  // If conversation was deleted/removed, handle gracefully
+  if (!currentConversation) {
+    return (
+      <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>
+        <div className='flex items-center gap-3'>
+          <Avatar className='cursor-pointer hover:opacity-80 transition-opacity'>
+            <AvatarImage src="/profile-default.svg" alt="Conversation" />
+          </Avatar>
+          <div>
+            <p className='font-medium'>Loading...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const displayName = currentConversation?.isGroup
     ? currentConversation.name
@@ -84,8 +108,7 @@ export function ChatPanelHeader({
         <div>
           <p className='font-medium'>{displayName}</p>
         </div>
-      </div>
-      <div className='flex items-center gap-2'>
+      </div>      <div className='flex items-center gap-2'>
         <Button
           variant={isSearchVisible ? 'default' : 'ghost'}
           size='icon'
@@ -95,10 +118,13 @@ export function ChatPanelHeader({
         >
           <Search size={20} />
         </Button>
-        <PinnedMessagesDialog conversationId={conversation.id} />        {currentConversation.isGroup && (
+        {currentConversation?.id && (
+          <PinnedMessagesDialog conversationId={currentConversation.id} />
+        )}
+        {currentConversation?.isGroup && currentConversation?.id && (
           <AddFriendToGroupDialog 
             conversationId={currentConversation.id}
-            conversation={currentConversation} 
+            conversation={currentConversation}
           />
         )}
         <Button variant='ghost' size='icon' className='text-purple-600'>

@@ -60,12 +60,38 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
         
         toast.success('Added to new conversation')
         router.refresh()
-      },
-
-      removedFromConversation: (data: { conversationId: number }) => {
-        console.log('Removed from conversation:', data)
-        setConversations(prev => prev.filter(conv => conv.id !== data.conversationId))
-        router.refresh()
+      },      removedFromConversation: (data: { conversationId: number; removedBy?: number }) => {
+        console.log('Removed from conversation event received:', data);
+        
+        // Immediately filter out the conversation from our state
+        setConversations(prev => {
+          // Log before filtering
+          console.log('Conversations before filtering:', prev.map(c => c.id));
+          
+          const updatedList = prev.filter(conv => conv.id !== data.conversationId);
+          
+          // Log after filtering
+          console.log('Filtered out conversation:', data.conversationId);
+          console.log('Conversations after filtering:', updatedList.map(c => c.id));
+          
+          return updatedList;
+        });
+        
+        // Force global state refresh
+        router.refresh();
+        
+        // Check if the user is currently viewing this conversation
+        const pathname = window.location.pathname;
+        if (pathname.includes(`/chat/${data.conversationId}`)) {
+          // Only show toast if we didn't leave voluntarily (someone removed us)
+          if (data.removedBy !== undefined) {
+            toast.error('You were removed from this group');
+          }
+          
+          // Redirect to chat home
+          console.log('Redirecting away from removed conversation');
+          router.push('/chat');
+        }
       },
 
       userAddedToConversation: (data: { 
