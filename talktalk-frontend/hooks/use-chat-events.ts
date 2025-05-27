@@ -331,7 +331,7 @@ export function useChatEvents({
     
     socket.on('conversation:removed:from', handleRemovedFromConversation)
 
-    // Handle user added to the conversation    
+    // Handle user added to the conversation
     socket.on(
       'conversation:user:added',
       (data: {
@@ -346,12 +346,11 @@ export function useChatEvents({
           // Add the system message to the chat
           if (data.systemMessage) {
             console.log('Adding system message to chat:', data.systemMessage)
-            // Use handlers.newMessage to ensure consistent message handling
-            handlers.newMessage({ systemMessage: data.systemMessage })
+            addMessage(data.systemMessage)
           }
           // The conversation update hook will handle updating the participants UI
         }
-      }    )
+      }    )    
     
     // Cleanup function
     return () => {
