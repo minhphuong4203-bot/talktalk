@@ -9,18 +9,22 @@ class ConversationService {
 
   // Tạo cuộc trò chuyện mới với người dùng khác
 
-  Future<Map<String, dynamic>?> createConversation(int receiveId) async {
+  Future<Map<String, dynamic>?> createConversation(
+    int participantId,
+    String name,
+  ) async {
     final token = await _authService.getAccessToken();
 
     final response = await http.post(
       Uri.parse('$_baseUrl/conversations/new'),
-
       headers: {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json',
       },
-
-      body: jsonEncode({'receiveId': receiveId}),
+      body: jsonEncode({
+        'participantIds': [participantId], // phải là mảng
+        'name': name,
+      }),
     );
 
     print(
@@ -259,6 +263,19 @@ class ConversationService {
       throw Exception(
         error['error']['message'] ?? 'Failed to delete conversation',
       );
+    }
+  }
+
+  Future<void> leaveGroup(int conversationId) async {
+    final token = await _authService.getAccessToken();
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/users/group/leave/$conversationId'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Thoát nhóm thất bại: ${response.body}');
     }
   }
 }
