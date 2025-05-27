@@ -3,6 +3,7 @@ import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:talktalk_app/services/auth_service.dart';
 import 'message.service.dart';
 import 'dart:async';
+import 'dart:convert';
 
 typedef MessageCallback = void Function(Map<String, dynamic> data);
 
@@ -11,18 +12,19 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   static Stream<Map<String, dynamic>> get messageStream =>
       messageStreamController.stream;
-      
-  // Thêm stream controllers cho friend requests
-  static final StreamController<Map<String, dynamic>> _friendRequestStreamController =
+static final StreamController<Map<String, dynamic>> _friendRequestStreamController =
       StreamController<Map<String, dynamic>>.broadcast();
   static Stream<Map<String, dynamic>> get friendRequestStream =>
       _friendRequestStreamController.stream;
-      
-  static final StreamController<Map<String, dynamic>> _friendAcceptedStreamController =
+static final StreamController<Map<String, dynamic>> _friendAcceptedStreamController =
       StreamController<Map<String, dynamic>>.broadcast();
   static Stream<Map<String, dynamic>> get friendAcceptedStream =>
       _friendAcceptedStreamController.stream;
-      
+  static final StreamController<Map<String, dynamic>> _conversationCreatedStreamController =
+    StreamController<Map<String, dynamic>>.broadcast();
+  static Stream<Map<String, dynamic>> get conversationCreatedStream =>
+    _conversationCreatedStreamController.stream;
+
   static SocketService? _instance;
   final MessageService _messageService = MessageService();
   late IO.Socket socket;
@@ -40,8 +42,7 @@ class SocketService {
   SocketService._internal(this.token) {
     _initialize();
   }
-
-  // Getter để kiểm tra kết nối
+  
   bool get isConnected => _isConnected;
 
   void _initialize() {
@@ -60,13 +61,11 @@ class SocketService {
       'reconnectionAttempts': 5,
       'extraHeaders': token != null ? {'Authorization': 'Bearer $token'} : {},
     });
-
-    // Thiết lập các listener mặc định
+    
     socket.onConnect((_) {
       print('Socket kết nối thành công: ${socket.id}');
       _isConnected = true;
-
-      // IMPORTANT: Get the current token explicitly and send it for authentication
+      
       if (token != null) {
         socket.emit('authenticate', {
           'token': token,
@@ -80,16 +79,13 @@ class SocketService {
     socket.onConnectError((error) {
       print('Lỗi kết nối socket: $error');
       _isConnected = false;
-    });
-
+      });
     socket.onDisconnect((_) {
       print('Socket ngắt kết nối');
       _isConnected = false;
-    });
-
+      });
     socket.onError((error) => print('Socket gặp lỗi: $error'));
-
-    // Xử lý sự kiện xác thực thành công
+    
     socket.on('authenticated', (data) {
       _authenticatedUserId = data['userId'];
       print('Socket xác thực thành công: $data');
@@ -99,14 +95,13 @@ class SocketService {
     socket.on('auth_error', (data) {
       print('Lỗi xác thực socket: $data');
     });
-    
-    // Thiết lập listeners cho friend requests
+
     _setupFriendRequestListeners();
   }
   
   void _setupFriendRequestListeners() {
     // Nhận lời mời kết bạn
-    socket.on('friend_request_received', (data) {
+    socket.on('friend:request', (data) {
       print('Nhận được lời mời kết bạn: $data');
       if (data is Map<String, dynamic>) {
         _friendRequestStreamController.add(data);
@@ -114,10 +109,18 @@ class SocketService {
     });
     
     // Chấp nhận lời mời kết bạn
-    socket.on('friend_request_accepted', (data) {
+    socket.on('friend:request:accepted', (data) {
       print('Lời mời kết bạn được chấp nhận: $data');
       if (data is Map<String, dynamic>) {
         _friendAcceptedStreamController.add(data);
+      }
+    });
+    
+    // Thêm listener cho sự kiện conversation được tạo
+    socket.on('conversation:created', (data) {
+      print('Có cuộc trò chuyện mới được tạo: $data');
+      if (data is Map<String, dynamic>) {
+        _conversationCreatedStreamController.add(data);
       }
     });
   }
@@ -137,8 +140,7 @@ class SocketService {
         socket.once('authenticated', (data) {
           _authenticatedUserId = data['userId'];
           print('Socket authenticated with userId: $_authenticatedUserId');
-
-          // Thông báo để kiểm tra
+          
           _authService.getCurrentUserId().then((appUserId) {
             if (appUserId != _authenticatedUserId) {
               print(
@@ -153,7 +155,7 @@ class SocketService {
     }
   }
 
-  // Hỗ trợ cho các code đang sử dụng init
+
   Future<void> init() async {
     return connect();
   }
@@ -201,7 +203,7 @@ class SocketService {
         throw Exception('Không thể gửi tin nhắn cho chính mình');
       }
 
-      // Lưu thông tin tin nhắn để kiểm tra sau
+
       final _lastSentMessage = {
         'senderId': currentUserId,
         'receiverId': receiverId,
@@ -365,5 +367,23 @@ class SocketService {
   void rejectFriendRequest(int requestId) {
     print('Từ chối lời mời kết bạn $requestId');
     socket.emit('reject_friend_request', {'requestId': requestId});
+  }
+
+  // Thêm callback cho sự kiện conversation được tạo
+  void onConversationCreated(MessageCallback callback) {
+    socket.on('conversation:created', (data) {
+      print('Conversation created event: $data');
+      try {
+        Map<String, dynamic> conversationData;
+        if (data is Map) {
+          conversationData = Map<String, dynamic>.from(data);
+        } else {
+          conversationData = jsonDecode(data.toString());
+        }
+        callback(conversationData);
+      } catch (e) {
+        print('Error parsing conversation created data: $e');
+      }
+    });
   }
 }

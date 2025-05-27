@@ -76,6 +76,25 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
       _socketService.socket.on('friend:request', _friendRequestHandler as dynamic Function(dynamic));
       _socketService.socket.on('friend:request:accepted', _friendAcceptedHandler as dynamic Function(dynamic));
       
+      // Lắng nghe sự kiện conversation được tạo
+      _socketService.onConversationCreated((data) {
+        if (mounted) {
+          print('AddFriendScreen: Conversation mới được tạo: $data');
+          final participantIds = data['participants'] ?? [];
+          
+          if (currentUserId != null && participantIds.contains(currentUserId) && searchResult != null) {
+            final otherParticipants = participantIds.where((id) => id != currentUserId).toList();
+            
+            // Nếu conversation này liên quan đến người đang tìm kiếm
+            if (otherParticipants.contains(searchResult!['id'])) {
+              setState(() {
+                relationshipStatus = 'accepted'; // Cập nhật trạng thái UI
+              });
+            }
+          }
+        }
+      });
+      
       print('Socket initialized for AddFriendScreen');
     } catch (e) {
       print('Error initializing socket: $e');

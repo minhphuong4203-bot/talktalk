@@ -99,17 +99,49 @@ class _FriendRequestDialogState extends State<FriendRequestDialog> {
       // Chấp nhận lời mời kết bạn
       await _userService.changeFriendStatus(requestId, 'ACCEPTED');
       
-      // Thông báo qua socket
-      _socketService.acceptFriendRequest(requestId);
+      // Thông báo qua socket với đầy đủ thông tin
+      final currentUserId = await _authService.getCurrentUserId();
+      final currentUser = await _authService.getCurrentUserInfo(); // Lấy thông tin người dùng hiện tại
       
-      // Tạo cuộc trò chuyện mới
-      final newConversation = await _conversationService.createConversation(senderId, sender['name']);
+      _socketService.socket.emit('friend:request:accepted', {
+        'requestId': requestId,
+        'status': 'ACCEPTED',
+        'senderId': senderId,
+        'receiverId': currentUserId,
+        // Thêm thông tin chi tiết về người chấp nhận
+        'acceptedBy': {
+          'id': currentUserId,
+          'name': currentUser?['name'] ?? 'Unknown User',
+        }
+      });
+      
+      // Tạo cuộc trò chuyện mới - QUAN TRỌNG: truyền tên của người gửi lời mời (sender) chứ không phải người chấp nhận
+      final newConversation = await _conversationService.createConversation(
+        senderId, 
+        sender['name'] ?? 'Unknown User' // Sử dụng tên của sender, không phải người hiện tại
+      );
+      
+      // Phát sự kiện socket để thông báo conversation mới được tạo
+      if (newConversation != null) {
+        _socketService.socket.emit('conversation:created', {
+          'conversationId': newConversation['id'],
+          'participants': [currentUserId, senderId],
+          'isGroup': false,
+          'createdByAcceptingFriend': true,
+          'name': sender['name'] ?? 'Unknown User', // Sử dụng tên của sender
+          'creator': {
+            'id': currentUserId,
+            'name': currentUser?['name'] ?? 'Unknown User'
+          }
+        });
+      }
 
       if (!context.mounted) return;
       showSnackBar(context, 'Đã chấp nhận kết bạn');
       
       setState(() {
         _requests.removeWhere((r) => r['id'] == requestId);
+        _processingRequestIds.remove(requestId);
       });
       
       // Nếu đây là lời mời cuối cùng, đóng dialog
@@ -132,11 +164,8 @@ class _FriendRequestDialogState extends State<FriendRequestDialog> {
     } catch (e) {
       print('Lỗi khi chấp nhận lời mời: $e');
       if (mounted) {
-        showSnackBar(context, 'Không thể chấp nhận lời mời: $e', isError: true);
-      }
-    } finally {
-      if (mounted) {
         setState(() => _processingRequestIds.remove(requestId));
+        showSnackBar(context, 'Không thể chấp nhận lời mời: $e', isError: true);
       }
     }
   }

@@ -1,12 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import '../services/user.service.dart'; // Dịch vụ UserService của bạn
-// import 'chat_screen.dart';
-import '../models/user.model.dart'; // Model của bạn (UserModel)
+import '../services/user.service.dart';
+import '../models/user.model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talktalk_app/screens/chat/chat.screen.dart';
-import 'package:talktalk_app/screens/chat/chatgroup.screen.dart'; // This contains the CreateGroupScreen class
+import 'package:talktalk_app/screens/chat/chatgroup.screen.dart';
 import 'package:talktalk_app/services/auth_service.dart';
 import 'package:talktalk_app/services/conversatoin.service.dart';
 import 'package:talktalk_app/services/socket.service.dart';
@@ -34,6 +34,8 @@ class ConversationsScreenState extends State<ConversationsScreen>
   bool _isSearching = false;
   List<dynamic> _filteredConversations = [];
   StreamSubscription? _messageSubscription;
+  StreamSubscription? _friendAcceptedSubscription;
+  StreamSubscription? _conversationCreatedSubscription;
   final RouteObserver<PageRoute> _routeObserver = RouteObserver();
   @override
   void initState() {
@@ -48,6 +50,14 @@ class ConversationsScreenState extends State<ConversationsScreen>
       if (mounted) {
         print('ConversationScreen: Stream nhận được sự kiện tin nhắn mới');
         _fetchConversations();
+      }
+    });
+
+    // Thêm lắng nghe cho conversation mới được tạo
+    _conversationCreatedSubscription = SocketService.conversationCreatedStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện conversation mới: $data');
+        _handleNewConversation(data);
       }
     });
   }
@@ -66,6 +76,35 @@ class ConversationsScreenState extends State<ConversationsScreen>
 
   // Lấy thông tin người dùng và danh sách cuộc trò chuyện
 
+  Future<void> _handleNewConversation(Map<String, dynamic> data) async {
+    print('Handling new conversation: $data');
+
+    try {
+      final currentUserId = await _authService.getCurrentUserId();
+
+      // Kiểm tra xem người dùng hiện tại có nằm trong danh sách người tham gia không
+      final List<dynamic> participants = data['participants'] ?? [];
+      if (participants.contains(currentUserId)) {
+        // Kiểm tra xem conversation này đã tồn tại chưa
+        bool conversationExists = _conversations.any((conv) => conv['id'] == data['conversationId']);
+
+        if (!conversationExists) {
+          // Nếu là conversation mới được tạo do chấp nhận lời mời kết bạn, làm mới danh sách
+          await _fetchConversations();
+
+          // Hiển thị thông báo
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Có cuộc trò chuyện mới được tạo'))
+            );
+          }
+        }
+      }
+    } catch (e) {
+      print('Lỗi xử lý conversation mới: $e');
+    }
+  }
+
   void _initializeSocket() async {
     final token = await _authService.getAccessToken();
     _socketService = SocketService(token: token);
@@ -81,6 +120,38 @@ class ConversationsScreenState extends State<ConversationsScreen>
       if (!mounted) return;
       print('ConversationScreen: Tin nhắn gửi thành công, cập nhật danh sách');
       _fetchConversations();
+    });
+
+    // Thêm xử lý sự kiện conversation mới được tạo
+    _socketService.onConversationCreated((data) {
+      if (!mounted) return;
+      print('ConversationScreen: Có conversation mới được tạo, xử lý...');
+      _handleNewConversation(data);
+    });
+
+    // Lắng nghe sự kiện khi lời mời kết bạn được chấp nhận
+    _socketService.socket.on('friend:request:accepted', (data) async {
+      print('ConversationScreen: Lời mời kết bạn được chấp nhận: $data');
+
+      try {
+        Map<String, dynamic> acceptedData;
+        if (data is Map) {
+          acceptedData = Map<String, dynamic>.from(data);
+        } else {
+          acceptedData = jsonDecode(data.toString());
+        }
+
+        final currentUserId = await _authService.getCurrentUserId();
+        // Nếu người dùng hiện tại là người gửi lời mời kết bán
+        if (currentUserId == acceptedData['senderId']) {
+          // Chờ một chút để đảm bảo backend đã tạo conversation
+          await Future.delayed(Duration(milliseconds: 500));
+          // Sau đó tải lại danh sách conversation
+          _fetchConversations();
+        }
+      } catch (e) {
+        print('Lỗi xử lý sự kiện chấp nhận kết bạn: $e');
+      }
     });
   }
 
@@ -180,6 +251,7 @@ class ConversationsScreenState extends State<ConversationsScreen>
     _searchController.dispose();
     _socketService.disconnect();
     _messageSubscription?.cancel();
+    _conversationCreatedSubscription?.cancel(); // Hủy đăng ký
     super.dispose();
   }
 
