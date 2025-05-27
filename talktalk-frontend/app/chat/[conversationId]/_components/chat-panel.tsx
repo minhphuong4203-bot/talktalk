@@ -4,6 +4,7 @@ import { ChatPanelContent, ChatPanelContentRef } from '@/app/chat/[conversationI
 import { ChatPanelHeader } from '@/app/chat/[conversationId]/_components/chat-panel-header'
 import { MessageForm } from '@/app/chat/[conversationId]/_components/message-form'
 import { SearchMessages } from '@/app/chat/[conversationId]/_components/search-messages'
+import { AuthSync } from '@/components/common/auth-sync'
 import { useChatEvents } from '@/hooks/use-chat-events'
 import { useSendMessage } from '@/hooks/use-send-message'
 import { useSocket } from '@/hooks/use-socket'
@@ -43,6 +44,16 @@ export function ChatPanel({
   
   // Get reply store functions
   const { replyTo, clearReplyTo } = useReplyStore()
+    // Handle case where conversation is undefined or removed
+  useEffect(() => {
+    if (!conversation) {
+      console.log('Conversation not found or removed, redirecting to chat home');
+      // Using client-side navigation (window.location) to ensure immediate redirect
+      setTimeout(() => {
+        window.location.href = '/chat';
+      }, 100); // Small delay to ensure proper cleanup
+    }
+  }, [conversation])
 
   // Set the access token in the store when component mounts or token changes
   useEffect(() => {
@@ -186,6 +197,7 @@ export function ChatPanel({
 
   return (
     <div className='flex flex-col h-screen'>
+      <AuthSync />
       <ChatPanelHeader
         conversation={conversation}
         otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}

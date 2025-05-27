@@ -3,7 +3,6 @@
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, formatMessageTime } from '@/lib/utils'
-import { useReplyStore } from '@/stores/replyStore'
 import { Message, MessageType, User } from '@/types'
 import { ForwardIcon, LogOut, Pin } from 'lucide-react'
 import { ForwardMessageDialog } from './forward-message-dialog'
@@ -12,6 +11,7 @@ import { MessageActionsMenu } from './message-actions-menu'
 import { ReplyButton } from './reply-button'
 import { useRef, forwardRef, useImperativeHandle } from 'react'
 import { MessageReactionButtons } from '@/components/chat/message-reaction-buttons'
+import { TypingIndicator } from './typing-indicator'
 
 interface ChatPanelContentProps {
   messages: Message[]
@@ -26,7 +26,6 @@ export interface ChatPanelContentRef {
 
 export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContentProps>(
   function ChatPanelContent({ messages, isTyping, user, conversationId }, ref) {
-    const { replyTo } = useReplyStore()
     const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
     const scrollAreaRef = useRef<HTMLDivElement>(null)
 
@@ -302,26 +301,7 @@ export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContent
               )
             })}
 
-            {isTyping && (
-              <div className='flex justify-start'>
-                <div className='self-start bg-gray-100 dark:bg-gray-700 rounded-lg p-3 max-w-[70%]'>
-                  <div className='flex gap-1'>
-                    <div
-                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
-                      style={{ animationDelay: '0ms' }}
-                    ></div>
-                    <div
-                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
-                      style={{ animationDelay: '150ms' }}
-                    ></div>
-                    <div
-                      className='w-2 h-2 rounded-full bg-gray-400 animate-bounce'
-                      style={{ animationDelay: '300ms' }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            )}
+            <TypingIndicator isTyping={isTyping} />
           </div>
         )}
       </ScrollArea>

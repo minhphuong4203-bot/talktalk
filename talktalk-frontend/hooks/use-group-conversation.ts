@@ -5,18 +5,24 @@ import { toast } from 'sonner'
 export const useGroupConversation = () => {
   const { socket, isConnected } = useSocket()
   const router = useRouter()
-
-  const leaveGroup = async (conversationId: number) => {
+    const leaveGroup = async (conversationId: number) => {
     if (!socket || !isConnected) return false
 
     try {
-      // Emit the leave event with isActualLeave flag set to true
-      socket.emit('conversation:leave', { conversationId, isActualLeave: true })
-
-      // Navigate back to chat list
-      router.push('/chat')
-      router.refresh()
-
+      // This hook function now focuses only on ensuring the conversation is properly
+      // removed from the client-side conversation list as an additional safety measure
+      
+      // First, make sure the conversation is removed from the list
+      socket.emit('conversation:removed:from', { 
+        conversationId,
+        removedBy: undefined // undefined means voluntary leave
+      })
+      
+      // Double-check after a delay to make sure it's really gone
+      setTimeout(() => {
+        socket?.emit('conversation:removed:from', { conversationId })
+      }, 1000)
+      
       return true
     } catch (error) {
       console.error('Error leaving group:', error)
