@@ -831,8 +831,8 @@ export const setupSocketHandlers = (io: Server) => {
             type: MessageType.SYSTEM,
           },
           include: {
-            sender: { select: { id: true, name: true, avatar: true } }
-          }
+            sender: { select: { id: true, name: true, avatar: true } },
+          },
         })
 
         // If the owner is leaving, transfer ownership to another participant if any remain
@@ -896,7 +896,7 @@ export const setupSocketHandlers = (io: Server) => {
 
         // Notify all participants in the conversation room about the removal
         const roomName = `conversation_${conversationId}`
-        
+
         // Include updated conversation participants in the response
         const updatedConversation = await db.conversation.findFirst({
           where: { id: conversationId },
@@ -910,22 +910,22 @@ export const setupSocketHandlers = (io: Server) => {
             },
           },
         })
-        
+
         io.in(roomName).emit('conversation:user:removed', {
           conversationId,
           removedUserId: userIdToRemove,
           removedBy: userId,
           systemMessage,
-          conversation: updatedConversation
+          conversation: updatedConversation,
         })
 
         // Notify the removed user that they've been removed
         if (userId !== userIdToRemove) {
           io.to(`user_${userIdToRemove}`).emit('conversation:removed:from', {
             conversationId,
-            removedBy: userId
+            removedBy: userId,
           })
-          
+
           // Make the removed user leave the room
           const removedUserSockets = await io.in(`user_${userIdToRemove}`).fetchSockets()
           for (const socket of removedUserSockets) {
@@ -943,7 +943,7 @@ export const setupSocketHandlers = (io: Server) => {
         socket.emit('error', { message: 'Failed to remove user from conversation' })
       }
     })
-    
+
     // Mark messages as read
     socket.on('message:read', async ({ conversationId }) => {
       try {

@@ -68,6 +68,14 @@ export type Message = {
   likeCount?: number
   reactions?: MessageReactions
   userReactions?: ReactionType[]
+  isPinned?: boolean
+  pinnedAt?: string
+  pinnedBy?: number
+  pinnedByUser?: {
+    id: number
+    name: string
+    avatar: string
+  }
 }
 
 export type MessagesResponse = {
@@ -92,5 +100,21 @@ export type MessageResponse = {
 export type AttachmentResponse = {
   success: boolean
   data: MessageAttachmentType[]
+  message?: string
+}
+
+export type SearchMessagesResponse = {
+  success: boolean
+  data: {
+    messages: Message[]
+    pagination: {
+      page: number
+      limit: number
+      hasMore: boolean
+      totalCount: number
+      totalPages: number
+    }
+    searchQuery: string
+  }
   message?: string
 }

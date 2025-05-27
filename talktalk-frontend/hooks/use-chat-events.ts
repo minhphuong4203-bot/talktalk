@@ -218,6 +218,52 @@ export function useChatEvents({
           setMessages(prev => prev.filter(message => message.id !== data.messageId))
         }
       },
+
+       // Handle message pinning
+      messagePinned: (data: { 
+        messageId: number; 
+        conversationId: number; 
+        pinnedBy: number;
+        pinnedAt: string;
+        pinnedByUser?: { id: number; username: string; avatar?: string; }
+      }) => {
+        if (data.conversationId === conversationId) {
+          setMessages(prev =>
+            prev.map(message =>
+              message.id === data.messageId 
+                ? { 
+                    ...message, 
+                    isPinned: true,
+                    pinnedAt: data.pinnedAt,
+                    pinnedBy: data.pinnedBy,
+                    pinnedByUser: data.pinnedByUser ? {
+                      id: data.pinnedByUser.id,
+                      name: data.pinnedByUser.username,
+                      avatar: data.pinnedByUser.avatar || ''
+                    } : undefined
+                  }
+                : message
+            )
+          )
+        }
+      },      // Handle message unpinning
+      messageUnpinned: (data: { messageId: number; conversationId: number }) => {
+        if (data.conversationId === conversationId) {
+          setMessages(prev =>
+            prev.map(message =>
+              message.id === data.messageId 
+                ? { 
+                    ...message, 
+                    isPinned: false,
+                    pinnedAt: undefined,
+                    pinnedBy: undefined,
+                    pinnedByUser: undefined
+                  }
+                : message
+            )
+          )
+        }
+      }
     }    // Register all event handlers
     socket.on('message:receive', handlers.newMessage)
     socket.on('typing:update', handlers.userTyping)
@@ -227,6 +273,8 @@ export function useChatEvents({
     socket.on('message:delete', handlers.messageDeleted)
     socket.on('message:delete:for:sender', handlers.messageDeletedForUser)
     socket.on('message:delete:for:receiver', handlers.messageDeletedForUser)
+    socket.on('message:pin', handlers.messagePinned);
+    socket.on('message:unpin', handlers.messageUnpinned);
     
     // System message handlers - these events now include systemMessage in their payload
     socket.on('conversation:user:added', (data: any) => {
@@ -315,7 +363,8 @@ export function useChatEvents({
       socket.off('message:delete:for:sender', handlers.messageDeletedForUser)
       socket.off('message:delete:for:receiver', handlers.messageDeletedForUser)
       socket.off('message:forward:success')
-      
+      socket.off('message:pin', handlers.messagePinned);
+      socket.off('message:unpin', handlers.messageUnpinned);
       // Clean up conversation and system message events
       socket.off('conversation:user:added', handlers.systemMessage)
       socket.off('conversation:user:removed', handlers.systemMessage)
