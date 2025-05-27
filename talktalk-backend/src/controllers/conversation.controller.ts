@@ -366,19 +366,14 @@ export const addUserToGroup = async (req: CustomRequest, res: Response) => {
 
     if (!currentUser) {
       return sendBadRequestResponse(res, 'Current user information not found')
+    }    // Check if the user is already a participant
+    const isAlreadyParticipant = conversation.participants.some(
+      (participant: ConversationParticipant) => participant.userId === userIdToAdd
+    )
+
+    if (isAlreadyParticipant) {
+      return sendBadRequestResponse(res, 'User is already a participant in this conversation')
     }
-
-    // Check if the user is already a participant
-    // const isAlreadyParticipant = conversation.participants.some(
-    //   (participant: ConversationParticipant) => participant.userId === userIdToAdd
-    // )
-
-    // if (isAlreadyParticipant) {
-    //   return sendBadRequestResponse(res, 'User is already a participant in this conversation')
-    // }
-    // if (isAlreadyParticipant) {
-    //   return sendBadRequestResponse(res, 'User is already a participant in this conversation')
-    // }
 
     // Add the user to the conversation
     const newParticipant = await db.conversationParticipant.create({

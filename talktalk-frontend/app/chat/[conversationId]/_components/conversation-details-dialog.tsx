@@ -36,11 +36,10 @@ interface ConversationDetailsDialogProps {
 }
 
 export function ConversationDetailsDialog({ conversation, currentUserId }: ConversationDetailsDialogProps) {
-  const router = useRouter()
+  const router = useRouter()  
   const { socket, isConnected } = useSocket()
   const { updatedConversation } = useConversationUpdate(conversation)
   const { removeUserFromGroup: socketRemoveUser } = useGroupConversation()
-  const { removeUserFromGroup } = useGroupConversation()
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -49,15 +48,26 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [avatarPreview, setAvatarPreview] = useState('')
   const [changingRole, setChangingRole] = useState(false)
   const [isPending, startTransition] = useTransition()
-    // Use updatedConversation for real-time updates
+
+  // Use updatedConversation for real-time updates
   const currentConversation = updatedConversation || conversation
   
-  // Log for debugging purposes
+  // Log for debugging purposes and trigger UI refresh on conversation updates
   useEffect(() => {
     if (updatedConversation) {
       console.log('ConversationDetailsDialog received updated conversation:', updatedConversation);
+      
+      // Update name input when conversation name changes
+      if (updatedConversation.name !== nameInput) {
+        setNameInput(updatedConversation.name || '');
+      }
+      
+      // Update avatar preview when conversation avatar changes
+      if (updatedConversation.avatar && updatedConversation.avatar !== avatarPreview) {
+        setAvatarPreview(updatedConversation.avatar);
+      }
     }
-  }, [updatedConversation])
+  }, [updatedConversation, nameInput, avatarPreview])
   
   // Determine if it's a group chat or individual chat
   const isGroupChat = currentConversation?.isGroup || false
@@ -158,22 +168,20 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
       toast.success(`User role changed to ${newRole.toLowerCase()}`)
       // Refresh to update the UI
       router.refresh()
+      router.push('/chat');
     } catch (error) {
       console.error('Error changing user role:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to change user role')
     } finally {
       setChangingRole(false)
     }
-  }  // Function to handle removing a user from the group
+  }  // Function to handle removing a user from the group  
   const handleRemoveUser = (targetUserId: number, userName: string) => {
     if (window.confirm(`Are you sure you want to remove ${userName} from this group?`)) {
       startTransition(async () => {
         try {
-          // First, emit the socket event for real-time updates using our hook
+          // Use only the socket event for real-time updates and persistence
           await socketRemoveUser(conversation.id, targetUserId)
-          
-          // Then call the server action to ensure it persists in the database
-          await removeUserFromGroup(conversation.id, targetUserId)
           toast.success(`${userName} removed from the group`)
           router.refresh()
         } catch (error) {

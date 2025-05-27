@@ -609,12 +609,10 @@ export const setupSocketHandlers = (io: Server) => {
         if (!requestingUserParticipant) {
           socket.emit('error', { message: 'You are not a participant in this conversation' })
           return
-        }
-    
-        // Check if the user to add exists
+        }        // Check if the user to add exists
         const userToAdd = await db.user.findUnique({
           where: { id: userIdToAdd },
-          select: { id: true, name: true, avatar: true },
+          select: { id: true, name: true, avatar: true, phoneNumber: true },
         })
 
         if (!userToAdd) {

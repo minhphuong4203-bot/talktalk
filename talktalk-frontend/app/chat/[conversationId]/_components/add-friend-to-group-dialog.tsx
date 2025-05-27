@@ -7,7 +7,8 @@ import { User } from '@/types'
 import { getMyFriends } from '@/actions/user/friend'
 import { addUserToGroup as addUserAction, getConversationById } from '@/actions/conversation'
 import { useGroupConversation } from '@/hooks/use-group-conversation'
-import { useConversationUpdate } from '@/hooks/use-conversation-update'
+// Removing unused import
+// import { useConversationUpdate } from '@/hooks/use-conversation-update'
 
 import {
   Dialog,
@@ -77,23 +78,18 @@ export function AddFriendToGroupDialog({ conversationId }: AddFriendToGroupDialo
     } finally {
       setIsLoading(false)
     }
-  }
+  }  
   const handleAddToGroup = async (friendId: number) => {
     startTransition(async () => {
       try {
-        // First emit the socket event for real-time updates
+        // Use only the socket event for real-time updates and persistence
+        // This prevents duplicate requests and race conditions
         await addUserToGroup(conversationId, friendId)
         
-        // Then call the server action to ensure it persists in the database
-        const { success, message } = await addUserAction(conversationId, friendId)
+        toast.success('Friend added to group successfully!')
         
-        if (success) {
-          toast.success('Friend added to group successfully!')
-          // No need to refresh the page - the conversation update hook will handle this
-          setOpen(false)
-        } else {
-          toast.error(message || 'Failed to add friend to group')
-        }
+        // Close the dialog
+        setOpen(false)
       } catch (error) {
         console.error('Error adding friend to group:', error)
         toast.error('Failed to add friend to group')

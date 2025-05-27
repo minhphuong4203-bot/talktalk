@@ -277,6 +277,7 @@ export function useChatEvents({
     socket.on('message:unpin', handlers.messageUnpinned);
     
     // System message handlers - these events now include systemMessage in their payload
+    
     socket.on('conversation:user:added', (data: any) => {
       console.log('User added to conversation, handling system message:', data)
       if (data.systemMessage) {
@@ -330,7 +331,7 @@ export function useChatEvents({
     
     socket.on('conversation:removed:from', handleRemovedFromConversation)
 
-    // Handle user added to the conversation
+    // Handle user added to the conversation    
     socket.on(
       'conversation:user:added',
       (data: {
@@ -345,11 +346,12 @@ export function useChatEvents({
           // Add the system message to the chat
           if (data.systemMessage) {
             console.log('Adding system message to chat:', data.systemMessage)
-            addMessage(data.systemMessage)
+            // Use handlers.newMessage to ensure consistent message handling
+            handlers.newMessage({ systemMessage: data.systemMessage })
           }
           // The conversation update hook will handle updating the participants UI
         }
-      }    )    
+      }    )
     
     // Cleanup function
     return () => {

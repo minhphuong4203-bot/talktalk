@@ -18,7 +18,7 @@ export function useConversationUpdate(conversation: Conversation | null) {
 
   useEffect(() => {
     setUpdatedConversation(conversation)
-  }, [conversation])
+  }, [conversation])  
   useEffect(() => {
     if (!socket || !conversation) return
 
@@ -43,7 +43,9 @@ export function useConversationUpdate(conversation: Conversation | null) {
           return updated
         })
       }
-    }    // Handle user removed from conversation
+    }
+
+    // Handle user removed from conversation
     const handleUserRemovedFromConversation = (data: {
       conversationId: number
       removedUserId: number
@@ -54,7 +56,11 @@ export function useConversationUpdate(conversation: Conversation | null) {
 
       if (data.conversationId === conversation.id && data.conversation) {
         console.log('Updating participants list after user removal')
-        setUpdatedConversation(data.conversation)
+        const updatedConv = {
+          ...data.conversation,
+          participants: data.conversation.participants || []
+        }
+        setUpdatedConversation(updatedConv)
       }
     }
     
@@ -69,19 +75,41 @@ export function useConversationUpdate(conversation: Conversation | null) {
       
       if (data.conversationId === conversation.id && data.conversation) {
         console.log('Updating participants list after user addition')
-        setUpdatedConversation(data.conversation)
+        const updatedConv = {
+          ...data.conversation,
+          participants: data.conversation.participants || []
+        }
+        setUpdatedConversation(updatedConv)
       }
     }
 
-    // Listen for conversation detail updates
+    // Handle user added success
+    const handleUserAddedSuccess = (data: {
+      conversationId: number
+      addedUserId: number
+      conversation: Conversation
+    }) => {
+      console.log('Received conversation:add:user:success', data)
+      
+      if (data.conversationId === conversation.id && data.conversation) {
+        console.log('Updating participants list after successful user addition')
+        const updatedConv = {
+          ...data.conversation,
+          participants: data.conversation.participants || []
+        }
+        setUpdatedConversation(updatedConv)
+      }
+    }    // Listen for conversation detail updates
     socket.on('conversation:info:update', handleConversationUpdate)
     socket.on('conversation:user:removed', handleUserRemovedFromConversation)
     socket.on('conversation:user:added', handleUserAddedToConversation)
+    socket.on('conversation:add:user:success', handleUserAddedSuccess)
 
     return () => {
       socket.off('conversation:info:update', handleConversationUpdate)
       socket.off('conversation:user:removed', handleUserRemovedFromConversation)
       socket.off('conversation:user:added', handleUserAddedToConversation)
+      socket.off('conversation:add:user:success', handleUserAddedSuccess)
     }
   }, [socket, conversation]) // Removed isConnected dependency to avoid unnecessary re-registrations
 
