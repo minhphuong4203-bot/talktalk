@@ -8,6 +8,7 @@ import 'package:mime/mime.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'auth_service.dart';
 import '../models/message.model.dart';
+import 'package:talktalk_app/services/socket.service.dart';
 
 class MessageService {
   final AuthService _authService = AuthService();
@@ -162,52 +163,61 @@ class MessageService {
     }
   }
 
+  // Cập nhật phương thức sendMessage để tích hợp với socket
   Future<Map<String, dynamic>?> sendMessage({
     required int receiverId,
     required String content,
     required int conversationId,
-    int? senderId,
+    int? senderId, // Add optional senderId parameter
   }) async {
     try {
       final token = await _authService.getAccessToken();
-      final currentUserId = senderId ?? await _authService.getCurrentUserId();
-      final url = '$_baseUrl/messages/send';
-
-      if (token == null) return null;
-
-      print('Sending message to API: $url');
-      print('- From: $currentUserId');
-      print('- To: $receiverId');
-      print('- In conversation: $conversationId');
-      print('- Content: $content');
-
+      final url = '$_baseUrl/messages';
+      
       final response = await http.post(
         Uri.parse(url),
         headers: {
-          'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
         },
-        body: json.encode({
-          'senderId': currentUserId,
+        body: jsonEncode({
           'receiverId': receiverId,
           'content': content,
           'conversationId': conversationId,
+          if (senderId != null) 'senderId': senderId, // Add senderId conditionally
         }),
       );
+      
+      if (response.statusCode == 201) {
+        final Map<String, dynamic> sentMessage = jsonDecode(response.body);
 
-      print('API response status: ${response.statusCode}');
+        // Phát sự kiện global qua socket nếu có thể
+        try {
+          if (SocketService.instance != null &&
+              SocketService.instance.isConnected) {
+            // Tạo một bản sao của dữ liệu tin nhắn để phát qua socket
+            final socketMsgData = Map<String, dynamic>.from(sentMessage);
 
-      if (response.statusCode == 200) {
-        final responseData = json.decode(response.body);
-        print('Send message success: ${responseData['success']}');
-        return responseData['data'];
+            // Thêm các trường cần thiết nếu thiếu
+            if (socketMsgData['conversationId'] == null) {
+              socketMsgData['conversationId'] = conversationId;
+            }
+
+            // Phát sự kiện global:message:new
+            SocketService.instance.broadcastNewMessage(socketMsgData);
+          }
+        } catch (e) {
+          print('Lỗi khi phát sự kiện socket sau khi gửi tin nhắn: $e');
+        }
+
+        return sentMessage;
       } else {
-        print('Error response: ${response.body}');
-        throw Exception('Không thể gửi tin nhắn: ${response.statusCode}');
+        print('Error sending message: ${response.statusCode} - ${response.body}');
+        return null;
       }
     } catch (e) {
-      print('Exception sending message: $e');
-      throw e;
+      print('Exception when sending message: $e');
+      return null;
     }
   }
 

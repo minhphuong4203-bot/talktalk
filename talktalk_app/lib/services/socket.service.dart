@@ -39,7 +39,11 @@ class SocketService {
   bool get isConnected => _isConnected;
   int? get authenticatedUserId => _authenticatedUserId;
 
+  static SocketService? _instance;
+  static SocketService get instance => _instance!;
+
   SocketService({this.token}) {
+    _instance = this;
     _initialize();
   }
 
@@ -51,15 +55,29 @@ class SocketService {
 
     print('Initializing socket connection to $socketUrl');
 
+    // Thêm tham số logging khi khởi tạo socket
     socket = IO.io(socketUrl, {
       'transports': ['websocket'],
       'autoConnect': false,
       'reconnection': true,
       'reconnectionDelay': 1000,
-      'reconnectionAttempts': 10,  // Tăng số lần thử kết nối lại
+      'reconnectionDelayMax': 5000,
+      'reconnectionAttempts': 10,
+      'timeout': 20000,
+      'forceNew': true,   // Đảm bảo luôn tạo kết nối mới
+      'multiplex': false, // Tránh chia sẻ kết nối với các instance khác
       'extraHeaders': token != null ? {'Authorization': 'Bearer $token'} : {},
     });
-    
+
+    // Bật log chi tiết
+    socket.on('connecting', (_) => print('Socket đang kết nối...'));
+    socket.on('reconnect_failed', (_) => print('Socket không thể kết nối lại sau nhiều lần thử'));
+    socket.on('reconnect_attempt', (attempt) => print('Socket đang thử kết nối lại lần $attempt'));
+
+    // Thêm sự kiện gỡ lỗi
+    socket.on('error', (error) => print('Socket error: $error'));
+    socket.on('exception', (exception) => print('Socket exception: $exception'));
+
     _setupSocketListeners();
   }
 
@@ -261,18 +279,50 @@ class SocketService {
   }
 
   // Connect to socket server
-  Future<void> connect() async {
+  Future<bool> connect() async {
     if (!socket.connected) {
       try {
+        print('Đang kết nối socket...');
         socket.connect();
-        await Future.delayed(const Duration(milliseconds: 500));
-        print('Socket connected: ${socket.connected}');
-        return;
+        
+        // Đợi kết nối với timeout
+        final completer = Completer<bool>();
+        
+        // Lắng nghe sự kiện kết nối thành công
+        socket.once('connect', (_) {
+          print('Socket kết nối thành công với ID: ${socket.id}');
+          _isConnected = true;
+          
+          // Xác thực ngay sau khi kết nối
+          if (token != null && token!.isNotEmpty) {
+            socket.emit('authenticate', {'token': token});
+            print('Đã gửi token xác thực đến server');
+          }
+          
+          if (!completer.isCompleted) completer.complete(true);
+        });
+        
+        // Lắng nghe sự kiện lỗi kết nối
+        socket.once('connect_error', (error) {
+          print('Lỗi kết nối socket: $error');
+          if (!completer.isCompleted) completer.complete(false);
+        });
+        
+        // Đặt timeout
+        Timer(Duration(seconds: 10), () {
+          if (!completer.isCompleted) {
+            print('Kết nối socket timeout sau 10 giây');
+            completer.complete(false);
+          }
+        });
+        
+        return await completer.future;
       } catch (e) {
-        print('Socket connection error: $e');
-        rethrow;
+        print('Lỗi không xác định khi kết nối socket: $e');
+        return false;
       }
     }
+    return true;
   }
 
   // Disconnect from socket server
@@ -284,23 +334,41 @@ class SocketService {
   }
 
   // Methods for message-related socket events
-  void sendMessage({
+  Future<void> sendMessage({
     required int receiverId,
     required String content,
     required int conversationId,
   }) async {
+    // Đảm bảo kết nối
     await ensureConnection();
     
     if (socket.connected) {
       print('Gửi tin nhắn qua socket: receiverId=$receiverId, content=$content, conversationId=$conversationId');
       
-      socket.emit('message:send', {
-        'receiverId': receiverId,
-        'content': content,
-        'conversationId': conversationId,
-      });
+      try {
+        // Đầu tiên gửi qua socket để nhanh hơn
+        socket.emit('message:send', {
+          'receiverId': receiverId,
+          'content': content,
+          'conversationId': conversationId,
+        });
+        
+        // Đồng thời gửi thêm sự kiện conversation:updated để cập nhật danh sách cuộc trò chuyện
+        socket.emit('conversation:updated', {
+          'conversationId': conversationId,
+          'lastMessage': {
+            'content': content,
+            'senderId': _authenticatedUserId,
+            'createdAt': DateTime.now().toIso8601String()
+          }
+        });
+        
+        print('Đã gửi tin nhắn qua socket thành công');
+      } catch (e) {
+        print('Lỗi khi gửi tin nhắn qua socket: $e');
+      }
     } else {
-      print('CẢNH BÁO: Không thể gửi tin nhắn vì socket không kết nối!');
+      print('CẢNH BÁO: Socket không kết nối, chỉ gửi qua API!');
     }
   }
   
@@ -604,5 +672,32 @@ class SocketService {
     
     print('Phát sự kiện $eventName: $data');
     socket.emit(eventName, data);
+  }
+
+  // Thêm phương thức để đảm bảo luôn có một kết nối socket
+  Future<void> keepAlive() async {
+    if (!socket.connected) {
+      await connect();
+      return;
+    }
+
+    // Ping để giữ kết nối
+    socket.emit('ping', {'timestamp': DateTime.now().millisecondsSinceEpoch});
+    print('Đã gửi ping để giữ kết nối socket');
+  }
+
+  // Thêm phương thức này vào SocketService
+  void broadcastNewMessage(Map<String, dynamic> messageData) {
+    try {
+      if (!socket.connected) {
+        print('Socket không kết nối, không thể phát sự kiện global:message:new');
+        return;
+      }
+      
+      print('Phát sự kiện global:message:new: $messageData');
+      socket.emit('global:message:new', messageData);
+    } catch (e) {
+      print('Lỗi khi phát sự kiện global:message:new: $e');
+    }
   }
 }

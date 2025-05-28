@@ -234,28 +234,16 @@ class _MessageFormState extends State<MessageForm> {
     });
   }
 
-  Future<void> _sendViaRestAPI(String content, int senderId) async {
+  Future<void> _sendViaRestAPI(String content) async {
     try {
       final result = await _messageService.sendMessage(
         content: content,
         receiverId: widget.receiverId,
         conversationId: widget.conversationId,
-        senderId: senderId,
       );
 
       if (result != null && mounted) {
-        if (result['senderId'] != senderId ||
-            result['receiverId'] != widget.receiverId) {
-          print('WARNING: API returned inconsistent sender/receiver IDs!');
-          print(
-            'Expected: senderId=$senderId, receiverId=${widget.receiverId}',
-          );
-          print(
-            'Got: senderId=${result['senderId']}, receiverId=${result['receiverId']}',
-          );
-        } else {
-          widget.onMessageSent(result);
-        }
+        widget.onMessageSent(result);
       }
     } catch (e) {
       print('Error sending message via API: $e');
