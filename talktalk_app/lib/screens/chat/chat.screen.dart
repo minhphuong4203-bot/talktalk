@@ -1079,38 +1079,38 @@ class _ChatScreenState extends State<ChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Hiển thị thông báo kết nối
-            if (_socketService != null && !_isSocketConnected)
-              Container(
-                padding: EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-                color: Colors.amber.withOpacity(0.8),
-                child: Row(
-                  children: [
-                    SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Đang kết nối... Một số tính năng realtime có thể không hoạt động.',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.refresh, size: 16),
-                      onPressed: () {
-                        if (_socketService != null) {
-                          _socketService!.connect();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Đang thử kết nối lại...'))
-                          );
-                        }
-                      },
-                      padding: EdgeInsets.zero,
-                      constraints: BoxConstraints(),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-              ),
+            // // Hiển thị thông báo kết nối
+            // if (_socketService != null && !_isSocketConnected)
+            //   Container(
+            //     padding: EdgeInsets.symmetric(vertical: 4, horizontal: 16),
+            //     color: Colors.amber.withOpacity(0.8),
+            //     child: Row(
+            //       children: [
+            //         SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+            //         SizedBox(width: 8),
+            //         Expanded(
+            //           child: Text(
+            //             'Đang kết nối... Một số tính năng realtime có thể không hoạt động.',
+            //             style: TextStyle(fontSize: 12),
+            //           ),
+            //         ),
+            //         IconButton(
+            //           icon: Icon(Icons.refresh, size: 16),
+            //           onPressed: () {
+            //             if (_socketService != null) {
+            //               _socketService!.connect();
+            //               ScaffoldMessenger.of(context).showSnackBar(
+            //                 SnackBar(content: Text('Đang thử kết nối lại...'))
+            //               );
+            //             }
+            //           },
+            //           padding: EdgeInsets.zero,
+            //           constraints: BoxConstraints(),
+            //           visualDensity: VisualDensity.compact,
+            //         ),
+            //       ],
+            //     ),
+            //   ),
               
             // Phần danh sách tin nhắn
             Expanded(
