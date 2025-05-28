@@ -216,42 +216,67 @@ class _MessageFormState extends State<MessageForm> {
     });
   }
 
-  void _sendMessage() {
-    final content = _controller.text.trim();
+  void _sendMessage() async {
+    String content = _controller.text.trim();
     if (content.isEmpty && _selectedFiles.isEmpty) return;
 
     widget.onTyping(false);
 
-    widget.onMessageSent({
-      'content': content,
-      'files':
-          _selectedFiles.isNotEmpty ? List<File>.from(_selectedFiles) : null,
-    });
-
-    _controller.clear();
     setState(() {
-      _selectedFiles = [];
+      _isSending = true;
     });
-  }
 
-  Future<void> _sendViaRestAPI(String content) async {
     try {
-      final result = await _messageService.sendMessage(
-        content: content,
-        receiverId: widget.receiverId,
-        conversationId: widget.conversationId,
-      );
+      // Debug prints
+      print('Sending message with: Content: $content');
+      print('Receiver ID: ${widget.receiverId}');
+      print('Conversation ID: ${widget.conversationId}');
+      print('Attachments count: ${_selectedFiles.length}');
 
-      if (result != null && mounted) {
+      Map<String, dynamic>? result;
+
+      // Nếu có tệp đính kèm, trước tiên tải chúng lên server
+      if (_selectedFiles.isNotEmpty) {
+        print('Uploading ${_selectedFiles.length} attachment(s)');
+
+        // Bước 1: Tải tệp đính kèm lên server
+        final attachments = await _messageService.uploadAttachments(
+          _selectedFiles,
+        );
+
+        print('Successfully uploaded ${attachments.length} attachment(s)');
+
+        // Bước 2: Gửi tin nhắn với các tệp đính kèm đã tải lên
+        result = await _messageService.sendMessageWithAttachments(
+          content: content.isEmpty ? " " : content,
+          receiverId: widget.receiverId,
+          conversationId: widget.conversationId,
+          mediaAttachments:
+              attachments, // Sử dụng danh sách tệp đã tải lên thành công
+        );
+      } else {
+        // Nếu không có tệp đính kèm, chỉ gửi tin nhắn văn bản
+        result = await _messageService.sendMessage(
+          content: content,
+          receiverId: widget.receiverId,
+          conversationId: widget.conversationId,
+        );
+      }
+
+      if (result != null) {
         widget.onMessageSent(result);
       }
     } catch (e) {
       print('Error sending message via API: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể gửi tin nhắn qua API: $e')),
-        );
-      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể gửi tin nhắn: $e')));
+    } finally {
+      setState(() {
+        _isSending = false;
+        _controller.clear();
+        _selectedFiles = [];
+      });
     }
   }
 

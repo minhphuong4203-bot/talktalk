@@ -24,18 +24,43 @@ class UserModel {
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
-    return UserModel(
-      id: json['id'],
-      email: json['email'],
-      name: json['name'],
-      phoneNumber: json['phoneNumber'],
-      avatar: json['avatar'],
-      bio: json['bio'],
-      createdAt: DateTime.parse(json['createdAt']),
-      updatedAt: DateTime.parse(json['updatedAt']),
-      isActive: json['isActive'] ?? false,
-      isVerified: json['isVerified'] ?? false,
-    );
+    try {
+      return UserModel(
+        id: json['id'] ?? 0,
+        name: json['name'] ?? 'Unknown',
+        email: json['email'] ?? '', // Đảm bảo trường này có giá trị mặc định
+        avatar: json['avatar'] ?? '', // Giữ null nếu không có
+        phoneNumber: json['phoneNumber'] ?? '', // Thêm giá trị mặc định
+        bio: json['bio'], // Giữ null nếu không có
+        createdAt:
+            json['createdAt'] != null
+                ? DateTime.parse(json['createdAt'])
+                : DateTime.now(),
+        updatedAt:
+            json['updatedAt'] != null
+                ? DateTime.parse(json['updatedAt'])
+                : DateTime.now(),
+        isActive: json['isActive'] ?? false,
+        isVerified: json['isVerified'] ?? false,
+      );
+    } catch (e) {
+      print('Lỗi parse UserModel: $e');
+      print('UserModel data: ${json.keys.join(', ')}');
+
+      // Trả về một mô hình tối thiểu để tránh lỗi
+      return UserModel(
+        id: json['id'] ?? 0,
+        name: json['name'] ?? 'Unknown',
+        email: '',
+        avatar: "",
+        phoneNumber: '',
+        bio: null,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        isActive: false,
+        isVerified: false,
+      );
+    }
   }
   Map<String, dynamic> toJson() {
     return {
