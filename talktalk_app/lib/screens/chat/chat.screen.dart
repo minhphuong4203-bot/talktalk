@@ -224,21 +224,21 @@ class _ChatScreenState extends State<ChatScreen> {
         final allConversations = await _conversationService.getMyConversations();
 
         for (var conv in allConversations) {
-          if (conv['participants'] == null || !(conv['participants'] is List)) continue;
-
-          List<int> pIds = (conv['participants'] as List)
-              .map((p) => p['id'])
-              .toList()
-              .cast<int>();
-              
-          if (_currentUserId == 63) {
-            if (pIds.contains(62) && pIds.contains(widget.receiverUser['id']) && pIds.length == 2) {
+          if (conv['participants'] != null && conv['participants'] is List) {
+            List<int> pIds = (conv['participants'] as List)
+                .map((p) => p['id'])
+                .toList()
+                .cast<int>();
+                
+            if (_currentUserId == 63) {
+              if (pIds.contains(62) && pIds.contains(widget.receiverUser['id']) && pIds.length == 2) {
+                correctConversation = conv;
+                break;
+              }
+            } else if (pIds.contains(_currentUserId) && pIds.contains(widget.receiverUser['id']) && pIds.length == 2) {
               correctConversation = conv;
               break;
             }
-          } else if (pIds.contains(_currentUserId) && pIds.contains(widget.receiverUser['id']) && pIds.length == 2) {
-            correctConversation = conv;
-            break;
           }
         }
 
@@ -401,7 +401,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi gửi tin nhắn: $e'), 
+            content: Text('Lỗi gửi tin nhắn: $e'),
             action: SnackBarAction(
               label: 'Thử lại',
               onPressed: () => _sendMessage(content),
@@ -513,11 +513,17 @@ class _ChatScreenState extends State<ChatScreen> {
     _socketService!.socket.onAny((event, data) {
       if (!mounted) return;
       
-      // Chỉ quan tâm đến các sự kiện liên quan đến tin nhắn
+      // Xử lý sự kiện tin nhắn bình thường
       if (event.toString().contains('message') || 
           event.toString().contains('chat') ||
           event.toString().contains('conversation')) {
-        _handleSocketMessageData(data, event);
+        
+        // Các sự kiện liên quan đến thu hồi tin nhắn
+        if (event.toString().contains('unsent') || event.toString().contains('unsend')) {
+          _handleMessageUnsentEvent(data);
+        } else {
+          _handleSocketMessageData(data, event);
+        }
       }
     });
     
@@ -580,6 +586,490 @@ class _ChatScreenState extends State<ChatScreen> {
           }).toList();
         });
       }
+    });
+
+    // Thêm lắng nghe sự kiện thu hồi tin nhắn
+    final unsentEvents = ['message:unsent', 'global:message:unsent', 'message:unsend'];
+    
+    for (final event in unsentEvents) {
+      _socketService!.socket.off(event);
+      _socketService!.socket.on(event, (data) {
+        if (!mounted) return;
+        _handleMessageUnsentEvent(data);
+      });
+    }
+
+    // Đăng ký callback cho sự kiện tin nhắn bị thu hồi
+    _socketService!.onMessageUnsent((data) {
+      if (!mounted) return;
+      _handleMessageUnsentEvent(data);
+    });
+  }
+
+  // Thêm phương thức xử lý sự kiện tin nhắn bị thu hồi
+  void _handleMessageUnsentEvent(dynamic data) {
+    try {
+      // Chuyển dữ liệu sang Map
+      Map<String, dynamic> unsentData;
+      if (data is Map) {
+        unsentData = Map<String, dynamic>.from(data);
+      } else if (data is String) {
+        try {
+          unsentData = jsonDecode(data);
+        } catch (e) {
+          print('Lỗi parse dữ liệu tin nhắn thu hồi: $e');
+          return;
+        }
+      } else {
+        print('Kiểu dữ liệu không hỗ trợ: ${data.runtimeType}');
+        return;
+      }
+      
+      // Lấy thông tin cần thiết từ sự kiện
+      final messageId = unsentData['messageId'] ?? unsentData['message_id'] ?? unsentData['id'];
+      final conversationId = unsentData['conversationId'] ?? unsentData['conversation_id'];
+      
+      // Kiểm tra tin nhắn có thuộc cuộc trò chuyện hiện tại không
+      if (conversationId != null && conversationId == widget.conversationId && messageId != null) {
+        setState(() {
+          final index = messages.indexWhere((msg) => msg.id == messageId);
+          if (index >= 0) {
+            messages[index] = MessageModel(
+              id: messages[index].id,
+              content: 'This message was unsent', 
+              senderId: messages[index].senderId,
+              receiverId: messages[index].receiverId,
+              conversationId: messages[index].conversationId,
+              isRead: messages[index].isRead,
+              isDeleted: true,
+              createdAt: messages[index].createdAt,
+              updatedAt: DateTime.now(),
+              isFromCurrentUser: messages[index].isFromCurrentUser,
+            );
+          }
+        });
+      }
+    } catch (e) {
+      print('Lỗi xử lý tin nhắn bị thu hồi: $e');
+    }
+  }
+
+  Future<void> _validateConversationV2() async {
+    try {
+      _currentUserId = await _authService.getCurrentUserId();
+      final socketUserId = await _socketService!.getAuthenticatedUserId();
+      
+      // Xử lý case đặc biệt với người dùng ID 63
+      if (_currentUserId != socketUserId) {
+        if (socketUserId == 62 && _currentUserId == 63) {
+          _currentUserId = 62;
+        }
+      }
+
+      final conversation = await _conversationService.getConversationById(widget.conversationId);
+      if (conversation == null) return;
+
+      // Kiểm tra người tham gia
+      List<int> participantIds = [];
+      if (conversation['participants'] != null && conversation['participants'] is List) {
+        participantIds = (conversation['participants'] as List)
+            .map((p) => p['id'])
+            .toList()
+            .cast<int>();
+      }
+
+      bool isValid = false;
+      if (_currentUserId == 63) {
+        isValid = participantIds.contains(62) && participantIds.contains(widget.receiverUser['id']);
+      } else {
+        isValid = participantIds.contains(_currentUserId) && participantIds.contains(widget.receiverUser['id']);
+      }
+
+      if (!isValid) {
+        // Tìm kiếm cuộc trò chuyện phù hợp
+        Map<String, dynamic>? correctConversation;
+        final allConversations = await _conversationService.getMyConversations();
+
+        for (var conv in allConversations) {
+          if (conv['participants'] != null && conv['participants'] is List) {
+            List<int> pIds = (conv['participants'] as List)
+                .map((p) => p['id'])
+                .toList()
+                .cast<int>();
+                
+            if (_currentUserId == 63) {
+              if (pIds.contains(62) && pIds.contains(widget.receiverUser['id']) && pIds.length == 2) {
+                correctConversation = conv;
+                break;
+              }
+            } else if (pIds.contains(_currentUserId) && pIds.contains(widget.receiverUser['id']) && pIds.length == 2) {
+              correctConversation = conv;
+              break;
+            }
+          }
+        }
+
+        if (correctConversation != null && correctConversation['id'] != widget.conversationId) {
+          if (mounted && !_isRedirecting) {
+            _isRedirecting = true;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatScreen(
+                  conversationId: correctConversation!['id'],
+                  receiverUser: widget.receiverUser,
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      print('Lỗi xác thực cuộc trò chuyện: $e');
+    }
+  }
+
+  Future<void> _fetchMessagesV2() async {
+    try {
+      setState(() => isLoading = true);
+      
+      if (widget.conversationId <= 0) {
+        throw Exception('ID cuộc trò chuyện không hợp lệ: ${widget.conversationId}');
+      }
+
+      final fetchedMessages = await _messageService.fetchMessages(widget.conversationId);
+      if (fetchedMessages == null) {
+        throw Exception('Không nhận được dữ liệu tin nhắn từ server');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        messages = fetchedMessages.map((msg) {
+          if (msg is MessageModel) {
+            final message = msg;
+            if (_currentUserId == 63 && message.senderId == 62) {
+              if (message.receiverId != 63 && message.receiverId == widget.receiverUser['id']) {
+                return message.copyWith(isFromCurrentUser: true);
+              }
+            }
+            return message;
+          } else {
+            final message = MessageModel.fromMap(msg as Map<String, dynamic>);
+            if (_currentUserId == 63 && message.senderId == 62) {
+              if (message.receiverId != 63 && message.receiverId == widget.receiverUser['id']) {
+                return message.copyWith(isFromCurrentUser: true);
+              }
+            }
+            return message;
+          }
+        }).toList();
+        messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        isLoading = false;
+      });
+    } catch (e) {
+      print('Lỗi tải tin nhắn: $e');
+      if (mounted) {
+        setState(() {
+          messages = [];
+          isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Không thể tải tin nhắn: $e'),
+            action: SnackBarAction(label: 'Thử lại', onPressed: _fetchMessages),
+            duration: Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  void _sendMessageV2(String content) async {
+    if (content.trim().isEmpty) return;
+
+    try {
+      // Feedback khi gửi tin nhắn
+      HapticFeedback.lightImpact();
+
+      // Đảm bảo không xử lý tin nhắn trùng lặp
+      final String messageKey = "${_currentUserId}-$content-${DateTime.now().millisecondsSinceEpoch}";
+      _processedMessageKeys.add(messageKey);
+
+      // Tạo tin nhắn tạm để hiển thị ngay
+      final tempId = DateTime.now().microsecondsSinceEpoch;
+      final tempMessage = MessageModel(
+        id: tempId,
+        content: content,
+        senderId: _currentUserId == 63 ? 62 : _currentUserId!, 
+        receiverId: widget.receiverUser['id'],
+        conversationId: widget.conversationId,
+        isRead: false,
+        isDeleted: false,
+        createdAt: DateTime.now(),
+        isFromCurrentUser: true,
+      );
+
+      setState(() {
+        messages.insert(0, tempMessage);
+        messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      });
+      
+      _scrollToBottom();
+
+      // Gửi qua API 
+      final sentMessage = await _messageService.sendMessage(
+        receiverId: widget.receiverUser['id'],
+        content: content,
+        conversationId: widget.conversationId,
+      );
+      
+      if (sentMessage != null && mounted) {
+        // Cập nhật tin nhắn tạm với ID thực
+        final index = messages.indexWhere((msg) => msg.id == tempId);
+        if (index >= 0) {
+          final Map<String, dynamic> enhancedData = Map.from(sentMessage);
+          enhancedData['isFromCurrentUser'] = true;
+          setState(() {
+            messages[index] = MessageModel.fromMap(enhancedData);
+          });
+        }
+      }
+
+      // Gửi qua socket để realtime
+      if (_socketService != null) {
+        if (!_socketService!.isConnected) {
+          await _socketService!.connect();
+        }
+        
+        await _socketService!.sendMessage(
+          receiverId: widget.receiverUser['id'],
+          content: content,
+          conversationId: widget.conversationId,
+        );
+        
+        // Phát thêm sự kiện toàn cục để đảm bảo tất cả client nhận được
+        _socketService!.emitEvent('global:message:new', {
+          'conversationId': widget.conversationId,
+          'content': content, 
+          'senderId': _currentUserId == 63 ? 62 : _currentUserId,
+          'receiverId': widget.receiverUser['id'],
+          'createdAt': DateTime.now().toIso8601String()
+        });
+      }
+
+      // Xóa key sau 10s để tránh trường hợp gửi lại
+      Future.delayed(Duration(seconds: 10), () {
+        _processedMessageKeys.remove(messageKey);
+      });
+    } catch (e) {
+      print('Lỗi gửi tin nhắn: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi gửi tin nhắn: $e'),
+            action: SnackBarAction(
+              label: 'Thử lại',
+              onPressed: () => _sendMessage(content),
+            ),
+          )
+        );
+      }
+    }
+  }
+
+  void _sendMessageWithAttachmentsV2(String content, List<File> files) async {
+    if (content.trim().isEmpty && files.isEmpty) return;
+
+    try {
+      // Tạo key để tránh trùng lặp
+      final String messageKey = "${_currentUserId}-$content-${DateTime.now().millisecondsSinceEpoch}";
+      _processedMessageKeys.add(messageKey);
+
+      // Hiển thị tin nhắn tạm
+      final tempId = DateTime.now().microsecondsSinceEpoch;
+      final tempMessage = MessageModel(
+        id: tempId,
+        content: content,
+        senderId: _currentUserId ?? 0,
+        receiverId: widget.receiverUser['id'],
+        conversationId: widget.conversationId,
+        isRead: false,
+        isDeleted: false,
+        createdAt: DateTime.now(),
+        isFromCurrentUser: true,
+      );
+
+      setState(() {
+        messages.insert(0, tempMessage);
+        messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      });
+
+      // Upload các file
+      final uploadedAttachments = await _messageService.uploadAttachments(files);
+
+      // Gửi tin nhắn với files đã upload
+      final sentMessage = await _messageService.sendMessageWithAttachments(
+        receiverId: widget.receiverUser['id'],
+        content: content,
+        conversationId: widget.conversationId,
+        mediaAttachments: uploadedAttachments,
+      );
+
+      if (sentMessage != null && mounted) {
+        setState(() {
+          final index = messages.indexWhere((msg) => msg.id == tempId);
+          if (index >= 0) {
+            messages[index] = MessageModel.fromMap(sentMessage);
+          }
+        });
+      }
+      
+      // Xóa key sau 10s
+      Future.delayed(Duration(seconds: 10), () {
+        _processedMessageKeys.remove(messageKey);
+      });
+    } catch (e) {
+      print('Lỗi gửi tin nhắn có đính kèm: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi gửi tin nhắn: $e'))
+        );
+      }
+    }
+  }
+
+  void _handleMessageFromFormV2(Map<String, dynamic> messageData) {
+    final content = messageData['content'] as String;
+    final List<File>? files = messageData['files'] as List<File>?;
+
+    if (files != null && files.isNotEmpty) {
+      _sendMessageWithAttachmentsV2(content, files);
+    } else {
+      _sendMessageV2(content);
+    }
+  }
+
+  void _initializeSocketListenersV2() {
+    if (_socketService == null) return;
+
+    // Keep-alive ping cho socket
+    Timer.periodic(Duration(seconds: 20), (_) {
+      if (_socketService != null && mounted) {
+        _socketService!.keepAlive();
+      }
+    });
+
+    // Join cuộc trò chuyện
+    _socketService!.joinConversation(widget.conversationId);
+
+    // Xóa các listener cũ
+    final events = [
+      'message:sent', 'message:received', 'typing', 'messages:read',
+      'global:message:new', 'message:new', 'new_message', 'message',
+      'new-message', 'chat:message', 'message:create', 'message:add', 
+      'conversation:message', 'server-message', 'message:sent:web', 'backend:message'
+    ];
+    
+    for (final event in events) {
+      _socketService!.socket.off(event);
+    }
+
+    // Lắng nghe các sự kiện từ server
+    _socketService!.socket.onAny((event, data) {
+      if (!mounted) return;
+      
+      // Xử lý sự kiện tin nhắn bình thường
+      if (event.toString().contains('message') || 
+          event.toString().contains('chat') ||
+          event.toString().contains('conversation')) {
+        
+        // Các sự kiện liên quan đến thu hồi tin nhắn
+        if (event.toString().contains('unsent') || event.toString().contains('unsend')) {
+          _handleMessageUnsentEvent(data);
+        } else {
+          _handleSocketMessageData(data, event);
+        }
+      }
+    });
+    
+    // Lắng nghe từng loại sự kiện cụ thể
+    for (final event in events) {
+      _socketService!.socket.on(event, (data) {
+        if (!mounted) return;
+        _handleSocketMessageData(data, event);
+      });
+    }
+
+    // Lắng nghe sự kiện typing
+    _socketService!.socket.on('typing', (data) {
+      if (!mounted) return;
+      
+      Map<String, dynamic> typingData;
+      if (data is Map) {
+        typingData = Map<String, dynamic>.from(data);
+      } else {
+        try {
+          typingData = jsonDecode(data.toString());
+        } catch (e) {
+          return;
+        }
+      }
+
+      final convId = typingData['conversationId'];
+      if (convId == null || convId != widget.conversationId) return;
+      
+      final userId = typingData['userId'];
+      if (userId == null || userId == _currentUserId) return;
+      
+      setState(() {
+        isTyping = typingData['isTyping'] == true;
+      });
+    });
+
+    // Lắng nghe sự kiện messages:read
+    _socketService!.socket.on('messages:read', (data) {
+      if (!mounted) return;
+
+      Map<String, dynamic> readData;
+      if (data is Map) {
+        readData = Map<String, dynamic>.from(data);
+      } else {
+        try {
+          readData = jsonDecode(data.toString());
+        } catch (e) {
+          return;
+        }
+      }
+
+      if (readData['conversationId'] == widget.conversationId) {
+        setState(() {
+          messages = messages.map((msg) {
+            if (msg.senderId == _currentUserId || (msg.senderId == 62 && _currentUserId == 63)) {
+              return msg.copyWith(isRead: true);
+            }
+            return msg;
+          }).toList();
+        });
+      }
+    });
+
+    // Thêm lắng nghe sự kiện thu hồi tin nhắn
+    final unsentEvents = ['message:unsent', 'global:message:unsent', 'message:unsend'];
+    
+    for (final event in unsentEvents) {
+      _socketService!.socket.off(event);
+      _socketService!.socket.on(event, (data) {
+        if (!mounted) return;
+        _handleMessageUnsentEvent(data);
+      });
+    }
+
+    // Đăng ký callback cho sự kiện tin nhắn bị thu hồi
+    _socketService!.onMessageUnsent((data) {
+      if (!mounted) return;
+      _handleMessageUnsentEvent(data);
     });
   }
 
@@ -1061,7 +1551,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (!confirm) return;
 
-      final success = await _messageService.unsendMessage(message.id);
+      final success = await _messageService.unsendMessage(
+        message.id, 
+        conversationId: widget.conversationId
+      );
 
       if (success && mounted) {
         setState(() {
@@ -1069,7 +1562,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (index >= 0) {
             messages[index] = MessageModel(
               id: message.id,
-              content: 'Tin nhắn đã bị thu hồi',
+              content: 'This message was unsent',
               senderId: message.senderId,
               receiverId: message.receiverId,
               conversationId: message.conversationId,

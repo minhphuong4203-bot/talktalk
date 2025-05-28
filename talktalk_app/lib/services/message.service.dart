@@ -317,7 +317,7 @@ class MessageService {
   }
 
   // Thu hồi tin nhắn
-  Future<bool> unsendMessage(int messageId) async {
+  Future<bool> unsendMessage(int messageId, {int? conversationId}) async {
     try {
       final token = await _authService.getAccessToken();
       if (token == null) return false;
@@ -330,6 +330,26 @@ class MessageService {
 
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
+        
+        // Phát sự kiện socket nếu thành công và có conversation ID
+        if (responseData['success'] == true && conversationId != null) {
+          try {
+            if (SocketService.instance != null && SocketService.instance.isConnected) {
+              // Sử dụng phương thức mới để phát sự kiện thu hồi
+              SocketService.instance.unsendMessage(messageId, conversationId);
+              
+              // Phát thêm sự kiện global để đảm bảo tất cả client nhận được
+              SocketService.instance.emitEvent('global:message:unsent', {
+                'messageId': messageId,
+                'conversationId': conversationId,
+                'timestamp': DateTime.now().toIso8601String()
+              });
+            }
+          } catch (e) {
+            print('Lỗi khi phát sự kiện socket thu hồi tin nhắn: $e');
+          }
+        }
+        
         return responseData['success'] ?? false;
       } else {
         throw Exception('Không thể thu hồi tin nhắn: ${response.statusCode}');

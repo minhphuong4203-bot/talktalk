@@ -156,6 +156,29 @@ class SocketService {
         print('Lỗi xử lý messages:read: $e');
       }
     });
+
+    // Message unsent event
+    socket.on('message:unsent', (data) {
+      try {
+        Map<String, dynamic> unsendData = _parseData(data);
+        
+        // Tạo stream controller cho sự kiện tin nhắn bị thu hồi nếu chưa có
+        if (!_messageStreamControllers.containsKey('message:unsent')) {
+          _messageStreamControllers['message:unsent'] = StreamController<Map<String, dynamic>>.broadcast();
+        }
+        
+        // Phát sự kiện qua stream
+        _messageStreamControllers['message:unsent']?.add(unsendData);
+        
+        // Thông báo chung cho stream message
+        _messageStreamController.add({
+          ...unsendData,
+          'type': 'message:unsent'
+        });
+      } catch (e) {
+        print('Lỗi xử lý message:unsent: $e');
+      }
+    });
   }
   
   void _setupFriendRequestListeners() {
@@ -456,6 +479,16 @@ class SocketService {
     });
   }
   
+  void onMessageUnsent(MessageCallback callback) {
+    socket.on('message:unsent', (data) {
+      try {
+        callback(_parseData(data));
+      } catch (e) {
+        print('Lỗi xử lý callback message:unsent: $e');
+      }
+    });
+  }
+  
   // Lấy ID người dùng hiện tại
   Future<int?> getAuthenticatedUserId() async {
     if (_authenticatedUserId != null) {
@@ -484,5 +517,29 @@ class SocketService {
     }
     
     return completer.future;
+  }
+  
+  // Thêm map lưu trữ các stream controller
+  static final Map<String, StreamController<Map<String, dynamic>>> _messageStreamControllers = {};
+
+  // Thêm getter cho stream tin nhắn bị thu hồi
+  static Stream<Map<String, dynamic>> get messageUnsentStream => 
+      _messageStreamControllers['message:unsent']?.stream ?? 
+      Stream<Map<String, dynamic>>.empty();
+
+  // Thêm phương thức để phát sự kiện thu hồi tin nhắn
+  Future<void> unsendMessage(int messageId, int conversationId) async {
+    await ensureConnection();
+    
+    if (socket.connected) {
+      try {
+        socket.emit('message:unsend', {
+          'messageId': messageId,
+          'conversationId': conversationId
+        });
+      } catch (e) {
+        print('Lỗi phát sự kiện thu hồi tin nhắn: $e');
+      }
+    }
   }
 }
