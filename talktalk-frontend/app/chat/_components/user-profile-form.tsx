@@ -19,6 +19,7 @@ import { useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
+import { useSocket } from '@/hooks/use-socket'
 
 // Define form schema using zod
 const profileSchema = z.object({
@@ -41,6 +42,7 @@ interface UserProfileFormProps {
 
 export function UserProfileForm({ user }: UserProfileFormProps) {
   const [isPending, startTransition] = useTransition()
+  const { socket } = useSocket()
 
   // Initialize form with react-hook-form
   const form = useForm<ProfileSchemaType>({
@@ -56,7 +58,18 @@ export function UserProfileForm({ user }: UserProfileFormProps) {
     startTransition(async () => {
       const { success } = await updateMyInfo(values)
 
-      if (!success) toast.error('Cập nhật thông tin thất bại. Vui lòng thử lại!')
+      if (!success) {
+        toast.error('Cập nhật thông tin thất bại. Vui lòng thử lại!')
+        return
+      }
+
+      // Emit socket event for real-time updates
+      if (socket) {
+        socket.emit('user:info:update', {
+          name: values.name,
+          bio: values.bio,
+        })
+      }
 
       toast.success('Cập nhật thông tin thành công!')
     })

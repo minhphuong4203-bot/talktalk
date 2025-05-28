@@ -1306,6 +1306,148 @@ export const setupSocketHandlers = (io: Server) => {
       }
     })
 
+    // Handle user info updates (name, bio, avatar)
+    socket.on('user:info:update', async ({ name, bio, avatar }) => {
+      try {
+        // Update user info in database
+        const updatedUser = await db.user.update({
+          where: { id: userId },
+          data: {
+            ...(name && { name }),
+            ...(bio !== undefined && { bio }),
+            ...(avatar && { avatar }),
+          },
+          select: {
+            id: true,
+            name: true,
+            bio: true,
+            avatar: true,
+          },
+        })
+
+        // Find all conversations where this user is a participant
+        const userConversations = await db.conversationParticipant.findMany({
+          where: { userId },
+          include: {
+            conversation: {
+              include: {
+                participants: {
+                  select: { userId: true },
+                },
+              },
+            },
+          },
+        })
+
+        // Get all unique user IDs who have conversations with this user
+        const connectedUserIds = new Set<number>()
+        
+        userConversations.forEach(({ conversation }) => {
+          conversation.participants.forEach(({ userId: participantId }) => {
+            if (participantId !== userId) {
+              connectedUserIds.add(participantId)
+            }
+          })
+        })
+
+        // Prepare the user update payload
+        const userUpdatePayload = {
+          userId: updatedUser.id,
+          name: updatedUser.name,
+          bio: updatedUser.bio,
+          avatar: updatedUser.avatar,
+        }
+
+        // Notify all connected users about the user info update
+        connectedUserIds.forEach((connectedUserId) => {
+          io.to(`user_${connectedUserId}`).emit('user:info:updated', userUpdatePayload)
+        })
+
+        // Also broadcast to all conversation rooms this user is part of
+        userConversations.forEach(({ conversation }) => {
+          const roomName = `conversation_${conversation.id}`
+          io.in(roomName).emit('user:info:updated', userUpdatePayload)
+        })
+
+        // Confirm to the user who updated their info
+        socket.emit('user:info:update:success', updatedUser)
+
+        console.log(`User ${userId} updated their info, notified ${connectedUserIds.size} connected users`)
+      } catch (error) {
+        console.error('Socket user info update error:', error)
+        socket.emit('error', { message: 'Failed to update user info' })
+      }
+    })
+
+    // Handle avatar update specifically
+    socket.on('user:avatar:update', async ({ avatar }) => {
+      try {
+        // Update user avatar in database
+        const updatedUser = await db.user.update({
+          where: { id: userId },
+          data: { avatar },
+          select: {
+            id: true,
+            name: true,
+            bio: true,
+            avatar: true,
+          },
+        })
+
+        // Find all conversations where this user is a participant
+        const userConversations = await db.conversationParticipant.findMany({
+          where: { userId },
+          include: {
+            conversation: {
+              include: {
+                participants: {
+                  select: { userId: true },
+                },
+              },
+            },
+          },
+        })
+
+        // Get all unique user IDs who have conversations with this user
+        const connectedUserIds = new Set<number>()
+        
+        userConversations.forEach(({ conversation }) => {
+          conversation.participants.forEach(({ userId: participantId }) => {
+            if (participantId !== userId) {
+              connectedUserIds.add(participantId)
+            }
+          })
+        })
+
+        // Prepare the user update payload
+        const userUpdatePayload = {
+          userId: updatedUser.id,
+          name: updatedUser.name,
+          bio: updatedUser.bio,
+          avatar: updatedUser.avatar,
+        }
+
+        // Notify all connected users about the avatar update
+        connectedUserIds.forEach((connectedUserId) => {
+          io.to(`user_${connectedUserId}`).emit('user:info:updated', userUpdatePayload)
+        })
+
+        // Also broadcast to all conversation rooms this user is part of
+        userConversations.forEach(({ conversation }) => {
+          const roomName = `conversation_${conversation.id}`
+          io.in(roomName).emit('user:info:updated', userUpdatePayload)
+        })
+
+        // Confirm to the user who updated their avatar
+        socket.emit('user:avatar:update:success', updatedUser)
+
+        console.log(`User ${userId} updated their avatar, notified ${connectedUserIds.size} connected users`)
+      } catch (error) {
+        console.error('Socket user avatar update error:', error)
+        socket.emit('error', { message: 'Failed to update user avatar' })
+      }
+    })
+
     // Handle disconnection
     socket.on('disconnect', () => {
       console.log(`User ${userId} disconnected: ${socket.id}`)
