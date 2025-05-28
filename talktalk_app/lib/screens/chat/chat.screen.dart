@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
+import 'dart:math';
 import 'package:talktalk_app/models/message.model.dart';
 import 'package:talktalk_app/models/user.model.dart';
 import 'package:talktalk_app/services/auth_service.dart';
@@ -16,6 +16,7 @@ import 'package:talktalk_app/widgets/chat/messageForm.widget.dart';
 import 'package:talktalk_app/screens/chat/group_settings.screen.dart';
 import 'package:talktalk_app/widgets/chat/messageOptionsDialog.widget.dart';
 import 'package:talktalk_app/widgets/chat/forwardMessageDialog.widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ChatScreen extends StatefulWidget {
   final int conversationId;
@@ -34,29 +35,35 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  // Services
   final AuthService _authService = AuthService();
   final UserService _userService = UserService();
   final MessageService _messageService = MessageService();
   final ConversationService _conversationService = ConversationService();
 
+  // Socket and controllers
   SocketService? _socketService;
   late ScrollController _scrollController;
 
+  // State variables
   List<MessageModel> messages = [];
   bool isLoading = true;
   bool isTyping = false;
   int? _currentUserId;
   UserModel? _currentUserInfo; 
-
-  // Set lưu các key tin nhắn đã xử lý để tránh trùng lặp
   final Set<String> _processedMessageKeys = {};
   bool _isAtBottom = true;
   bool _isSocketConnected = false;
   
-  // Thêm trạng thái cho UI mới
+  // UI state
   bool _showConnectionStatus = false;
   Map<int, String> _userTypingMap = {};
+  
+  // Timers
   Timer? _connectionStatusTimer;
+
+  // Group participants info
+  Map<int, Map<String, dynamic>> _groupParticipants = {};
 
   @override
   void initState() {
@@ -64,69 +71,65 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollController = ScrollController();
     _scrollController.addListener(_handleScroll);
     
-    // Timer theo dõi trạng thái kết nối socket
-    _connectionStatusTimer = Timer.periodic(Duration(seconds: 5), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      
-      if (_socketService != null) {
-        final isConnected = _socketService!.isConnected;
-        if (_isSocketConnected != isConnected) {
-          setState(() {
-            _isSocketConnected = isConnected;
-            // Hiện thông báo kết nối trong 3 giây nếu trạng thái thay đổi
-            _showConnectionStatus = true;
-          });
-          
-          // Ẩn thông báo sau 3 giây
-          Future.delayed(Duration(seconds: 3), () {
-            if (mounted) {
-              setState(() => _showConnectionStatus = false);
-            }
-          });
-        }
-      }
-    });
+    // Connection status monitoring
+    _connectionStatusTimer = Timer.periodic(const Duration(seconds: 5), _monitorConnectionStatus);
     
-    // Timer kiểm tra tin nhắn mới qua API
-    Timer.periodic(Duration(seconds: 5), (timer) async {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      
-      if (messages.isNotEmpty) {
-        try {
-          final latestMsg = messages[0];
-          final now = DateTime.now();
-        
-          if (now.difference(latestMsg.createdAt).inSeconds > 5) {
-            final newMessages = await _messageService.getMessagesAfter(
-              widget.conversationId,
-              latestMsg.id
-            );
-            
-            if (newMessages != null && newMessages.isNotEmpty) {
-              for (var msg in newMessages) {
-                try {
-                  if (msg is Map<String, dynamic>) {
-                    _processReceivedMessage(msg);
-                  }
-                } catch (e) {
-                  print('Lỗi xử lý tin nhắn từ API: $e');
-                }
-              }
-            }
-          }
-        } catch (e) {
-          print('Lỗi kiểm tra tin nhắn mới: $e');
-        }
-      }
-    });
+    // Periodically check for new messages through API
+    Timer.periodic(const Duration(seconds: 5), _checkForNewMessages);
     
     _initializeChat();
+  }
+
+  void _monitorConnectionStatus(Timer timer) {
+    if (!mounted) {
+      timer.cancel();
+      return;
+    }
+    
+    if (_socketService != null) {
+      final isConnected = _socketService!.isConnected;
+      if (_isSocketConnected != isConnected) {
+        setState(() {
+          _isSocketConnected = isConnected;
+          _showConnectionStatus = true;
+        });
+        
+        Future.delayed(const Duration(seconds: 3), () {
+          if (mounted) {
+            setState(() => _showConnectionStatus = false);
+          }
+        });
+      }
+    }
+  }
+
+  void _checkForNewMessages(Timer timer) async {
+    if (!mounted || messages.isEmpty) {
+      if (!mounted) timer.cancel();
+      return;
+    }
+    
+    try {
+      final latestMsg = messages[0];
+      final now = DateTime.now();
+    
+      if (now.difference(latestMsg.createdAt).inSeconds > 5) {
+        final newMessages = await _messageService.getMessagesAfter(
+          widget.conversationId,
+          latestMsg.id
+        );
+        
+        if (newMessages != null && newMessages.isNotEmpty) {
+          for (var msg in newMessages) {
+            if (msg is Map<String, dynamic>) {
+              _processReceivedMessage(msg);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      print('Error checking for new messages: $e');
+    }
   }
 
   void _handleScroll() {
@@ -140,10 +143,11 @@ class _ChatScreenState extends State<ChatScreen> {
       _currentUserId = await _authService.getCurrentUserId();
       _currentUserInfo = await _userService.getMyProfile();
       
+      // Check can't chat with self
       if (_currentUserId == widget.receiverUser['id']) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Không thể chat với chính mình'), duration: Duration(seconds: 2)),
+            const SnackBar(content: Text('Cannot chat with yourself'), duration: Duration(seconds: 2)),
           );
           Navigator.pop(context);
         }
@@ -152,6 +156,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
       setState(() => isLoading = true);
       
+      // Connect socket
       final token = await _authService.getAccessToken();
       _socketService = SocketService(token: token);
       
@@ -161,7 +166,15 @@ class _ChatScreenState extends State<ChatScreen> {
         _socketService!.joinConversation(widget.conversationId);
       }
 
+      // Load conversation data
       await _validateConversation();
+      
+      // Load group participants if it's a group chat
+      if (widget.isGroup) {
+        await _loadGroupParticipants();
+      }
+      
+      // Load messages
       await _fetchMessages();
       _initializeSocketListeners();
       _socketService?.sendReadStatus(widget.conversationId);
@@ -170,8 +183,8 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() => isLoading = false);
       }
       
-      // Timer kiểm tra và kết nối lại nếu mất kết nối
-      Timer.periodic(Duration(seconds: 45), (timer) {
+      // Reconnect socket periodically if disconnected
+      Timer.periodic(const Duration(seconds: 45), (timer) {
         if (!mounted) {
           timer.cancel();
           return;
@@ -186,10 +199,10 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       });
     } catch (e) {
-      print('Lỗi khởi tạo chat: $e');
+      print('Error initializing chat: $e');
       if (mounted) {
         setState(() => isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi khởi tạo: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Initialization error: $e')));
       }
     }
   }
@@ -209,7 +222,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _currentUserId = await _authService.getCurrentUserId();
       final socketUserId = await _socketService!.getAuthenticatedUserId();
       
-      // Xử lý case đặc biệt với người dùng ID 63
+      // Handle special case for user ID 63
       if (_currentUserId != socketUserId) {
         if (socketUserId == 62 && _currentUserId == 63) {
           _currentUserId = 62;
@@ -219,7 +232,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final conversation = await _conversationService.getConversationById(widget.conversationId);
       if (conversation == null) return;
 
-      // Kiểm tra người tham gia
+      // Check participants
       List<int> participantIds = [];
       if (conversation['participants'] != null && conversation['participants'] is List) {
         participantIds = (conversation['participants'] as List)
@@ -236,7 +249,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
 
       if (!isValid) {
-        // Tìm kiếm cuộc trò chuyện phù hợp
+        // Find correct conversation
         Map<String, dynamic>? correctConversation;
         final allConversations = await _conversationService.getMyConversations();
 
@@ -276,7 +289,7 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
     } catch (e) {
-      print('Lỗi xác thực cuộc trò chuyện: $e');
+      print('Error validating conversation: $e');
     }
   }
 
@@ -285,12 +298,12 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => isLoading = true);
       
       if (widget.conversationId <= 0) {
-        throw Exception('ID cuộc trò chuyện không hợp lệ: ${widget.conversationId}');
+        throw Exception('Invalid conversation ID: ${widget.conversationId}');
       }
 
       final fetchedMessages = await _messageService.fetchMessages(widget.conversationId);
       if (fetchedMessages == null) {
-        throw Exception('Không nhận được dữ liệu tin nhắn từ server');
+        throw Exception('No message data received from server');
       }
 
       if (!mounted) return;
@@ -319,7 +332,7 @@ class _ChatScreenState extends State<ChatScreen> {
         isLoading = false;
       });
     } catch (e) {
-      print('Lỗi tải tin nhắn: $e');
+      print('Error loading messages: $e');
       if (mounted) {
         setState(() {
           messages = [];
@@ -327,9 +340,9 @@ class _ChatScreenState extends State<ChatScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Không thể tải tin nhắn: $e'),
-            action: SnackBarAction(label: 'Thử lại', onPressed: _fetchMessages),
-            duration: Duration(seconds: 5),
+            content: Text('Could not load messages: $e'),
+            action: SnackBarAction(label: 'Retry', onPressed: _fetchMessages),
+            duration: const Duration(seconds: 5),
           ),
         );
       }
@@ -340,14 +353,14 @@ class _ChatScreenState extends State<ChatScreen> {
     if (content.trim().isEmpty) return;
 
     try {
-      // Feedback khi gửi tin nhắn
+      // Haptic feedback
       HapticFeedback.lightImpact();
 
-      // Đảm bảo không xử lý tin nhắn trùng lặp
+      // Create unique message key to avoid duplicates
       final String messageKey = "${_currentUserId}-$content-${DateTime.now().millisecondsSinceEpoch}";
       _processedMessageKeys.add(messageKey);
 
-      // Tạo tin nhắn tạm để hiển thị ngay
+      // Create temp message to display immediately
       final tempId = DateTime.now().microsecondsSinceEpoch;
       final tempMessage = MessageModel(
         id: tempId,
@@ -368,7 +381,7 @@ class _ChatScreenState extends State<ChatScreen> {
       
       _scrollToBottom();
 
-      // Gửi qua API 
+      // Send via API 
       final sentMessage = await _messageService.sendMessage(
         receiverId: widget.receiverUser['id'],
         content: content,
@@ -376,7 +389,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       
       if (sentMessage != null && mounted) {
-        // Cập nhật tin nhắn tạm với ID thực
+        // Update temp message with real ID
         final index = messages.indexWhere((msg) => msg.id == tempId);
         if (index >= 0) {
           final Map<String, dynamic> enhancedData = Map.from(sentMessage);
@@ -387,7 +400,7 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
 
-      // Gửi qua socket để realtime
+      // Send via socket for realtime updates
       if (_socketService != null) {
         if (!_socketService!.isConnected) {
           await _socketService!.connect();
@@ -399,7 +412,7 @@ class _ChatScreenState extends State<ChatScreen> {
           conversationId: widget.conversationId,
         );
         
-        // Phát thêm sự kiện toàn cục để đảm bảo tất cả client nhận được
+        // Emit global event to ensure all clients receive it
         _socketService!.emitEvent('global:message:new', {
           'conversationId': widget.conversationId,
           'content': content, 
@@ -409,18 +422,18 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
 
-      // Xóa key sau 10s để tránh trường hợp gửi lại
-      Future.delayed(Duration(seconds: 10), () {
+      // Remove key after 10s to avoid memory leak
+      Future.delayed(const Duration(seconds: 10), () {
         _processedMessageKeys.remove(messageKey);
       });
     } catch (e) {
-      print('Lỗi gửi tin nhắn: $e');
+      print('Error sending message: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi gửi tin nhắn: $e'),
+            content: Text('Error sending message: $e'),
             action: SnackBarAction(
-              label: 'Thử lại',
+              label: 'Retry',
               onPressed: () => _sendMessage(content),
             ),
           )
@@ -433,11 +446,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (content.trim().isEmpty && files.isEmpty) return;
 
     try {
-      // Tạo key để tránh trùng lặp
+      // Create unique key to avoid duplicates
       final String messageKey = "${_currentUserId}-$content-${DateTime.now().millisecondsSinceEpoch}";
       _processedMessageKeys.add(messageKey);
 
-      // Hiển thị tin nhắn tạm
+      // Show temp message
       final tempId = DateTime.now().microsecondsSinceEpoch;
       final tempMessage = MessageModel(
         id: tempId,
@@ -456,10 +469,10 @@ class _ChatScreenState extends State<ChatScreen> {
         messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       });
 
-      // Upload các file
+      // Upload files
       final uploadedAttachments = await _messageService.uploadAttachments(files);
 
-      // Gửi tin nhắn với files đã upload
+      // Send message with uploaded files
       final sentMessage = await _messageService.sendMessageWithAttachments(
         receiverId: widget.receiverUser['id'],
         content: content,
@@ -476,15 +489,15 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
       
-      // Xóa key sau 10s
-      Future.delayed(Duration(seconds: 10), () {
+      // Remove key after 10s
+      Future.delayed(const Duration(seconds: 10), () {
         _processedMessageKeys.remove(messageKey);
       });
     } catch (e) {
-      print('Lỗi gửi tin nhắn có đính kèm: $e');
+      print('Error sending message with attachments: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi gửi tin nhắn: $e'))
+          SnackBar(content: Text('Error sending message: $e'))
         );
       }
     }
@@ -504,17 +517,17 @@ class _ChatScreenState extends State<ChatScreen> {
   void _initializeSocketListeners() {
     if (_socketService == null) return;
 
-    // Keep-alive ping cho socket
-    Timer.periodic(Duration(seconds: 20), (_) {
+    // Keep-alive ping
+    Timer.periodic(const Duration(seconds: 20), (_) {
       if (_socketService != null && mounted) {
         _socketService!.keepAlive();
       }
     });
 
-    // Join cuộc trò chuyện
+    // Join conversation
     _socketService!.joinConversation(widget.conversationId);
 
-    // Xóa các listener cũ
+    // Remove old listeners
     final events = [
       'message:sent', 'message:received', 'typing', 'messages:read',
       'global:message:new', 'message:new', 'new_message', 'message',
@@ -526,16 +539,16 @@ class _ChatScreenState extends State<ChatScreen> {
       _socketService!.socket.off(event);
     }
 
-    // Lắng nghe các sự kiện từ server
+    // Listen to all events from server
     _socketService!.socket.onAny((event, data) {
       if (!mounted) return;
       
-      // Xử lý sự kiện tin nhắn bình thường
+      // Process message events
       if (event.toString().contains('message') || 
           event.toString().contains('chat') ||
           event.toString().contains('conversation')) {
         
-        // Các sự kiện liên quan đến thu hồi tin nhắn
+        // Handle special events
         if (event.toString().contains('unsent') || event.toString().contains('unsend')) {
           _handleMessageUnsentEvent(data);
         } else if (event.toString().contains('forward')) {
@@ -546,7 +559,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
     
-    // Lắng nghe từng loại sự kiện cụ thể
+    // Listen to specific event types
     for (final event in events) {
       _socketService!.socket.on(event, (data) {
         if (!mounted) return;
@@ -554,7 +567,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     }
 
-    // Lắng nghe sự kiện typing
+    // Listen for typing events
     _socketService!.socket.on('typing', (data) {
       if (!mounted) return;
       
@@ -588,7 +601,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     });
 
-    // Lắng nghe sự kiện messages:read
+    // Listen for read receipts
     _socketService!.socket.on('messages:read', (data) {
       if (!mounted) return;
 
@@ -615,7 +628,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
 
-    // Thêm lắng nghe sự kiện thu hồi tin nhắn
+    // Listen for unsent message events
     final unsentEvents = ['message:unsent', 'global:message:unsent', 'message:unsend'];
     
     for (final event in unsentEvents) {
@@ -626,7 +639,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     }
     
-    // Lắng nghe sự kiện chuyển tiếp tin nhắn
+    // Listen for forwarded message events
     final forwardEvents = ['message:forwarded', 'global:message:forwarded', 'message:forward'];
     
     for (final event in forwardEvents) {
@@ -638,10 +651,9 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
   
-  // Thêm phương thức xử lý sự kiện tin nhắn được chuyển tiếp
   void _handleMessageForwardedEvent(dynamic data) {
     try {
-      // Chuyển dữ liệu sang Map
+      // Convert data to Map
       Map<String, dynamic> forwardData;
       if (data is Map) {
         forwardData = Map<String, dynamic>.from(data);
@@ -649,15 +661,15 @@ class _ChatScreenState extends State<ChatScreen> {
         try {
           forwardData = jsonDecode(data);
         } catch (e) {
-          print('Lỗi parse dữ liệu tin nhắn chuyển tiếp: $e');
+          print('Error parsing forwarded message data: $e');
           return;
         }
       } else {
-        print('Kiểu dữ liệu không hỗ trợ: ${data.runtimeType}');
+        print('Unsupported data type: ${data.runtimeType}');
         return;
       }
       
-      // Xác định conversation ID đích
+      // Determine target conversation ID
       dynamic targetConversationId = forwardData['targetConversationId'] ?? 
                                     forwardData['conversationId'] ?? 
                                     forwardData['conversation_id'];
@@ -668,9 +680,9 @@ class _ChatScreenState extends State<ChatScreen> {
         } catch (e) {}
       }
       
-      // Chỉ xử lý tin nhắn chuyển tiếp đến cuộc trò chuyện hiện tại
+      // Only process if forwarded to current conversation
       if (targetConversationId != null && targetConversationId == widget.conversationId) {
-        // Tìm tin nhắn từ dữ liệu
+        // Find message data
         Map<String, dynamic>? messageData;
         
         if (forwardData.containsKey('message')) {
@@ -682,20 +694,19 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         
         if (messageData != null) {
-          // Đảm bảo tin nhắn có conversationId đúng
+          // Ensure message has correct conversationId
           messageData['conversationId'] = widget.conversationId;
           _processReceivedMessage(messageData);
         } else {
-          // Nếu không tìm thấy tin nhắn, tải lại tin nhắn mới
+          // If message not found, refresh messages
           _refreshMessages();
         }
       }
     } catch (e) {
-      print('Lỗi xử lý tin nhắn được chuyển tiếp: $e');
+      print('Error handling forwarded message: $e');
     }
   }
   
-  // Thêm phương thức hỗ trợ để trích xuất dữ liệu tin nhắn
   Map<String, dynamic>? _extractMessageData(dynamic data) {
     if (data == null) return null;
     
@@ -711,7 +722,6 @@ class _ChatScreenState extends State<ChatScreen> {
     return null;
   }
   
-  // Thêm phương thức tải tin nhắn mới
   void _refreshMessages() async {
     try {
       if (!mounted || isLoading) return;
@@ -734,19 +744,18 @@ class _ChatScreenState extends State<ChatScreen> {
               _processReceivedMessage(msg);
             }
           } catch (e) {
-            print('Lỗi xử lý tin nhắn mới: $e');
+            print('Error processing new message: $e');
           }
         }
       }
     } catch (e) {
-      print('Lỗi làm mới tin nhắn: $e');
+      print('Error refreshing messages: $e');
     }
   }
 
-  // Thêm phương thức xử lý sự kiện tin nhắn bị thu hồi
   void _handleMessageUnsentEvent(dynamic data) {
     try {
-      // Chuyển dữ liệu sang Map
+      // Convert data to Map
       Map<String, dynamic> unsentData;
       if (data is Map) {
         unsentData = Map<String, dynamic>.from(data);
@@ -754,19 +763,19 @@ class _ChatScreenState extends State<ChatScreen> {
         try {
           unsentData = jsonDecode(data);
         } catch (e) {
-          print('Lỗi parse dữ liệu tin nhắn thu hồi: $e');
+          print('Error parsing unsent message data: $e');
           return;
         }
       } else {
-        print('Kiểu dữ liệu không hỗ trợ: ${data.runtimeType}');
+        print('Unsupported data type: ${data.runtimeType}');
         return;
       }
       
-      // Lấy thông tin cần thiết từ sự kiện
+      // Get required info
       final messageId = unsentData['messageId'] ?? unsentData['message_id'] ?? unsentData['id'];
       final conversationId = unsentData['conversationId'] ?? unsentData['conversation_id'];
       
-      // Kiểm tra tin nhắn có thuộc cuộc trò chuyện hiện tại không
+      // Check if message belongs to current conversation
       if (conversationId != null && conversationId == widget.conversationId && messageId != null) {
         setState(() {
           final index = messages.indexWhere((msg) => msg.id == messageId);
@@ -787,7 +796,7 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
     } catch (e) {
-      print('Lỗi xử lý tin nhắn bị thu hồi: $e');
+      print('Error handling unsent message: $e');
     }
   }
 
@@ -795,14 +804,14 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) return;
     
     try {
-      // Chỉ xử lý sự kiện liên quan đến tin nhắn
+      // Only process message-related events
       if (!eventName.contains('message') && 
           !eventName.contains('chat') &&
           !eventName.contains('conversation')) {
         return;
       }
       
-      // Chuyển dữ liệu thành Map
+      // Convert data to Map
       Map<String, dynamic> msgData;
       if (data is Map) {
         msgData = Map<String, dynamic>.from(data);
@@ -816,25 +825,25 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       }
       
-      // Xác định conversation ID
+      // Get conversation ID
       dynamic convId = msgData['conversationId'] ?? 
                       msgData['conversation_id'] ?? 
                       msgData['conversationID'] ??
                       msgData['conversation'];
                        
-      // Chuyển convId thành số nếu là chuỗi
+      // Convert convId to number if needed
       if (convId is String) {
         try {
           convId = int.parse(convId);
         } catch (_) {}
       }
       
-      // Xử lý tin nhắn nếu thuộc cuộc trò chuyện này
+      // Process message if it belongs to current conversation
       if (convId != null &&
           (convId == widget.conversationId || convId.toString() == widget.conversationId.toString())) {
         _processReceivedMessage(msgData);
         
-        // Haptic feedback cho tin nhắn từ người khác
+        // Haptic feedback for messages from others
         final senderId = msgData['senderId'] ?? msgData['sender_id'];
         if (senderId != _currentUserId && 
             senderId != (_currentUserId == 63 ? 62 : null)) {
@@ -842,13 +851,13 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
     } catch (e) {
-      print('Lỗi xử lý dữ liệu từ sự kiện $eventName: $e');
+      print('Error processing data from event $eventName: $e');
     }
   }
 
   void _processReceivedMessage(Map<String, dynamic> data, {bool isSentEvent = false}) {
     try {
-      // Convert conversation ID nếu cần
+      // Convert conversation ID if needed
       dynamic rawConvId = data['conversationId'] ?? data['conversation_id'];
       int? conversationId;
       
@@ -864,7 +873,7 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       }
 
-      // Xử lý sender ID
+      // Process sender ID
       dynamic senderIdRaw = data['senderId'] ?? data['sender_id'] ?? data['userId'] ?? data['user_id'];
       int? senderId;
       
@@ -876,10 +885,10 @@ class _ChatScreenState extends State<ChatScreen> {
         } catch (e) {}
       }
       
-      // Lấy nội dung tin nhắn
+      // Get message content
       final content = data['content'] ?? data['message'] ?? data['text'] ?? '';
       
-      // Lấy ID tin nhắn
+      // Get message ID
       dynamic msgIdRaw = data['id'] ?? data['messageId'] ?? data['message_id'];
       int? msgId;
       
@@ -895,48 +904,74 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       }
 
-      // Tạo key duy nhất để tránh trùng lặp
+      // Create unique key to avoid duplicates
       final String messageKey = "$senderId-$content-${data['createdAt'] ?? ''}";
       if (_processedMessageKeys.contains(messageKey)) {
         return;
       }
       _processedMessageKeys.add(messageKey);
       
-      // Xác định xem tin nhắn có phải từ người dùng hiện tại
+      // Determine if message is from current user
       final bool isSentByCurrentUser = data['isFromCurrentUser'] == true || 
                                      senderId == _currentUserId || 
                                      (senderId == 62 && _currentUserId == 63);
       
-      // Tạo bản sao của dữ liệu và thêm thông tin cần thiết
+      // Create copy of data with additional info
       final enhancedData = Map<String, dynamic>.from(data);
       enhancedData['isFromCurrentUser'] = isSentByCurrentUser;
       enhancedData['senderId'] = senderId;
       enhancedData['content'] = content;
       enhancedData['conversationId'] = conversationId;
     
-      // Đảm bảo có trường createdAt
+      // Ensure createdAt field exists
       if (enhancedData['createdAt'] == null) {
         enhancedData['createdAt'] = DateTime.now().toIso8601String();
       }
     
       try {
-        // Tạo đối tượng message từ dữ liệu
+        // Create message object from data
         final MessageModel newMessage = MessageModel.fromMap(enhancedData);
         
-        // Kiểm tra tin nhắn đã tồn tại chưa
+        // Update group participant info if needed
+        if (widget.isGroup && !isSentByCurrentUser && senderId != null) {
+          // Update sender info if available in data
+          if (data['sender'] != null || data['user'] != null) {
+            final sender = data['sender'] ?? data['user'];
+            if (sender is Map) {
+              final senderName = sender['name'] ?? 'Unknown';
+              final senderAvatar = sender['avatar'];
+              
+              setState(() {
+                _groupParticipants[senderId!] = {
+                  'id': senderId,
+                  'name': senderName,
+                  'avatar': senderAvatar
+                };
+              });
+              
+              _saveGroupParticipantsToCache();
+            }
+          }
+          // Load user info if not available
+          else if (!_groupParticipants.containsKey(senderId)) {
+            _loadUserInfo(senderId);
+          }
+        }
+        
+        // Check if message already exists
         int? existingIndex;
         
-        // Kiểm tra bằng ID
+        // Check by ID
         if (msgId != null && msgId > 0) {
           existingIndex = messages.indexWhere((msg) => msg.id == msgId);
         }
         
-        // Kiểm tra bằng nội dung và người gửi (cho tin nhắn tạm)
+        // Check by content and sender (for temp messages)
         if ((existingIndex == null || existingIndex < 0) && content.toString().isNotEmpty) {
           existingIndex = messages.indexWhere(
             (msg) => msg.content == content && 
                     msg.senderId == senderId &&
-                    DateTime.now().difference(msg.createdAt).inMinutes < 5  // Chỉ xét tin nhắn trong 5 phút gần đây
+                    DateTime.now().difference(msg.createdAt).inMinutes < 5
           );
         }
         
@@ -944,41 +979,41 @@ class _ChatScreenState extends State<ChatScreen> {
         
         setState(() {
           if (existingIndex != null && existingIndex >= 0) {
-            // Cập nhật tin nhắn hiện có
+            // Update existing message
             messages[existingIndex] = newMessage;
           } else {
-            // Kiểm tra một lần nữa để tránh trùng lặp
+            // Double check to avoid duplicates
             if (!messages.any((msg) => 
                 (msgId != null && msgId > 0 && msg.id == msgId) || 
                 (msg.content == content && msg.senderId == senderId && 
                  DateTime.now().difference(msg.createdAt).inMinutes < 5))) {
-              // Thêm tin nhắn mới
+              // Add new message
               messages.insert(0, newMessage);
               messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
             }
           }
         });
         
-        // Cuộn xuống nếu đang ở cuối hoặc tin nhắn từ người khác
+        // Scroll to bottom if at bottom or message from other user
         if (_isAtBottom || !isSentByCurrentUser) {
           _scrollToBottom();
         }
         
-        // Đánh dấu đã đọc nếu tin nhắn từ người khác
+        // Mark as read if message from other user
         if (!isSentByCurrentUser && _socketService != null) {
           _socketService!.sendReadStatus(widget.conversationId);
         }
       } catch (e) {
-        print('Lỗi tạo MessageModel: $e');
+        print('Error creating MessageModel: $e');
       }
     
-      // Xóa key sau 1 phút để tránh memory leak
-      Future.delayed(Duration(minutes: 1), () {
+      // Remove key after 1 minute to avoid memory leak
+      Future.delayed(const Duration(minutes: 1), () {
         _processedMessageKeys.remove(messageKey);
       });
     
     } catch (e) {
-      print('Lỗi xử lý tin nhắn nhận được: $e');
+      print('Error processing received message: $e');
     }
   }
 
@@ -1007,7 +1042,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // Cập nhật UI của AppBar giống talktalk-frontend
+  @override
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
       elevation: 0,
@@ -1047,7 +1082,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   : null,
             ),
             const SizedBox(width: 10),
-            // Thông tin người nhận
+            // Receiver info
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1061,14 +1096,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
-                  // Trạng thái hoặc tin nhắn nhóm
+                  // Status or group info
                   Visibility(
                     visible: isTyping || widget.isGroup,
                     child: Row(
                       children: [
                         if (isTyping)
                           Text(
-                            '${_userTypingMap.values.isNotEmpty ? _userTypingMap.values.first : widget.receiverUser['name']} đang nhập...',
+                            '${_userTypingMap.values.isNotEmpty ? _userTypingMap.values.first : widget.receiverUser['name']} typing...',
                             style: TextStyle(
                               fontSize: 12,
                               color: Theme.of(context).colorScheme.primary,
@@ -1078,13 +1113,13 @@ class _ChatScreenState extends State<ChatScreen> {
                           Row(
                             children: [
                               Icon(
-                                Icons.info_outline,
+                                Icons.group,
                                 size: 12,
                                 color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                'Thông tin nhóm',
+                                '${_groupParticipants.length > 0 ? _groupParticipants.length : "loading..."} members',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
@@ -1102,25 +1137,25 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
       actions: [
-        // Thêm nút gọi điện
+        // Call button
         IconButton(
           icon: Icon(Icons.call, color: Theme.of(context).colorScheme.primary),
           onPressed: () {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Tính năng gọi điện đang được phát triển'))
+              const SnackBar(content: Text('Call feature coming soon'))
             );
           },
         ),
-        // Thêm nút gọi video
+        // Video call button
         IconButton(
           icon: Icon(Icons.videocam, color: Theme.of(context).colorScheme.primary),
           onPressed: () {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Tính năng gọi video đang được phát triển'))
+              const SnackBar(content: Text('Video call feature coming soon'))
             );
           },
         ),
-        // Thêm nút menu (3 chấm)
+        // Menu button
         PopupMenuButton<String>(
           icon: Icon(
             Icons.more_vert,
@@ -1131,29 +1166,29 @@ class _ChatScreenState extends State<ChatScreen> {
               _navigateToGroupSettings();
             } else if (value == 'search') {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Tính năng tìm kiếm đang được phát triển'))
+                const SnackBar(content: Text('Search feature coming soon'))
               );
             }
           },
           itemBuilder: (context) => [
-            PopupMenuItem(
+            const PopupMenuItem(
               value: 'search',
               child: Row(
                 children: [
                   Icon(Icons.search),
                   SizedBox(width: 10),
-                  Text('Tìm kiếm'),
+                  Text('Search'),
                 ],
               ),
             ),
             if (widget.isGroup)
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'group_settings',
                 child: Row(
                   children: [
                     Icon(Icons.group),
                     SizedBox(width: 10),
-                    Text('Cài đặt nhóm'),
+                    Text('Group settings'),
                   ],
                 ),
               ),
@@ -1165,22 +1200,21 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _scrollToBottom() {
     if (_scrollController.hasClients) {
-      Future.delayed(Duration(milliseconds: 100), () {
+      Future.delayed(const Duration(milliseconds: 100), () {
         _scrollController.animateTo(
           0,
-          duration: Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         );
       });
     }
   }
 
-  // Cập nhật UI nút cuộn xuống giống talktalk-frontend
   Widget _buildScrollToBottomButton() {
     return AnimatedOpacity(
       opacity: _isAtBottom ? 0.0 : 1.0,
-      duration: Duration(milliseconds: 300),
-      child: _isAtBottom ? SizedBox.shrink() : Positioned(
+      duration: const Duration(milliseconds: 300),
+      child: _isAtBottom ? const SizedBox.shrink() : Positioned(
         bottom: 80,
         right: 15,
         child: Material(
@@ -1191,8 +1225,8 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: _scrollToBottom,
             borderRadius: BorderRadius.circular(24),
             child: Container(
-              padding: EdgeInsets.all(8),
-              decoration: BoxDecoration(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -1207,13 +1241,12 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  // Cập nhật UI tin nhắn đang nhập giống talktalk-frontend
   Widget _buildTypingIndicator() {
-    if (!isTyping) return SizedBox.shrink();
+    if (!isTyping) return const SizedBox.shrink();
     
     return Container(
-      padding: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-      margin: EdgeInsets.only(left: 12, right: 12, bottom: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+      margin: const EdgeInsets.only(left: 12, right: 12, bottom: 4),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.5),
         borderRadius: BorderRadius.circular(16),
@@ -1225,12 +1258,12 @@ class _ChatScreenState extends State<ChatScreen> {
             width: 16,
             height: 16,
             child: Center(
-              child: LoadingIndicator(),
+              child: _buildLoadingIndicator(),
             ),
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           Text(
-            '${_userTypingMap.values.isNotEmpty ? _userTypingMap.values.first : widget.receiverUser['name']} đang nhập...',
+            '${_userTypingMap.values.isNotEmpty ? _userTypingMap.values.first : widget.receiverUser['name']} typing...',
             style: TextStyle(
               fontSize: 12,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1241,19 +1274,18 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  // Widget cho loading indicator động giống với web
-  Widget LoadingIndicator() {
+  Widget _buildLoadingIndicator() {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: List.generate(
         3,
         (index) => TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.0, end: 1.0),
-          duration: Duration(milliseconds: 600),
+          duration: const Duration(milliseconds: 600),
           curve: Curves.easeInOut, 
           builder: (context, value, child) {
             return Container(
-              margin: EdgeInsets.symmetric(horizontal: 1),
+              margin: const EdgeInsets.symmetric(horizontal: 1),
               width: 4,
               height: 4 * (0.5 + (sin((value * 2 * 3.14) + index * 1.0) + 1) / 2),
               decoration: BoxDecoration(
@@ -1267,78 +1299,98 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  // Cập nhật danh sách tin nhắn với UI mới
   Widget _buildMessageList() {
-    return Stack(
-      children: [
-        // Hiển thị thẻ trạng thái kết nối 
-        AnimatedPositioned(
-          top: _showConnectionStatus ? 0 : -40,
-          left: 0,
-          right: 0,
-          duration: Duration(milliseconds: 300),
-          child: Container(
-            color: _isSocketConnected 
-                ? Colors.green.withOpacity(0.8)
-                : Colors.red.withOpacity(0.8),
-            padding: EdgeInsets.symmetric(vertical: 4),
-            child: Center(
-              child: Text(
-                _isSocketConnected ? 'Đã kết nối' : 'Mất kết nối',
-                style: TextStyle(color: Colors.white, fontSize: 12),
-              ),
-            ),
-          ),
-        ),
+    return ListView.builder(
+      controller: _scrollController,
+      reverse: true,
+      padding: const EdgeInsets.only(bottom: 8, top: 8),
+      itemCount: messages.length,
+      itemBuilder: (context, index) {
+        final message = messages[index];
+        final isFromCurrentUser = message.senderId == _currentUserId ||
+            (message.senderId == 62 && _currentUserId == 63);
         
-        Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollController,
-                reverse: true,
-                padding: EdgeInsets.only(bottom: 8, top: 8),
-                itemCount: messages.length,
-                itemBuilder: (context, index) {
-                  final message = messages[index];
-                  final isFromCurrentUser = message.senderId == _currentUserId || 
-                                          (message.senderId == 62 && _currentUserId == 63);
-                  
-                  // Xác định tin nhắn có phải là chuỗi từ cùng một người không
-                  bool isSequential = index < messages.length - 1 && 
-                                    messages[index + 1].senderId == message.senderId;
-                                    
-                  return MessageBubble(
-                    message: message,
-                    isMe: isFromCurrentUser,
-                    isSequential: isSequential,
-                    userAvatar: isFromCurrentUser 
-                      ? {'avatar': _currentUserInfo?.avatar, 'name': _currentUserInfo?.name ?? 'Me'}
-                      : {'avatar': widget.receiverUser['avatar'], 'name': widget.receiverUser['name']},
-                    onLongPress: () => _showMessageOptions(message),
-                  );
-                },
-              ),
-            ),
+        // Determine if message is part of a sequence
+        bool isSequential = index < messages.length - 1 && 
+                          messages[index + 1].senderId == message.senderId;
+
+        // Get sender info for group chat
+        Map<String, dynamic>? senderInfo;
+        
+        if (widget.isGroup) {
+          if (_groupParticipants.containsKey(message.senderId)) {
+            // If sender info exists in _groupParticipants
+            senderInfo = _groupParticipants[message.senderId];
+          } else if (message.senderId == _currentUserId) {
+            // If message is from current user
+            senderInfo = {
+              'id': _currentUserId,
+              'name': _currentUserInfo?.name ?? 'Me',
+              'avatar': _currentUserInfo?.avatar
+            };
+          } else {
+            // If sender info not found, create default
+            senderInfo = {
+              'id': message.senderId,
+              'name': 'Member #${message.senderId}',
+              'avatar': null
+            };
             
-            // Thêm chỉ báo đang nhập với hiệu ứng đẹp hơn
-            AnimatedContainer(
-              height: isTyping ? 30 : 0,
-              duration: Duration(milliseconds: 300),
-              alignment: Alignment.centerLeft,
-              child: AnimatedOpacity(
-                opacity: isTyping ? 1.0 : 0.0,
-                duration: Duration(milliseconds: 300),
-                child: _buildTypingIndicator(),
-              ),
-            ),
-          ],
-        ),
+            // Try to load user info
+            _loadUserInfo(message.senderId);
+          }
+        }
         
-        // Nút cuộn xuống
-        _buildScrollToBottomButton(),
-      ],
+        return MessageBubble(
+          message: message,
+          isMe: isFromCurrentUser,
+          isSequential: isSequential,
+          userAvatar: isFromCurrentUser 
+            ? {'avatar': _currentUserInfo?.avatar, 'name': _currentUserInfo?.name ?? 'Me'}
+            : widget.isGroup && senderInfo != null
+                ? senderInfo
+                : {'avatar': widget.receiverUser['avatar'], 'name': widget.receiverUser['name']},
+          onLongPress: () => _showMessageOptions(message),
+          isGroup: widget.isGroup,
+          senderInfo: senderInfo,
+        );
+      },
     );
+  }
+
+  Future<void> _loadUserInfo(int userId) async {
+    // Skip if info already exists
+    if (_groupParticipants.containsKey(userId)) return;
+    
+    try {
+      final userInfo = await _userService.getUserById(userId);
+      if (userInfo != null && mounted) {
+        setState(() {
+          _groupParticipants[userId] = {
+            'id': userId,
+            'name': userInfo.name,
+            'avatar': userInfo.avatar
+          };
+        });
+        
+        // Save participant info to storage
+        _saveGroupParticipantsToCache();
+      }
+    } catch (e) {
+      print('Could not load user info #$userId: $e');
+    }
+  }
+
+  Future<void> _saveGroupParticipantsToCache() async {
+    if (!widget.isGroup || _groupParticipants.isEmpty) return;
+    
+    try {
+      final groupKey = 'group_participants_${widget.conversationId}';
+      final participantsJson = jsonEncode(_groupParticipants);
+      await _saveParticipantsToStorage(groupKey, participantsJson);
+    } catch (e) {
+      print('Could not save group participants: $e');
+    }
   }
 
   @override
@@ -1368,11 +1420,19 @@ class _ChatScreenState extends State<ChatScreen> {
                         color: Theme.of(context).colorScheme.primary,
                       ),
                     )
-                  : _buildMessageList(),
+                  : Stack(
+                      children: [
+                        _buildMessageList(),
+                        _buildScrollToBottomButton(),
+                      ],
+                    ),
             ),
             
+            // Thanh trạng thái đang nhập
+            _buildTypingIndicator(),
+            
             // Thanh phân cách nhẹ
-            Divider(height: 1, thickness: 0.5),
+            const Divider(height: 1, thickness: 0.5),
             
             // Form nhập tin nhắn
             MessageForm(
@@ -1400,8 +1460,8 @@ class _ChatScreenState extends State<ChatScreen> {
   void _copyMessage(MessageModel message) {
     Clipboard.setData(ClipboardData(text: message.content));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Đã sao chép tin nhắn'),
+      const SnackBar(
+        content: Text('Message copied'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       )
@@ -1425,18 +1485,18 @@ class _ChatScreenState extends State<ChatScreen> {
           messages.removeWhere((msg) => msg.id == message.id);
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Đã xóa tin nhắn'),
+          const SnackBar(
+            content: Text('Message deleted'),
             behavior: SnackBarBehavior.floating,
           )
         );
       }
     } catch (e) {
-      print('Lỗi xóa tin nhắn: $e');
+      print('Error deleting message: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Không thể xóa tin nhắn'),
+          const SnackBar(
+            content: Text('Could not delete message'),
             behavior: SnackBarBehavior.floating,
           )
         );
@@ -1449,16 +1509,16 @@ class _ChatScreenState extends State<ChatScreen> {
       final bool confirm = await showDialog(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text('Thu hồi tin nhắn'),
-          content: Text('Bạn có chắc muốn thu hồi tin nhắn này? Hành động này không thể hoàn tác.'),
+          title: const Text('Unsend Message'),
+          content: const Text('Are you sure you want to unsend this message? This action cannot be undone.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: Text('Hủy'),
+              child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text('Thu hồi'),
+              child: const Text('Unsend'),
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             ),
           ],
@@ -1491,18 +1551,18 @@ class _ChatScreenState extends State<ChatScreen> {
           }
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Đã thu hồi tin nhắn'),
+          const SnackBar(
+            content: Text('Message unsent'),
             behavior: SnackBarBehavior.floating,
           )
         );
       }
     } catch (e) {
-      print('Lỗi thu hồi tin nhắn: $e');
+      print('Error unsending message: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Không thể thu hồi tin nhắn'),
+          const SnackBar(
+            content: Text('Could not unsend message'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -1518,16 +1578,16 @@ class _ChatScreenState extends State<ChatScreen> {
           .where((conv) => conv['id'] != widget.conversationId)
           .toList();
     } catch (e) {
-      print('Lỗi tải cuộc trò chuyện: $e');
+      print('Error loading conversations: $e');
       return [];
     }
   }
 
   Future<void> _forwardMessage(MessageModel message) async {
     try {
-      // Hiển thị thông báo đang xử lý
+      // Show processing notification
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Row(
             children: [
               SizedBox(
@@ -1536,7 +1596,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)
               ),
               SizedBox(width: 12),
-              Text('Đang chuẩn bị chuyển tiếp...'),
+              Text('Preparing to forward...'),
             ],
           ),
           duration: Duration(seconds: 1),
@@ -1554,9 +1614,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (selectedConversation == null) return;
       
-      // Hiển thị thông báo đang chuyển tiếp
+      // Show forwarding notification
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Row(
             children: [
               SizedBox(
@@ -1565,7 +1625,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)
               ),
               SizedBox(width: 12),
-              Text('Đang chuyển tiếp...'),
+              Text('Forwarding...'),
             ],
           ),
           duration: Duration(seconds: 1),
@@ -1573,18 +1633,17 @@ class _ChatScreenState extends State<ChatScreen> {
         )
       );
 
-      // Lấy ID cuộc trò chuyện đích
+      // Get target conversation ID
       final targetConversationId = selectedConversation['id'];
       
-      // Chuyển tiếp tin nhắn qua API
+      // Forward message via API
       final forwardedMessage = await _messageService.forwardMessage(
         messageId: message.id,
         conversationId: targetConversationId,
       );
       
-      // Phát sự kiện socket
+      // Emit socket event
       if (_socketService != null && _socketService!.isConnected && forwardedMessage != null) {
-        // Sử dụng phương thức mới để phát sự kiện chuyển tiếp
         await _socketService!.forwardMessage(
           messageId: message.id,
           sourceConversationId: widget.conversationId,
@@ -1592,7 +1651,7 @@ class _ChatScreenState extends State<ChatScreen> {
           messageData: forwardedMessage
         );
         
-        // Phát thêm sự kiện global để đảm bảo tất cả client nhận được
+        // Emit global event to ensure all clients receive it
         _socketService!.emitEvent('global:message:forward', {
           'messageId': message.id,
           'sourceConversationId': widget.conversationId,
@@ -1604,12 +1663,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (forwardedMessage != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Row(
               children: [
                 Icon(Icons.check_circle, color: Colors.white, size: 18),
                 SizedBox(width: 8),
-                Text('Đã chuyển tiếp tin nhắn'),
+                Text('Message forwarded'),
               ],
             ),
             behavior: SnackBarBehavior.floating,
@@ -1618,11 +1677,11 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
     } catch (e) {
-      print('Lỗi chuyển tiếp tin nhắn: $e');
+      print('Error forwarding message: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Không thể chuyển tiếp tin nhắn'),
+          const SnackBar(
+            content: Text('Could not forward message'),
             behavior: SnackBarBehavior.floating,
             backgroundColor: Colors.red,
           ),
@@ -1631,7 +1690,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // Cập nhật dialog tùy chọn tin nhắn theo UI mới
   void _showMessageOptions(MessageModel message) {
     showDialog(
       context: context,
@@ -1646,5 +1704,127 @@ class _ChatScreenState extends State<ChatScreen> {
         onForward: () => _forwardMessage(message),
       ),
     );
+  }
+
+  Future<void> _loadGroupParticipants() async {
+    try {
+      print("Loading group participants...");
+      final conversation = await _conversationService.getConversationById(widget.conversationId);
+      if (conversation == null || !mounted) return;
+      
+      // Process participant info
+      final Map<int, Map<String, dynamic>> participants = {};
+      
+      // Case 1: Standard participants structure
+      if (conversation['participants'] != null && conversation['participants'] is List) {
+        for (var participant in conversation['participants']) {
+          // When user is a child object in participant
+          if (participant is Map && participant['user'] != null) {
+            final user = participant['user'];
+            if (user is Map) {
+              int userId = user['id'];
+              participants[userId] = {
+                'id': userId,
+                'name': user['name'] ?? 'Unknown',
+                'avatar': user['avatar'],
+              };
+            }
+          } 
+          // When participant is the user
+          else if (participant is Map && participant['id'] != null) {
+            int userId = participant['id'];
+            participants[userId] = {
+              'id': userId,
+              'name': participant['name'] ?? 'Unknown',
+              'avatar': participant['avatar'],
+            };
+          }
+        }
+      }
+      
+      // Case 2: Check members field
+      if (conversation['members'] != null && conversation['members'] is List && participants.isEmpty) {
+        for (var member in conversation['members']) {
+          if (member is Map && member['id'] != null) {
+            int userId = member['id'];
+            participants[userId] = {
+              'id': userId,
+              'name': member['name'] ?? 'Unknown',
+              'avatar': member['avatar'],
+            };
+          }
+        }
+      }
+      
+      // Add current user if not in list
+      if (_currentUserId != null && !participants.containsKey(_currentUserId)) {
+        participants[_currentUserId!] = {
+          'id': _currentUserId!,
+          'name': _currentUserInfo?.name ?? 'Me',
+          'avatar': _currentUserInfo?.avatar,
+        };
+      }
+      
+      print("Found ${participants.length} members in group");
+      
+      // Save member info and update UI
+      if (mounted) {
+        setState(() {
+          _groupParticipants = participants;
+        });
+      }
+      
+      // Save to cache for future use
+      await _saveParticipantsToStorage(
+        'group_participants_${widget.conversationId}', 
+        jsonEncode(participants)
+      );
+    } catch (e) {
+      print('Error loading group participants: $e');
+      // Try to load from cache if API fails
+      await _loadParticipantsFromStorage();
+    }
+  }
+
+  Future<void> _saveParticipantsToStorage(String key, String data) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, data);
+    } catch (e) {
+      print('Error saving data: $e');
+    }
+  }
+
+  Future<void> _loadParticipantsFromStorage() async {
+    try {
+      final groupKey = 'group_participants_${widget.conversationId}';
+      final prefs = await SharedPreferences.getInstance();
+      final participantsJson = prefs.getString(groupKey);
+      
+      if (participantsJson != null && participantsJson.isNotEmpty) {
+        final decoded = jsonDecode(participantsJson);
+        
+        if (decoded is Map) {
+          final Map<int, Map<String, dynamic>> participants = {};
+          decoded.forEach((key, value) {
+            if (value is Map) {
+              final userId = int.tryParse(key) ?? 0;
+              if (userId > 0) {
+                participants[userId] = Map<String, dynamic>.from(value);
+              }
+            }
+          });
+          
+          if (participants.isNotEmpty && mounted) {
+            setState(() {
+              _groupParticipants = participants;
+            });
+            print('Loaded ${participants.length} group members from cache');
+          }
+        }
+      }
+    } catch (e) {
+      print('Error loading data from cache: $e');
+    }
   }
 }

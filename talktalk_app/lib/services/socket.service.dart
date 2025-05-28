@@ -26,6 +26,8 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<String, dynamic>> _conversationUpdatedStreamController = 
       StreamController<Map<String, dynamic>>.broadcast();
+  static final StreamController<Map<String, dynamic>> _groupCreatedStreamController = 
+      StreamController<Map<String, dynamic>>.broadcast();
 
   // Stream getters
   static Stream<Map<String, dynamic>> get messageStream => _messageStreamController.stream;
@@ -33,6 +35,7 @@ class SocketService {
   static Stream<Map<String, dynamic>> get friendAcceptedStream => _friendAcceptedStreamController.stream;
   static Stream<Map<String, dynamic>> get conversationCreatedStream => _conversationCreatedStreamController.stream;
   static Stream<Map<String, dynamic>> get conversationUpdatedStream => _conversationUpdatedStreamController.stream;
+  static Stream<Map<String, dynamic>> get groupCreatedStream => _groupCreatedStreamController.stream;
 
   // Properties
   bool get isConnected => _isConnected;
@@ -268,6 +271,22 @@ class SocketService {
         print('Lỗi xử lý conversation:created: $e');
       }
     });
+    
+    // Thêm listener cho các sự kiện tạo nhóm mới
+    final groupEvents = ['group:created', 'global:conversation:created'];
+    for (final event in groupEvents) {
+      socket.on(event, (data) {
+        try {
+          Map<String, dynamic> groupData = _parseData(data);
+          _groupCreatedStreamController.add(groupData);
+          
+          // Cũng thêm vào conversation created stream để đảm bảo các listener khác nhận được
+          _conversationCreatedStreamController.add(groupData);
+        } catch (e) {
+          print('Lỗi xử lý $event: $e');
+        }
+      });
+    }
   }
 
   // Helper method to parse socket data
@@ -642,4 +661,32 @@ class SocketService {
   static Stream<Map<String, dynamic>> get messageForwardedStream => 
       _messageStreamControllers['message:forwarded']?.stream ?? 
       Stream<Map<String, dynamic>>.empty();
+
+  // Thêm phương thức để phát sự kiện tạo nhóm
+  Future<void> createGroupEvent(Map<String, dynamic> groupData) async {
+    await ensureConnection();
+    
+    if (socket.connected) {
+      try {
+        socket.emit('group:created', groupData);
+        socket.emit('global:conversation:created', groupData);
+      } catch (e) {
+        print('Lỗi phát sự kiện tạo nhóm: $e');
+      }
+    }
+  }
+
+  // Callback registration methods
+  void onGroupCreated(MessageCallback callback) {
+    final events = ['group:created', 'global:conversation:created'];
+    for (final event in events) {
+      socket.on(event, (data) {
+        try {
+          callback(_parseData(data));
+        } catch (e) {
+          print('Lỗi xử lý callback $event: $e');
+        }
+      });
+    }
+  }
 }
