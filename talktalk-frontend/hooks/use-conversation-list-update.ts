@@ -115,9 +115,17 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
         conversation: Conversation
       }) => {
         console.log('User removed from conversation:', data)
-        setConversations(prev => 
-          prev.map(conv => conv.id === data.conversationId ? data.conversation : conv)
-        )
+        // Check if conversation data is available
+        if (data.conversation) {
+          setConversations(prev => 
+            prev.map(conv => conv.id === data.conversationId ? data.conversation : conv)
+          )
+        } else {
+          // If conversation data is not available (edge case), refresh to get latest state
+          console.log('No conversation data in user removal event, forcing refresh')
+        }
+        
+        // Always refresh to ensure data consistency
         router.refresh()
       },
         // Handle friend request acceptances - they create new conversations

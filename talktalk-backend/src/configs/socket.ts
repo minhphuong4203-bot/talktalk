@@ -138,7 +138,7 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket forward message error:', error)
         socket.emit('error', { message: 'Failed to forward message' })
       }
-    }) // Handle leaving conversation rooms
+    }) // Handle leaving conversation rooms      
     socket.on('conversation:leave', async ({ conversationId, isActualLeave = false }) => {
       try {
         const roomName = `conversation_${conversationId}`
@@ -171,6 +171,17 @@ export const setupSocketHandlers = (io: Server) => {
             })
 
             if (user) {
+              // IMPORTANT: First remove the user from the conversation participants
+              // This ensures the updated conversation doesn't include the leaving user
+              await db.conversationParticipant.delete({
+                where: {
+                  userId_conversationId: {
+                    userId: userId,
+                    conversationId: conversationId,
+                  },
+                },
+              })
+              
               // Create a system message for the leave event
               const systemMessage = await db.message.create({
                 data: {
@@ -190,10 +201,37 @@ export const setupSocketHandlers = (io: Server) => {
                 data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
               })
 
+              // Fetch the updated conversation with participants after the user left
+              // This will be used to update other clients' UI with the current members list
+              const updatedConversation = await db.conversation.findFirst({
+                where: { id: conversationId },
+                include: {
+                  participants: {
+                    include: {
+                      user: {
+                        select: { id: true, name: true, avatar: true },
+                      },
+                    },
+                  },
+                },
+              })              
+                console.log('Emitting conversation:user:removed with updated conversation:', {
+                participantsCount: updatedConversation?.participants?.length
+              })
+
               // Broadcast the system message to all participants in the conversation
-              io.to(roomName).emit('message:receive', {
+              io.in(roomName).emit('message:receive', {
                 ...systemMessage,
-                conversation,
+                conversation: updatedConversation,
+              })
+
+              // Also send a dedicated user:removed event to update the participants list in real-time
+              io.in(roomName).emit('conversation:user:removed', {
+                conversationId,
+                removedUserId: userId,
+                removedBy: undefined, // undefined means voluntary leave
+                systemMessage,
+                conversation: updatedConversation,
               })
             }
           }
