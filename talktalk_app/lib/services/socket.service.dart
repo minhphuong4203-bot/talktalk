@@ -179,6 +179,55 @@ class SocketService {
         print('Lỗi xử lý message:unsent: $e');
       }
     });
+
+    // Thêm listener cho sự kiện tin nhắn chuyển tiếp
+    socket.on('message:forwarded', (data) {
+      try {
+        Map<String, dynamic> forwardData = _parseData(data);
+        
+        // Tạo stream controller cho sự kiện tin nhắn được chuyển tiếp nếu chưa có
+        if (!_messageStreamControllers.containsKey('message:forwarded')) {
+          _messageStreamControllers['message:forwarded'] = StreamController<Map<String, dynamic>>.broadcast();
+        }
+        
+        // Phát sự kiện qua stream
+        _messageStreamControllers['message:forwarded']?.add(forwardData);
+        
+        // Thông báo chung cho stream message
+        _messageStreamController.add({
+          ...forwardData,
+          'type': 'message:forwarded'
+        });
+      } catch (e) {
+        print('Lỗi xử lý message:forwarded: $e');
+      }
+    });
+    
+    // Thêm nữa cho sự kiện tương tự
+    final forwardEvents = ['global:message:forward', 'message:forward'];
+    for (final event in forwardEvents) {
+      socket.on(event, (data) {
+        try {
+          Map<String, dynamic> forwardData = _parseData(data);
+          
+          // Tạo stream controller cho sự kiện tin nhắn được chuyển tiếp nếu chưa có
+          if (!_messageStreamControllers.containsKey('message:forwarded')) {
+            _messageStreamControllers['message:forwarded'] = StreamController<Map<String, dynamic>>.broadcast();
+          }
+          
+          // Phát sự kiện qua stream
+          _messageStreamControllers['message:forwarded']?.add(forwardData);
+          
+          // Thông báo chung cho stream message
+          _messageStreamController.add({
+            ...forwardData,
+            'type': 'message:forwarded'
+          });
+        } catch (e) {
+          print('Lỗi xử lý $event: $e');
+        }
+      });
+    }
   }
   
   void _setupFriendRequestListeners() {
@@ -489,6 +538,23 @@ class SocketService {
     });
   }
   
+  void onMessageForwarded(MessageCallback callback) {
+    final forwardEvents = [
+      'message:forwarded', 'message:forward', 
+      'global:message:forward', 'global:message:forwarded'
+    ];
+    
+    for (final event in forwardEvents) {
+      socket.on(event, (data) {
+        try {
+          callback(_parseData(data));
+        } catch (e) {
+          print('Lỗi xử lý callback $event: $e');
+        }
+      });
+    }
+  }
+  
   // Lấy ID người dùng hiện tại
   Future<int?> getAuthenticatedUserId() async {
     if (_authenticatedUserId != null) {
@@ -542,4 +608,38 @@ class SocketService {
       }
     }
   }
+
+  Future<void> forwardMessage({
+    required int messageId,
+    required int sourceConversationId,
+    required int targetConversationId,
+    Map<String, dynamic>? messageData
+  }) async {
+    await ensureConnection();
+    
+    if (socket.connected) {
+      try {
+        final data = {
+          'messageId': messageId,
+          'sourceConversationId': sourceConversationId,
+          'targetConversationId': targetConversationId,
+          'timestamp': DateTime.now().toIso8601String(),
+        };
+        
+        if (messageData != null) {
+          data['message'] = messageData;
+        }
+        
+        socket.emit('message:forward', data);
+        socket.emit('global:message:forward', data);
+      } catch (e) {
+        print('Lỗi phát sự kiện chuyển tiếp tin nhắn: $e');
+      }
+    }
+  }
+  
+  // Thêm getter cho stream tin nhắn được chuyển tiếp
+  static Stream<Map<String, dynamic>> get messageForwardedStream => 
+      _messageStreamControllers['message:forwarded']?.stream ?? 
+      Stream<Map<String, dynamic>>.empty();
 }
