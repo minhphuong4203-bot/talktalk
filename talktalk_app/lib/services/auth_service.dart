@@ -217,4 +217,20 @@ class AuthService {
       throw Exception(data['error']['message'] ?? 'Đặt lại mật khẩu thất bại');
     }
   }
+
+  // Thêm phương thức này vào AuthService
+  Future<Map<String, dynamic>?> getCurrentUserInfo() async {
+    final prefs = await SharedPreferences.getInstance();
+    final userJson = prefs.getString('user');
+    
+    if (userJson != null) {
+      try {
+        return jsonDecode(userJson);
+      } catch (e) {
+        print('Lỗi khi lấy thông tin người dùng: $e');
+        return null;
+      }
+    }
+    return null;
+  }
 }

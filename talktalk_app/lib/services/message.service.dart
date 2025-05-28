@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:path/path.dart' as path;
@@ -8,160 +7,93 @@ import 'package:mime/mime.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'auth_service.dart';
 import '../models/message.model.dart';
+import 'package:talktalk_app/services/socket.service.dart';
 
 class MessageService {
   final AuthService _authService = AuthService();
   final String _baseUrl = dotenv.env['API_BASE_URL'] ?? '';
 
+  // Lấy danh sách tin nhắn của một cuộc trò chuyện
   Future<List<MessageModel>?> fetchMessages(int conversationId) async {
     try {
-      print('Fetching messages for conversation: $conversationId');
-
       if (conversationId <= 0) {
-        throw Exception('Invalid conversation ID');
+        throw Exception('ID cuộc trò chuyện không hợp lệ');
       }
 
       final token = await _authService.getAccessToken();
       if (token == null) {
-        throw Exception('No authentication token available');
+        throw Exception('Không có token xác thực');
       }
 
-      String endpoint = '$_baseUrl/messages/conversation/$conversationId';
-      var response = await http.get(
+      final endpoint = '$_baseUrl/messages/conversation/$conversationId';
+      final response = await http.get(
         Uri.parse(endpoint),
         headers: {'Authorization': 'Bearer $token'},
       );
 
-      print('Messages API response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print('Response structure: ${responseData.runtimeType}');
-
-        List<MessageModel> messages = [];
-
-        // Kiểm tra cấu trúc dữ liệu và xử lý phù hợp
-        if (responseData is Map<String, dynamic>) {
-          if (responseData['data'] != null) {
-            print('Found nested messages structure');
-
-            // In chi tiết để debug
-            print('Data type: ${responseData['data'].runtimeType}');
-            print('Data content: ${responseData['data']}');
-
-            // Trường hợp data là Map chứa danh sách tin nhắn
-            if (responseData['data'] is Map<String, dynamic> &&
-                responseData['data']['messages'] is List) {
-              final messagesList = responseData['data']['messages'] as List;
-              print('Found messages list with ${messagesList.length} items');
-
-              for (var messageData in messagesList) {
-                try {
-                  if (messageData is Map<String, dynamic>) {
-                    // Kiểm tra các trường cần thiết trước khi tạo model
-                    messageData.putIfAbsent('receiverId', () => 0);
-                    messageData.putIfAbsent('mediaAttachments', () => []);
-
-                    final message = MessageModel.fromMap(messageData);
-                    messages.add(message);
-                  }
-                } catch (e) {
-                  print('Error converting message: $e');
-                  print('Problematic data: $messageData');
-                }
-              }
-            }
-            // Trường hợp data là List trực tiếp
-            else if (responseData['data'] is List) {
-              final messagesList = responseData['data'] as List;
-              print(
-                'Found direct messages list with ${messagesList.length} items',
-              );
-
-              for (var messageData in messagesList) {
-                try {
-                  if (messageData is Map<String, dynamic>) {
-                    messageData.putIfAbsent('receiverId', () => 0);
-                    messageData.putIfAbsent('mediaAttachments', () => []);
-
-                    final message = MessageModel.fromMap(messageData);
-                    messages.add(message);
-                  }
-                } catch (e) {
-                  print('Error converting message: $e');
-                  print('Problematic data: $messageData');
-                }
-              }
-            }
-            // Trường hợp data là một Map chứa các thông tin khác
-            else if (responseData['data'] is Map<String, dynamic>) {
-              print('Data is a Map but does not contain direct messages list');
-              // Check if 'messages' field exists in any nested objects
-
-              // Tìm kiếm trong tất cả các trường của responseData['data']
-              final dataMap = responseData['data'] as Map<String, dynamic>;
-              for (var key in dataMap.keys) {
-                if (dataMap[key] is List && key.contains('message')) {
-                  print('Found messages list in field: $key');
-                  final messagesList = dataMap[key] as List;
-
-                  for (var messageData in messagesList) {
-                    try {
-                      if (messageData is Map<String, dynamic>) {
-                        messageData.putIfAbsent('receiverId', () => 0);
-                        messageData.putIfAbsent('mediaAttachments', () => []);
-
-                        final message = MessageModel.fromMap(messageData);
-                        messages.add(message);
-                      }
-                    } catch (e) {
-                      print('Error converting message: $e');
-                      print('Problematic data: $messageData');
-                    }
-                  }
-                }
-              }
-            }
-          }
-        } else if (responseData is List) {
-          // API trả về danh sách tin nhắn trực tiếp
-          print('Found direct list response');
-
-          for (var messageData in responseData) {
-            try {
-              if (messageData is Map<String, dynamic>) {
-                messageData.putIfAbsent('receiverId', () => 0);
-                messageData.putIfAbsent('mediaAttachments', () => []);
-
-                final message = MessageModel.fromMap(messageData);
-                messages.add(message);
-              }
-            } catch (e) {
-              print('Error converting message: $e');
-              print('Problematic data: $messageData');
-            }
-          }
-        }
-
-        // In kết quả để debug
-        print('Fetched messages response type: ${messages.runtimeType}');
-        print('Fetched messages response: ${messages.length} messages');
-
-        return messages;
+        return _parseMessagesResponse(responseData);
       } else {
-        // Thử endpoint thứ hai nếu cần
-        print('Error response from first endpoint: ${response.statusCode}');
-        print('Response body: ${response.body}');
-
-        // Thực hiện thêm debug nếu cần
+        print('Lỗi lấy tin nhắn: ${response.statusCode} - ${response.body}');
         return [];
       }
     } catch (e) {
-      print('Error in fetchMessages: $e');
+      print('Exception khi lấy tin nhắn: $e');
       return [];
     }
   }
 
+  // Phân tích cú pháp phản hồi từ API tin nhắn
+  List<MessageModel> _parseMessagesResponse(dynamic responseData) {
+    List<MessageModel> messages = [];
+
+    try {
+      if (responseData is Map<String, dynamic> && responseData['data'] != null) {
+        final data = responseData['data'];
+        
+        if (data is Map<String, dynamic> && data['messages'] is List) {
+          // Trường hợp {data: {messages: [...]}
+          _extractMessagesFromList(data['messages'], messages);
+        } else if (data is List) {
+          // Trường hợp {data: [...]}
+          _extractMessagesFromList(data, messages);
+        } else if (data is Map<String, dynamic>) {
+          // Tìm kiếm danh sách tin nhắn trong các trường con
+          for (var key in data.keys) {
+            if (data[key] is List && key.contains('message')) {
+              _extractMessagesFromList(data[key], messages);
+            }
+          }
+        }
+      } else if (responseData is List) {
+        // Trường hợp API trả về danh sách tin nhắn trực tiếp
+        _extractMessagesFromList(responseData, messages);
+      }
+    } catch (e) {
+      print('Lỗi khi phân tích dữ liệu tin nhắn: $e');
+    }
+
+    return messages;
+  }
+
+  // Trích xuất tin nhắn từ danh sách dữ liệu
+  void _extractMessagesFromList(List messagesList, List<MessageModel> messages) {
+    for (var messageData in messagesList) {
+      try {
+        if (messageData is Map<String, dynamic>) {
+          messageData.putIfAbsent('receiverId', () => 0);
+          messageData.putIfAbsent('mediaAttachments', () => []);
+          final message = MessageModel.fromMap(messageData);
+          messages.add(message);
+        }
+      } catch (e) {
+        print('Lỗi chuyển đổi tin nhắn: $e');
+      }
+    }
+  }
+
+  // Gửi tin nhắn văn bản
   Future<Map<String, dynamic>?> sendMessage({
     required int receiverId,
     required String content,
@@ -170,183 +102,121 @@ class MessageService {
   }) async {
     try {
       final token = await _authService.getAccessToken();
-      final currentUserId = senderId ?? await _authService.getCurrentUserId();
-      final url = '$_baseUrl/messages/send';
-
-      if (token == null) return null;
-
-      print('Sending message to API: $url');
-      print('- From: $currentUserId');
-      print('- To: $receiverId');
-      print('- In conversation: $conversationId');
-      print('- Content: $content');
-
+      final url = '$_baseUrl/messages';
+      
       final response = await http.post(
         Uri.parse(url),
         headers: {
-          'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
         },
-        body: json.encode({
-          'senderId': currentUserId,
+        body: jsonEncode({
           'receiverId': receiverId,
           'content': content,
           'conversationId': conversationId,
+          if (senderId != null) 'senderId': senderId,
         }),
       );
-
-      print('API response status: ${response.statusCode}');
-
-      if (response.statusCode == 200) {
-        final responseData = json.decode(response.body);
-        print('Send message success: ${responseData['success']}');
-        return responseData['data'];
+      
+      if (response.statusCode == 201) {
+        final Map<String, dynamic> sentMessage = jsonDecode(response.body);
+        _notifySocketOfNewMessage(sentMessage, conversationId);
+        return sentMessage;
       } else {
-        print('Error response: ${response.body}');
-        throw Exception('Không thể gửi tin nhắn: ${response.statusCode}');
+        print('Lỗi gửi tin nhắn: ${response.statusCode} - ${response.body}');
+        return null;
       }
     } catch (e) {
-      print('Exception sending message: $e');
-      throw e;
+      print('Exception khi gửi tin nhắn: $e');
+      return null;
     }
   }
 
-  Future<List<Map<String, dynamic>>> getMessagesByConversationId(
-    int conversationId,
-  ) async {
+  // Thông báo tin nhắn mới qua socket
+  void _notifySocketOfNewMessage(Map<String, dynamic> message, int conversationId) {
     try {
-      final token = await _authService.getAccessToken();
-      final currentUserId = await _authService.getCurrentUserId();
-
-      if (token == null) return [];
-
-      print('Getting messages for conversation: $conversationId');
-
-      final response = await http.get(
-        Uri.parse('$_baseUrl/messages/conversation/$conversationId'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final result = json.decode(response.body);
-
-        if (result['success'] == true && result['data'] != null) {
-          List<Map<String, dynamic>> messages =
-              (result['data'] as List)
-                  .map((m) => Map<String, dynamic>.from(m))
-                  .toList();
-
-          return messages;
+      if (SocketService.instance != null && SocketService.instance.isConnected) {
+        final socketMsgData = Map<String, dynamic>.from(message);
+        if (socketMsgData['conversationId'] == null) {
+          socketMsgData['conversationId'] = conversationId;
         }
-        return [];
-      } else {
-        print('Error getting messages: ${response.statusCode}');
-        return [];
+        SocketService.instance.broadcastNewMessage(socketMsgData);
       }
     } catch (e) {
-      print('Exception getting messages: $e');
-      return [];
+      print('Lỗi khi phát sự kiện socket tin nhắn mới: $e');
     }
   }
 
-  Future<void> deleteMessage(int messageId) async {
-    final token = await _authService.getAccessToken();
-    final url = '$_baseUrl/messages/delete/$messageId';
-
-    try {
-      final response = await http.delete(
-        Uri.parse(url),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to delete message: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Lỗi khi xóa tin nhắn: $e');
-      throw e;
-    }
-  }
-
+  // Tải lên tệp đính kèm
   Future<List<Map<String, dynamic>>> uploadAttachments(List<File> files) async {
     try {
       final token = await _authService.getAccessToken();
       if (token == null) {
-        throw Exception('No authentication token available');
+        throw Exception('Không có token xác thực');
       }
 
-      // Tạo request multipart
       var uri = Uri.parse('$_baseUrl/messages/upload-attachments');
       var request = http.MultipartRequest('POST', uri);
-
-      // Thêm authorization header
       request.headers['Authorization'] = 'Bearer $token';
 
       // Thêm mỗi file vào request
       for (var file in files) {
         final fileName = path.basename(file.path);
-        final mimeType =
-            lookupMimeType(file.path) ?? 'application/octet-stream';
-
-        // Thêm file vào request
+        final mimeType = lookupMimeType(file.path) ?? 'application/octet-stream';
         final multipartFile = await http.MultipartFile.fromPath(
-          'files', // Tên field phải khớp với backend
+          'files',
           file.path,
           filename: fileName,
           contentType: MediaType.parse(mimeType),
         );
-
         request.files.add(multipartFile);
       }
 
-      // Gửi request
-      print('Uploading ${files.length} files to $uri');
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
 
-      print('Upload attachments response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
-        final dynamic responseData = json.decode(response.body);
-        print('Upload response type: ${responseData.runtimeType}');
-
-        List<Map<String, dynamic>> attachments = [];
-
-        // Xử lý nhiều định dạng phản hồi khác nhau
-        if (responseData is Map<String, dynamic>) {
-          if (responseData['data'] != null) {
-            final dynamic data = responseData['data'];
-
-            if (data is List) {
-              for (var item in data) {
-                if (item is Map<String, dynamic>) {
-                  attachments.add(item);
-                }
-              }
-            } else if (data is Map<String, dynamic>) {
-              attachments.add(data);
-            }
-          }
-        } else if (responseData is List) {
-          for (var item in responseData) {
-            if (item is Map<String, dynamic>) {
-              attachments.add(item);
-            }
-          }
-        }
-
-        print('Processed ${attachments.length} attachments from response');
-        return attachments;
+        return _parseAttachmentsResponse(jsonDecode(response.body));
       } else {
-        print('Error response: ${response.body}');
-        throw Exception('Failed to upload attachments: ${response.statusCode}');
+        throw Exception('Không thể tải lên tệp đính kèm: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception uploading attachments: $e');
+      print('Exception khi tải lên tệp đính kèm: $e');
       throw e;
     }
   }
 
+  // Phân tích phản hồi từ API tệp đính kèm
+  List<Map<String, dynamic>> _parseAttachmentsResponse(dynamic responseData) {
+    List<Map<String, dynamic>> attachments = [];
+
+    try {
+      if (responseData is Map<String, dynamic> && responseData['data'] != null) {
+        final dynamic data = responseData['data'];
+        if (data is List) {
+          for (var item in data) {
+            if (item is Map<String, dynamic>) {
+              attachments.add(item);
+            }
+          }
+        } else if (data is Map<String, dynamic>) {
+          attachments.add(data);
+        }
+      } else if (responseData is List) {
+        for (var item in responseData) {
+          if (item is Map<String, dynamic>) {
+            attachments.add(item);
+          }
+        }
+      }
+    } catch (e) {
+      print('Lỗi khi phân tích dữ liệu tệp đính kèm: $e');
+    }
+
+    return attachments;
+  }
+
+  // Gửi tin nhắn có tệp đính kèm
   Future<Map<String, dynamic>?> sendMessageWithAttachments({
     required int receiverId,
     required String content,
@@ -360,13 +230,6 @@ class MessageService {
       final url = '$_baseUrl/messages/send';
 
       if (token == null) return null;
-
-      print('Sending message with attachments to API: $url');
-      print('- From: $currentUserId');
-      print('- To: $receiverId');
-      print('- In conversation: $conversationId');
-      print('- Content: $content');
-      print('- Attachments count: ${mediaAttachments.length}');
 
       final response = await http.post(
         Uri.parse(url),
@@ -383,36 +246,28 @@ class MessageService {
         }),
       );
 
-      print('API response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print('Send message success: ${responseData['success']}');
         return responseData['data'];
       } else {
-        print('Error response: ${response.body}');
         throw Exception('Không thể gửi tin nhắn: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception sending message with attachments: $e');
+      print('Exception khi gửi tin nhắn có tệp đính kèm: $e');
       throw e;
     }
   }
 
+  // Chuyển tiếp tin nhắn đến cuộc trò chuyện khác
   Future<Map<String, dynamic>?> forwardMessage({
     required int messageId,
     required int conversationId,
   }) async {
     try {
       final token = await _authService.getAccessToken();
-      final url = '$_baseUrl/messages/forward';
-
       if (token == null) return null;
 
-      print('Forwarding message to API: $url');
-      print('- messageId: $messageId');
-      print('- to conversation: $conversationId');
-
+      final url = '$_baseUrl/messages/forward';
       final response = await http.post(
         Uri.parse(url),
         headers: {
@@ -425,116 +280,121 @@ class MessageService {
         }),
       );
 
-      print('API response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print('Forward message success: ${responseData['success']}');
         return responseData['data'];
       } else {
-        print('Error response: ${response.body}');
-        throw Exception(
-          'Không thể chuyển tiếp tin nhắn: ${response.statusCode}',
-        );
+        throw Exception('Không thể chuyển tiếp tin nhắn: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception forwarding message: $e');
+      print('Exception khi chuyển tiếp tin nhắn: $e');
       throw e;
     }
   }
 
+  // Xóa tin nhắn cho người gửi
   Future<bool> deleteMessageForSender(int messageId) async {
     try {
       final token = await _authService.getAccessToken();
-      final url = '$_baseUrl/messages/delete/$messageId';
-
       if (token == null) return false;
 
-      print('Deleting message for sender: $url');
-      print('- messageId: $messageId');
-
+      final url = '$_baseUrl/messages/delete/$messageId';
       final response = await http.put(
         Uri.parse(url),
         headers: {'Authorization': 'Bearer $token'},
       );
 
-      print('API response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print('Delete message for sender success: ${responseData['success']}');
         return responseData['success'] ?? false;
       } else {
-        print('Error response: ${response.body}');
         throw Exception('Không thể xóa tin nhắn: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception deleting message: $e');
+      print('Exception khi xóa tin nhắn: $e');
       throw e;
     }
   }
 
+  // Thu hồi tin nhắn
   Future<bool> unsendMessage(int messageId) async {
     try {
       final token = await _authService.getAccessToken();
-      final url = '$_baseUrl/messages/unsend/$messageId';
-
       if (token == null) return false;
 
-      print('Unsending message: $url');
-      print('- messageId: $messageId');
-
+      final url = '$_baseUrl/messages/unsend/$messageId';
       final response = await http.put(
         Uri.parse(url),
         headers: {'Authorization': 'Bearer $token'},
       );
 
-      print('API response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print('Unsend message success: ${responseData['success']}');
         return responseData['success'] ?? false;
       } else {
-        print('Error response: ${response.body}');
         throw Exception('Không thể thu hồi tin nhắn: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception unsending message: $e');
+      print('Exception khi thu hồi tin nhắn: $e');
       throw e;
     }
   }
 
+  // Xóa tin nhắn cho người nhận
   Future<bool> deleteMessageForReceiver(int messageId) async {
     try {
       final token = await _authService.getAccessToken();
-      final url = '$_baseUrl/messages/delete-for-receiver/$messageId';
-
       if (token == null) return false;
 
-      print('Deleting message for receiver: $url');
-      print('- messageId: $messageId');
-
+      final url = '$_baseUrl/messages/delete-for-receiver/$messageId';
       final response = await http.put(
         Uri.parse(url),
         headers: {'Authorization': 'Bearer $token'},
       );
 
-      print('API response status: ${response.statusCode}');
-
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
-        print(
-          'Delete message for receiver success: ${responseData['success']}',
-        );
         return responseData['success'] ?? false;
       } else {
-        print('Error response: ${response.body}');
         throw Exception('Không thể xóa tin nhắn: ${response.statusCode}');
       }
     } catch (e) {
-      print('Exception deleting message: $e');
+      print('Exception khi xóa tin nhắn: $e');
       throw e;
+    }
+  }
+
+  // Lấy tin nhắn mới sau một tin nhắn cụ thể
+  Future<List<Map<String, dynamic>>?> getMessagesAfter(int conversationId, int lastMessageId) async {
+    try {
+      final token = await _authService.getAccessToken();
+      final url = '$_baseUrl/messages/conversation/$conversationId?after=$lastMessageId';
+      
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+      
+      if (response.statusCode == 200) {
+        final dynamic data = jsonDecode(response.body);
+        
+        if (data is Map) {
+          return [Map<String, dynamic>.from(data)];
+        } else if (data is List) {
+          return data.map((item) => Map<String, dynamic>.from(item)).toList();
+        } else {
+          return [];
+        }
+      } else {
+        print('Lỗi khi lấy tin nhắn mới: ${response.statusCode} - ${response.body}');
+        return [];
+      }
+    } catch (e) {
+      print('Exception khi lấy tin nhắn mới: $e');
+      return [];
     }
   }
 }

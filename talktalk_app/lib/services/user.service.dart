@@ -171,23 +171,6 @@ class UserService {
     }
   }
 
-  // 1. Gửi lời mời kết bạn
-  Future<void> sendFriendRequest(int friendId) async {
-    final token = await _authService.getAccessToken();
-    final response = await http.post(
-      Uri.parse('$_baseUrl/users/friend/add'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'friendId': friendId}),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception(jsonDecode(response.body)['error']['message']);
-    }
-  }
-
   Future<List<dynamic>> getFriendRequests() async {
     final token = await _authService.getAccessToken();
     final response = await http.get(
@@ -240,51 +223,7 @@ class UserService {
       final json = jsonDecode(response.body);
       throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
     }
-
-    // Nếu bạn có chức năng làm mới dữ liệu như revalidateTag('/chat'), có thể trigger ở đây
   }
-
-  // Future<List<dynamic>> getConversations() async {
-  //   final token = await _authService.getAccessToken();
-  //   final response = await http.get(
-  //     Uri.parse('$_baseUrl/conversations'),
-  //     headers: {
-  //       'Authorization': 'Bearer $token',
-  //       'Content-Type': 'application/json',
-  //     },
-  //   );
-
-  //   if (response.statusCode == 200) {
-  //     final data = jsonDecode(response.body);
-  //     return data['data']; // hoặc parse thành List<ConversationModel> nếu có model
-  //   } else {
-  //     final json = jsonDecode(response.body);
-  //     throw Exception(
-  //       json['message'] ?? 'Không thể lấy danh sách cuộc trò chuyện',
-  //     );
-  //   }
-  // }
-
-  // Future<void> updateProfilePicture(File imageFile) async {
-  //   final token = await _authService.getAccessToken();
-  //   final url = Uri.parse('$_baseUrl/users/profile-picture');
-
-  //   var request =
-  //       http.MultipartRequest('PATCH', url)
-  //         ..headers['Authorization'] = 'Bearer $token'
-  //         ..files.add(
-  //           await http.MultipartFile.fromPath(
-  //             'file',
-  //             imageFile.path,
-  //             contentType: MediaType('image', 'jpeg'), // hoặc png
-  //           ),
-  //         );
-
-  //   final response = await request.send();
-  //   if (response.statusCode != 200) {
-  //     throw 'Cập nhật ảnh đại diện thất bại';
-  //   }
-  // }
 
   // Get list of friends
   Future<List<Map<String, dynamic>>> getFriends() async {
@@ -304,6 +243,120 @@ class UserService {
           .toList();
     } else {
       throw Exception(json['message'] ?? 'Failed to load friends');
+    }
+  }
+
+  // Thêm hoặc cập nhật các phương thức sau trong UserService
+
+  // Thêm phương thức checkFriendStatus
+  Future<Map<String, dynamic>> checkFriendStatus(int userId) async {
+    try {
+      final token = await _authService.getAccessToken();
+      final currentUserId = await _authService.getCurrentUserId();
+      
+      // Kiểm tra xem có lời mời kết bạn gửi đi đang pending không
+      final sentRequestsResponse = await http.get(
+        Uri.parse('$_baseUrl/users/friend/requests/sent'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+      
+      if (sentRequestsResponse.statusCode == 200) {
+        final sentRequestsData = jsonDecode(sentRequestsResponse.body);
+        final sentRequests = sentRequestsData['data'] as List<dynamic>;
+        
+        // Tìm lời mời đã gửi đến userId
+        final sentRequest = sentRequests.firstWhere(
+          (request) => request['receiverId'] == userId && request['status'] == 'PENDING',
+          orElse: () => null,
+        );
+        
+        if (sentRequest != null) {
+          return {
+            'status': 'sent',
+            'requestId': sentRequest['id']
+          };
+        }
+      }
+      
+      // Kiểm tra xem có lời mời kết bạn nhận được đang pending không
+      final receivedRequestsResponse = await http.get(
+        Uri.parse('$_baseUrl/users/friend/requests'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+      
+      if (receivedRequestsResponse.statusCode == 200) {
+        final receivedRequestsData = jsonDecode(receivedRequestsResponse.body);
+        final receivedRequests = receivedRequestsData['data'] as List<dynamic>;
+        
+        // Tìm lời mời nhận từ userId
+        final receivedRequest = receivedRequests.firstWhere(
+          (request) => request['sender']['id'] == userId && request['status'] == 'PENDING',
+          orElse: () => null,
+        );
+        
+        if (receivedRequest != null) {
+          return {
+            'status': 'received',
+            'requestId': receivedRequest['id']
+          };
+        }
+      }
+      
+      // Kiểm tra xem đã là bạn bè chưa
+      final friendsResponse = await http.get(
+        Uri.parse('$_baseUrl/users/friends/me'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+      
+      if (friendsResponse.statusCode == 200) {
+        final friendsData = jsonDecode(friendsResponse.body);
+        final friends = friendsData['data'] as List<dynamic>;
+        
+        // Kiểm tra xem userId có trong danh sách bạn bè không
+        final isFriend = friends.any((friend) => friend['id'] == userId);
+        
+        if (isFriend) {
+          return {
+            'status': 'accepted',
+            'requestId': null
+          };
+        }
+      }
+      
+      // Nếu không rơi vào các trường hợp trên, không có mối quan hệ bạn bè
+      return {
+        'status': null,
+        'requestId': null
+      };
+    } catch (e) {
+      print('Exception checking friend status: $e');
+      return {'status': null, 'requestId': null};
+    }
+  }
+
+  // Cập nhật phương thức sendFriendRequest với trả về ID của request
+  Future<int?> sendFriendRequest(int friendId) async {
+    final token = await _authService.getAccessToken();
+    final response = await http.post(
+      Uri.parse('$_baseUrl/users/friend/add'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'friendId': friendId}),
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return data['data']['id']; // Trả về ID của friend request
+    } else {
+      throw Exception(jsonDecode(response.body)['message'] ?? 'Failed to send friend request');
     }
   }
 }

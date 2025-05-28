@@ -13,30 +13,42 @@ class ConversationService {
     int participantId,
     String name,
   ) async {
-    final token = await _authService.getAccessToken();
+    try {
+      final token = await _authService.getAccessToken();
 
-    final response = await http.post(
-      Uri.parse('$_baseUrl/conversations/new'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'participantIds': [participantId], // phải là mảng
-        'name': name,
-      }),
-    );
+      // Đảm bảo name không null hoặc rỗng
+      final effectiveName = name.trim().isNotEmpty ? name : 'Unknown User';
 
-    print(
-      'Create conversation response: ${response.statusCode}, ${response.body}',
-    );
+      final response = await http.post(
+        Uri.parse('$_baseUrl/conversations/new'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'participantIds': [participantId],
+          'name': effectiveName, 
+          'isGroup': false,
+        }),
+      );
 
-    final json = jsonDecode(response.body);
+      print('Create conversation response: ${response.statusCode}, ${response.body}');
+      print('Request body: ${jsonEncode({
+        'participantIds': [participantId],
+        'name': effectiveName,
+        'isGroup': false,
+      })}');
 
-    if (response.statusCode == 200) {
-      return json['data'];
-    } else {
-      throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body);
+        return json['data'];
+      } else {
+        final error = jsonDecode(response.body);
+        throw Exception(error['message'] ?? 'Tạo cuộc trò chuyện thất bại');
+      }
+    } catch (e) {
+      print('Exception tạo conversation: $e');
+      return null;
     }
   }
 

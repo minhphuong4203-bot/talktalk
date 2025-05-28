@@ -1,15 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import '../services/user.service.dart'; // Dịch vụ UserService của bạn
-// import 'chat_screen.dart';
-import '../models/user.model.dart'; // Model của bạn (UserModel)
+import '../services/user.service.dart';
+import '../models/user.model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talktalk_app/screens/chat/chat.screen.dart';
-import 'package:talktalk_app/screens/chat/chatgroup.screen.dart'; // This contains the CreateGroupScreen class
+import 'package:talktalk_app/screens/chat/chatgroup.screen.dart';
 import 'package:talktalk_app/services/auth_service.dart';
 import 'package:talktalk_app/services/conversatoin.service.dart';
 import 'package:talktalk_app/services/socket.service.dart';
+import 'package:talktalk_app/widgets/conversation/friendRequestBadge.widget.dart';
+import '../screens/friend_request_dialog.dart';
 
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({super.key});
@@ -32,6 +34,9 @@ class ConversationsScreenState extends State<ConversationsScreen>
   bool _isSearching = false;
   List<dynamic> _filteredConversations = [];
   StreamSubscription? _messageSubscription;
+  StreamSubscription? _friendAcceptedSubscription;
+  StreamSubscription? _conversationCreatedSubscription;
+  StreamSubscription? _conversationUpdatedSubscription;
   final RouteObserver<PageRoute> _routeObserver = RouteObserver();
   @override
   void initState() {
@@ -41,11 +46,70 @@ class ConversationsScreenState extends State<ConversationsScreen>
     _fetchConversations();
     _searchController.addListener(_filterConversations);
     _initializeSocket();
-
+    
+    // Lắng nghe các sự kiện tin nhắn mới
     _messageSubscription = SocketService.messageStream.listen((data) {
       if (mounted) {
         print('ConversationScreen: Stream nhận được sự kiện tin nhắn mới');
-        _fetchConversations();
+        
+        // Tìm conversation trong danh sách và cập nhật
+        final conversationId = data['conversationId'];
+        final conversationIndex = _conversations.indexWhere((conv) => conv['id'] == conversationId);
+        
+        if (conversationIndex >= 0) {
+          // Cập nhật lastMessage của conversation này
+          setState(() {
+            final updatedConversation = Map<String, dynamic>.from(_conversations[conversationIndex]);
+            updatedConversation['lastMessage'] = data;
+            
+            // Xử lý unreadCount
+            final currentUserId = user?.id;
+            if (data['senderId'] != currentUserId) {
+              updatedConversation['unreadCount'] = (updatedConversation['unreadCount'] ?? 0) + 1;
+            }
+            
+            // Thay thế conversation cũ
+            _conversations.removeAt(conversationIndex);
+            _conversations.insert(0, updatedConversation); // Di chuyển lên đầu danh sách
+            
+            // Cập nhật các cuộc trò chuyện được lọc nếu cần
+            if (_isSearching) {
+              _filterConversations();
+            } else {
+              _filteredConversations = _conversations;
+            }
+          });
+        } else {
+          // Nếu không tìm thấy conversation, có thể là conversation mới
+          _fetchConversations();
+        }
+      }
+    });
+
+    // Lắng nghe sự kiện conversation đã được cập nhật
+    _conversationUpdatedSubscription = SocketService.conversationUpdatedStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện cập nhật conversation: $data');
+        _updateConversationFromEvent(data);
+      }
+    });
+
+    // Lắng nghe sự kiện conversation mới được tạo
+    _conversationCreatedSubscription = SocketService.conversationCreatedStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện conversation mới: $data');
+        _handleNewConversation(data);
+      }
+    });
+
+    // Lắng nghe sự kiện chấp nhận lời mời kết bạn
+    _friendAcceptedSubscription = SocketService.friendAcceptedStream.listen((data) {
+      if (mounted) {
+        print('ConversationScreen: Stream nhận được sự kiện chấp nhận lời mời kết bạn: $data');
+        // Chờ một khoảng thời gian ngắn rồi tải lại danh sách
+        Future.delayed(Duration(milliseconds: 500), () {
+          if (mounted) _fetchConversations();
+        });
       }
     });
   }
@@ -64,6 +128,35 @@ class ConversationsScreenState extends State<ConversationsScreen>
 
   // Lấy thông tin người dùng và danh sách cuộc trò chuyện
 
+  Future<void> _handleNewConversation(Map<String, dynamic> data) async {
+    print('Handling new conversation: $data');
+
+    try {
+      final currentUserId = await _authService.getCurrentUserId();
+
+      // Kiểm tra xem người dùng hiện tại có nằm trong danh sách người tham gia không
+      final List<dynamic> participants = data['participants'] ?? [];
+      if (participants.contains(currentUserId)) {
+        // Kiểm tra xem conversation này đã tồn tại chưa
+        bool conversationExists = _conversations.any((conv) => conv['id'] == data['conversationId']);
+
+        if (!conversationExists) {
+          // Nếu là conversation mới được tạo do chấp nhận lời mời kết bạn, làm mới danh sách
+          await _fetchConversations();
+
+          // Hiển thị thông báo
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Có cuộc trò chuyện mới được tạo'))
+            );
+          }
+        }
+      }
+    } catch (e) {
+      print('Lỗi xử lý conversation mới: $e');
+    }
+  }
+
   void _initializeSocket() async {
     final token = await _authService.getAccessToken();
     _socketService = SocketService(token: token);
@@ -79,6 +172,38 @@ class ConversationsScreenState extends State<ConversationsScreen>
       if (!mounted) return;
       print('ConversationScreen: Tin nhắn gửi thành công, cập nhật danh sách');
       _fetchConversations();
+    });
+
+    // Thêm xử lý sự kiện conversation mới được tạo
+    _socketService.onConversationCreated((data) {
+      if (!mounted) return;
+      print('ConversationScreen: Có conversation mới được tạo, xử lý...');
+      _handleNewConversation(data);
+    });
+
+    // Lắng nghe sự kiện khi lời mời kết bạn được chấp nhận
+    _socketService.socket.on('friend:request:accepted', (data) async {
+      print('ConversationScreen: Lời mời kết bạn được chấp nhận: $data');
+
+      try {
+        Map<String, dynamic> acceptedData;
+        if (data is Map) {
+          acceptedData = Map<String, dynamic>.from(data);
+        } else {
+          acceptedData = jsonDecode(data.toString());
+        }
+
+        final currentUserId = await _authService.getCurrentUserId();
+        // Nếu người dùng hiện tại là người gửi lời mời kết bán
+        if (currentUserId == acceptedData['senderId']) {
+          // Chờ một chút để đảm bảo backend đã tạo conversation
+          await Future.delayed(Duration(milliseconds: 500));
+          // Sau đó tải lại danh sách conversation
+          _fetchConversations();
+        }
+      } catch (e) {
+        print('Lỗi xử lý sự kiện chấp nhận kết bạn: $e');
+      }
     });
   }
 
@@ -176,8 +301,12 @@ class ConversationsScreenState extends State<ConversationsScreen>
     WidgetsBinding.instance.removeObserver(this);
     _searchController.removeListener(_filterConversations);
     _searchController.dispose();
-    _socketService.disconnect();
     _messageSubscription?.cancel();
+    _conversationCreatedSubscription?.cancel();
+    _conversationUpdatedSubscription?.cancel();
+    _friendAcceptedSubscription?.cancel();
+    _socketService.disconnect();
+    _routeObserver.unsubscribe(this);
     super.dispose();
   }
 
@@ -373,19 +502,21 @@ class ConversationsScreenState extends State<ConversationsScreen>
               );
             },
           ),
-          IconButton(
-            icon: Icon(Icons.person_add, color: colorScheme.primary),
-            onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              final token = prefs.getString('token');
-              if (token != null && mounted) {
-                Navigator.pushNamed(
-                  context,
-                  '/add-friend',
-                  arguments: {'accessToken': token},
-                ).then((_) => _fetchConversations());
-              }
-            },
+          FriendRequestBadge(
+            child: IconButton(
+              icon: Icon(Icons.person_add, color: colorScheme.primary),
+              onPressed: () async {
+                final prefs = await SharedPreferences.getInstance();
+                final token = prefs.getString('token');
+                if (token != null && mounted) {
+                  // Hiển thị dialog lời mời kết bạn
+                  showDialog(
+                    context: context,
+                    builder: (context) => const FriendRequestDialog(),
+                  ).then((_) => _fetchConversations());
+                }
+              },
+            ),
           ),
         ],
       ),
@@ -814,5 +945,53 @@ class ConversationsScreenState extends State<ConversationsScreen>
         );
       },
     );
+  }
+
+  // Thêm phương thức mới để cập nhật một conversation từ sự kiện
+  void _updateConversationFromEvent(Map<String, dynamic> data) {
+    final conversationId = data['conversationId'];
+    if (conversationId == null) return;
+    
+    final index = _conversations.indexWhere((conv) => conv['id'] == conversationId);
+    if (index >= 0) {
+      setState(() {
+        // Tạo bản sao của cuộc trò chuyện hiện tại
+        final updatedConv = Map<String, dynamic>.from(_conversations[index]);
+        
+        // Cập nhật lastMessage nếu có
+        if (data['lastMessage'] != null) {
+          updatedConv['lastMessage'] = data['lastMessage'];
+          
+          // Xử lý unreadCount
+          final currentUserId = user?.id;
+          final senderId = data['lastMessage']['senderId'];
+          if (senderId != null && senderId != currentUserId) {
+            updatedConv['unreadCount'] = (updatedConv['unreadCount'] ?? 0) + 1;
+          }
+        }
+        
+        // Cập nhật các trường khác nếu có
+        if (data['name'] != null) updatedConv['name'] = data['name'];
+        if (data['avatar'] != null) updatedConv['avatar'] = data['avatar'];
+        if (data['isGroup'] != null) updatedConv['isGroup'] = data['isGroup'];
+        if (data['unreadCount'] != null) updatedConv['unreadCount'] = data['unreadCount'];
+        
+        // Loại bỏ conversation cũ
+        _conversations.removeAt(index);
+        
+        // Thêm conversation đã cập nhật vào đầu danh sách
+        _conversations.insert(0, updatedConv);
+        
+        // Cập nhật danh sách đã lọc nếu cần
+        if (_isSearching) {
+          _filterConversations();
+        } else {
+          _filteredConversations = _conversations;
+        }
+      });
+    } else {
+      // Nếu conversation không tìm thấy trong danh sách, tải lại từ server
+      _fetchConversations();
+    }
   }
 }
