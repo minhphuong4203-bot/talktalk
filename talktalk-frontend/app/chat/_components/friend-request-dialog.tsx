@@ -10,6 +10,7 @@ import { createConversation } from '@/actions/conversation'
 import { useSocket } from '@/hooks/use-socket'
 import { useFriendRequests } from '@/hooks/use-friend-requests'
 import { toast } from 'sonner'
+import { useRouter } from 'next/navigation'
 
 interface FriendRequestDialogProps {
   friendRequests: Friend[] // Initial friend requests from server
@@ -20,6 +21,7 @@ export function FriendRequestDialog({ friendRequests: initialFriendRequests }: F
   const { friendRequests, refreshRequests } = useFriendRequests({ socket, isConnected })
   const [requests, setRequests] = useState<Friend[]>(initialFriendRequests)
   const [processingIds, setProcessingIds] = useState<Record<number, boolean>>({})
+  const router = useRouter()
 
   // Use the socket-based friend requests when available
   useEffect(() => {
@@ -29,8 +31,7 @@ export function FriendRequestDialog({ friendRequests: initialFriendRequests }: F
       setRequests(initialFriendRequests)
     }
   }, [friendRequests, initialFriendRequests])
-  
-  const handleAccept = async (requestId: number, participantId: number) => {
+    const handleAccept = async (requestId: number, participantId: number) => {
     try {
       // Set this request as processing to prevent duplicate clicks
       setProcessingIds(prev => ({ ...prev, [requestId]: true }))
@@ -39,7 +40,8 @@ export function FriendRequestDialog({ friendRequests: initialFriendRequests }: F
       const result = await changeFriendStatus(requestId, 'ACCEPTED')
       
       // Create a conversation with this new friend
-      const conversation = await createConversation(participantId)
+      // We'll create the conversation on the server side when the friend request status is changed
+      // This prevents duplicate conversation creation from the socket event
       
       // Update the local state to remove the accepted request
       setRequests(prev => prev.filter(request => request.id !== requestId))
@@ -56,9 +58,12 @@ export function FriendRequestDialog({ friendRequests: initialFriendRequests }: F
           requestId, status: 'ACCEPTED', senderId: participantId 
         })
       }
-      
-      // Refresh requests data
+        // Refresh requests data
       refreshRequests()
+      
+      // Refresh the page to show the new conversation immediately
+      router.refresh()
+      
       toast.success('Đã chấp nhận yêu cầu kết bạn!')
     } catch (error) {
       console.error('Error accepting friend request:', error)
