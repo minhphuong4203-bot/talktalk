@@ -135,19 +135,100 @@ class ConversationsScreenState extends State<ConversationsScreen>
       final currentUserId = await _authService.getCurrentUserId();
 
       // Kiểm tra xem người dùng hiện tại có nằm trong danh sách người tham gia không
-      final List<dynamic> participants = data['participants'] ?? [];
-      if (participants.contains(currentUserId)) {
+      List<dynamic> participants = [];
+      
+      if (data['participants'] != null) {
+        // Xử lý khi participants là mảng ID
+        participants = data['participants'];
+      } else if (data['participantIds'] != null) {
+        // Xử lý khi có field participantIds
+        participants = data['participantIds'];
+      } else if (data['members'] != null) {
+        // Xử lý cho trường hợp field members
+        participants = data['members'];
+      }
+      
+      bool isParticipant = false;
+      
+      // Kiểm tra nếu currentUser là thành viên
+      if (participants.isNotEmpty) {
+        if (participants.contains(currentUserId)) {
+          isParticipant = true;
+        } else {
+          // Kiểm tra nếu participants là một mảng các object
+          for (var participant in participants) {
+            if (participant is Map && participant['id'] == currentUserId) {
+              isParticipant = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (isParticipant || data['createdBy'] == currentUserId) {
         // Kiểm tra xem conversation này đã tồn tại chưa
-        bool conversationExists = _conversations.any((conv) => conv['id'] == data['conversationId']);
+        final conversationId = data['conversationId'] ?? data['id'];
+        if (conversationId == null) {
+          print('Không tìm thấy ID cuộc trò chuyện trong dữ liệu');
+          return;
+        }
+        
+        bool conversationExists = _conversations.any((conv) => conv['id'] == conversationId);
 
         if (!conversationExists) {
-          // Nếu là conversation mới được tạo do chấp nhận lời mời kết bạn, làm mới danh sách
+          // Nếu là conversation mới, làm mới danh sách
           await _fetchConversations();
 
           // Hiển thị thông báo
           if (mounted) {
+            final isGroup = data['isGroup'] == true;
+            final name = data['name'] ?? 'Cuộc trò chuyện mới';
+            
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Có cuộc trò chuyện mới được tạo'))
+              SnackBar(
+                content: Text(isGroup 
+                  ? 'Bạn đã được thêm vào nhóm "$name"' 
+                  : 'Có cuộc trò chuyện mới được tạo'),
+                action: SnackBarAction(
+                  label: 'Xem',
+                  onPressed: () {
+                    // Tìm conversation đã tạo trong danh sách đã tải về
+                    final newConversation = _conversations.firstWhere(
+                      (conv) => conv['id'] == conversationId,
+                      orElse: () => <String, dynamic>{},
+                    );
+                    
+                    if (newConversation.isNotEmpty) {
+                      // Lấy thông tin người nhận cho chat 1:1
+                      Map<String, dynamic> receiverUser;
+                      if (isGroup) {
+                        receiverUser = {
+                          'id': 0, 
+                          'name': newConversation['name'] ?? name,
+                          'avatar': newConversation['avatar']
+                        };
+                      } else {
+                        // Logic lấy người nhận cho chat 1:1
+                        final otherParticipant = (newConversation['participants'] as List)
+                          .firstWhere((p) => p['user']['id'] != currentUserId, 
+                                      orElse: () => {'user': {'id': 0, 'name': 'Unknown'}});
+                        receiverUser = otherParticipant['user'];
+                      }
+                      
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                            conversationId: conversationId,
+                            receiverUser: receiverUser,
+                            isGroup: isGroup,
+                          ),
+                        ),
+                      ).then((_) => _fetchConversations());
+                    }
+                  },
+                ),
+              ),
             );
           }
         }
@@ -180,6 +261,21 @@ class ConversationsScreenState extends State<ConversationsScreen>
       print('ConversationScreen: Có conversation mới được tạo, xử lý...');
       _handleNewConversation(data);
     });
+
+    // Lắng nghe thêm các sự kiện tạo nhóm
+    final groupEventNames = [
+      'global:conversation:created',
+      'conversation:new',
+      'group:created'
+    ];
+    
+    for (final event in groupEventNames) {
+      _socketService.socket.on(event, (data) {
+        if (!mounted) return;
+        print('ConversationScreen: Nhận sự kiện $event');
+        _handleNewConversation(data);
+      });
+    }
 
     // Lắng nghe sự kiện khi lời mời kết bạn được chấp nhận
     _socketService.socket.on('friend:request:accepted', (data) async {

@@ -359,4 +359,39 @@ class UserService {
       throw Exception(jsonDecode(response.body)['message'] ?? 'Failed to send friend request');
     }
   }
+
+  Future<UserModel?> getUserById(int userId) async {
+  try {
+    final token = await _authService.getAccessToken();
+    if (token == null) return null;
+
+    final url = '$_baseUrl/users/$userId';
+    final response = await http.get(
+      Uri.parse(url),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200) {
+      final responseData = json.decode(response.body);
+      
+      // Xử lý dữ liệu phản hồi
+      Map<String, dynamic> userData;
+      if (responseData is Map && responseData.containsKey('data')) {
+        userData = Map<String, dynamic>.from(responseData['data']);
+      } else if (responseData is Map) {
+        userData = Map<String, dynamic>.from(responseData);
+      } else {
+        throw Exception('Định dạng phản hồi không hợp lệ');
+      }
+      
+      return UserModel.fromJson(userData);
+    }
+    
+    print('Không thể lấy thông tin người dùng. Mã lỗi: ${response.statusCode}');
+    return null;
+  } catch (e) {
+    print('Exception khi lấy thông tin người dùng: $e');
+    return null;
+  }
+  }
 }
