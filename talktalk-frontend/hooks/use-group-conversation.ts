@@ -57,14 +57,14 @@ export const useGroupConversation = () => {
       toast.error('Failed to remove user from group')
       return false
     }
-  }  
+  }    
   const addUserToGroup = async (conversationId: number, userIdToAdd: number) => {
     if (!socket || !isConnected) return false
 
     try {
-      // Emit the notify event instead of the original event to avoid creating duplicate database entries
-      // This will be used to broadcast real-time updates without creating a new database entry
-      socket.emit('conversation:add:user:notify', { 
+      // Use the primary event that handles both database and real-time updates
+      // This ensures system messages are created properly
+      socket.emit('conversation:add:user', { 
         conversationId, 
         userIdToAdd 
       })

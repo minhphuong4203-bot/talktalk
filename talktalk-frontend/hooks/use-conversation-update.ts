@@ -90,7 +90,7 @@ export function useConversationUpdate(conversation: Conversation | null) {
       newRole: string
       conversation?: Conversation
     }) => {
-      console.log('Received conversation:role:changed', data)
+      console.log('[useConversationUpdate] Received conversation:role:changed', data)
       
       if (data.conversationId === conversation.id) {
         console.log('Updating participants after role change')
