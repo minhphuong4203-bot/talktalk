@@ -17,6 +17,5 @@ export const authenticateSocket = (socket: Socket, next: (err?: Error | undefine
     next()
   } catch (error) {
     console.error('Socket authentication error:', error)
-    next(new Error('Invalid token'))
   }
 }
