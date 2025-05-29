@@ -122,7 +122,8 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
             >
               <MoreVertical size={16} />
             </Button>
-          </DropdownMenuTrigger>          <DropdownMenuContent align='end'>
+          </DropdownMenuTrigger>          
+          <DropdownMenuContent align='end'>
             <DropdownMenuItem
               className='text-red-600 cursor-pointer'
               onClick={handleDelete}
