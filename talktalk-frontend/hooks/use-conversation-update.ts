@@ -135,12 +135,23 @@ export function useConversationUpdate(conversation: Conversation | null) {
     socket.on('conversation:user:removed', handleUserRemovedFromConversation)
     socket.on('conversation:user:added', handleUserAddedToConversation)
     socket.on('conversation:role:changed', handleUserRoleChanged)
+    
+    // Handle conversation deletion event
+    const handleConversationDeleted = (data: { conversationId: number; deletedBy: number }) => {
+      if (conversation && data.conversationId === conversation.id) {
+        console.log(`Conversation ${data.conversationId} was deleted by user ${data.deletedBy}`)
+        // We don't need to update the conversation here because the conversation-list-update hook
+        // will handle redirecting the user back to /chat
+      }
+    }
+    socket.on('conversation:deleted', handleConversationDeleted)
 
     return () => {
       socket.off('conversation:info:update', handleConversationUpdate)
       socket.off('conversation:user:removed', handleUserRemovedFromConversation)
       socket.off('conversation:user:added', handleUserAddedToConversation)
       socket.off('conversation:role:changed', handleUserRoleChanged)
+      socket.off('conversation:deleted', handleConversationDeleted)
     }
   }, [socket, conversation]) // Removed isConnected dependency to avoid unnecessary re-registrations
 

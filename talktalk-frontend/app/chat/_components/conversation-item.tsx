@@ -1,6 +1,5 @@
 'use client'
 
-import { deleteConversation } from '@/actions/conversation'
 import { Avatar, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,13 +9,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useConversationUpdate } from '@/hooks/use-conversation-update'
+import { useDeleteConversation } from '@/hooks/use-delete-conversation'
 import { cn } from '@/lib/utils'
 import { Conversation, User } from '@/types'
 import { formatDistanceToNow } from 'date-fns'
 import { MoreVertical, Trash } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useEffect, useTransition } from 'react'
+import { useEffect } from 'react'
 import { toast } from 'sonner'
 
 type ConversationItemProps = {
@@ -28,11 +28,13 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
   const params = useParams()
   const router = useRouter()
   const isSelected = params.conversationId === conversation.id.toString()
-  const [isPending, startTransition] = useTransition()
   
   // Use the conversation update hook to get real-time updates
   const { updatedConversation } = useConversationUpdate(conversation)
+  // Use the delete conversation hook for WebSocket-based deletion
+  const { deleteConversation, isDeleting } = useDeleteConversation()
   
+  console.log(`ConversationItem for ${conversation.id} rendered, isDeleting: ${isDeleting}`)
   // Use updatedConversation for real-time updates
   const currentConversation = updatedConversation || conversation
 
@@ -49,36 +51,34 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
       displayAvatar = otherParticipant.avatar || './profile-default.svg'
     }
   }
-  
-  // Log for debugging purposes
+    // Log for debugging purposes
   useEffect(() => {
     if (updatedConversation && updatedConversation.isGroup) {
       console.log('ConversationItem received updated conversation:', updatedConversation);
     }
   }, [updatedConversation])
+  
   const handleDelete = async (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
 
-    if (confirm(`Are you sure you want to delete the conversation with ${displayName}?`)) {
-      startTransition(async () => {
-        try {
-          const { success, message } = await deleteConversation(currentConversation.id)
-          if (!success) {
-            toast.error(message)
-          }
+    if (isDeleting) {
+      toast.info('Deletion in progress...')
+      return
+    }
 
-          // If currently viewing this conversation, redirect to /chat
-          if (isSelected) {
-            router.push('/chat')
-          } else {
-            router.refresh()
-          }
-        } catch (error) {
-          console.error('Failed to delete conversation:', error)
-          alert('Failed to delete conversation')
+    if (confirm(`Are you sure you want to delete the conversation with ${displayName}?`)) {
+      try {
+        const success = await deleteConversation(currentConversation.id, displayName)
+        
+        // If currently viewing this conversation and deletion was successful, redirect to /chat
+        if (success && isSelected) {
+          router.push('/chat')
         }
-      })
+      } catch (error) {
+        console.error('Failed to delete conversation:', error)
+        toast.error('Failed to delete conversation')
+      }
     }
   }
   return (
@@ -122,15 +122,14 @@ export function ConversationItem({ conversation, currentUser }: ConversationItem
             >
               <MoreVertical size={16} />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align='end'>
+          </DropdownMenuTrigger>          <DropdownMenuContent align='end'>
             <DropdownMenuItem
               className='text-red-600 cursor-pointer'
               onClick={handleDelete}
-              disabled={isPending}
+              disabled={isDeleting}
             >
               <Trash className='mr-2 h-4 w-4' />
-              {isPending ? 'Deleting...' : 'Delete'}
+              {isDeleting ? 'Deleting...' : 'Delete'}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

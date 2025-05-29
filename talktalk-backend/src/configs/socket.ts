@@ -31,6 +31,69 @@ export const setupSocketHandlers = (io: Server) => {
       console.log(`User ${userId} joined room ${roomName}`)
     })
 
+    // Handle conversation deletion
+    socket.on('conversation:delete', async ({ conversationId }) => {
+      try {
+        console.log(`User ${userId} attempting to delete conversation ${conversationId}`)
+        const roomName = `conversation_${conversationId}`
+
+        // Check if the conversation exists and the user is a participant
+        const conversation = await db.conversation.findUnique({
+          where: {
+            id: conversationId,
+          },
+          include: {
+            participants: {
+              where: {
+                userId: userId,
+              },
+            },
+          },
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found' })
+          return
+        }
+
+        // Check if user is a participant
+        if (conversation.participants.length === 0) {
+          socket.emit('error', { message: 'You are not a participant of this conversation' })
+          return
+        }
+
+        // Check if user is the owner for group conversations
+        if (conversation.ownerId !== userId && conversation.isGroup) {
+          socket.emit('error', { message: 'Only the owner can delete the conversation' })
+          return
+        }
+
+        // Delete the conversation
+        await db.conversation.delete({
+          where: {
+            id: conversationId,
+          },
+        })
+
+        // Emit success event to the user who deleted the conversation
+        socket.emit('conversation:delete:success', { 
+          conversationId,
+          userId
+        })
+
+        // Broadcast to all participants that conversation has been deleted
+        io.in(roomName).emit('conversation:deleted', { 
+          conversationId,
+          deletedBy: userId 
+        })
+        
+        console.log(`Conversation ${conversationId} deleted by user ${userId}`)
+      } catch (error) {
+        console.error('Socket conversation delete error:', error)
+        socket.emit('error', { message: 'Failed to delete conversation' })
+      }
+    })
+
     // Handle forwarding messages
     socket.on('message:forward', async ({ messageId, conversationId }) => {
       try {
@@ -549,6 +612,69 @@ export const setupSocketHandlers = (io: Server) => {
       } catch (error) {
         console.error('Socket message delete for user error:', error)
         socket.emit('error', { message: 'Failed to delete message for user' })
+      }
+    })
+
+    // Handle conversation deletion
+    socket.on('conversation:delete', async ({ conversationId }) => {
+      try {
+        console.log(`User ${userId} attempting to delete conversation ${conversationId}`)
+        const roomName = `conversation_${conversationId}`
+
+        // Check if the conversation exists and the user is a participant
+        const conversation = await db.conversation.findUnique({
+          where: {
+            id: conversationId,
+          },
+          include: {
+            participants: {
+              where: {
+                userId: userId,
+              },
+            },
+          },
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found' })
+          return
+        }
+
+        // Check if user is a participant
+        if (conversation.participants.length === 0) {
+          socket.emit('error', { message: 'You are not a participant of this conversation' })
+          return
+        }
+
+        // Check if user is the owner for group conversations
+        if (conversation.ownerId !== userId && conversation.isGroup) {
+          socket.emit('error', { message: 'Only the owner can delete the conversation' })
+          return
+        }
+
+        // Delete the conversation
+        await db.conversation.delete({
+          where: {
+            id: conversationId,
+          },
+        })
+
+        // Emit success event to the user who deleted the conversation
+        socket.emit('conversation:delete:success', { 
+          conversationId,
+          userId
+        })
+
+        // Broadcast to all participants that conversation has been deleted
+        io.in(roomName).emit('conversation:deleted', { 
+          conversationId,
+          deletedBy: userId 
+        })
+        
+        console.log(`Conversation ${conversationId} deleted by user ${userId}`)
+      } catch (error) {
+        console.error('Socket conversation delete error:', error)
+        socket.emit('error', { message: 'Failed to delete conversation' })
       }
     })
 

@@ -99,33 +99,38 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
         console.log('Removed from conversation event received:', data);
         
         // Immediately filter out the conversation from our state
-        setConversations(prev => {
-          // Log before filtering
-          console.log('Conversations before filtering:', prev.map(c => c.id));
-          
-          const updatedList = prev.filter(conv => conv.id !== data.conversationId);
-          
-          // Log after filtering
-          console.log('Filtered out conversation:', data.conversationId);
-          console.log('Conversations after filtering:', updatedList.map(c => c.id));
-          
-          return updatedList;
-        });
+        setConversations(prev => 
+          prev.filter(conv => conv.id !== data.conversationId)
+        );
         
-        // Force global state refresh
+        // Show different toast based on who removed (if it was voluntary)
+        if (data.removedBy) {
+          toast.info('You have been removed from the conversation');
+        } else {
+          toast.info('You have left the conversation');
+        }
+        
         router.refresh();
+      },
+      
+      // Handle conversation deletion by other users
+      conversationDeleted: (data: { conversationId: number; deletedBy: number }) => {
+        console.log('Conversation deleted event received:', data);
         
-        // Check if the user is currently viewing this conversation
-        const pathname = window.location.pathname;
-        if (pathname.includes(`/chat/${data.conversationId}`)) {
-          // Only show toast if we didn't leave voluntarily (someone removed us)
-          if (data.removedBy !== undefined) {
-            toast.error('You were removed from this group');
-          }
-          
-          // Redirect to chat home
-          console.log('Redirecting away from removed conversation');
+        // Remove the conversation from the list
+        setConversations(prev => 
+          prev.filter(conv => conv.id !== data.conversationId)
+        );
+        
+        // Show notification
+        toast.info('The conversation has been deleted');
+        
+        // If user is currently viewing this conversation, redirect to /chat
+        const currentConversationId = window.location.pathname.split('/').pop();
+        if (currentConversationId && parseInt(currentConversationId) === data.conversationId) {
           router.push('/chat');
+        } else {
+          router.refresh();
         }
       },
 
@@ -183,6 +188,7 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
     // New socket event listeners
     socket.on('conversation:added', handlers.conversationAdded)
     socket.on('conversation:group:created:success', handlers.groupCreationSuccess)
+    socket.on('conversation:deleted', handlers.conversationDeleted)
     
     return () => {
       socket.off('conversation:removed:from', handlers.removedFromConversation)
@@ -193,6 +199,7 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
       // Cleanup for new socket events
       socket.off('conversation:added', handlers.conversationAdded)
       socket.off('conversation:group:created:success', handlers.groupCreationSuccess)
+      socket.off('conversation:deleted', handlers.conversationDeleted)
     }
   }, [socket, isConnected, router, joinConversation])
 
