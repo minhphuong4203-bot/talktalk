@@ -15,18 +15,26 @@ interface UpdatedConversationInfo {
 export function useConversationUpdate(conversation: Conversation | null) {
   const { socket, isConnected } = useSocket()
   const [updatedConversation, setUpdatedConversation] = useState<Conversation | null>(conversation)
-
   useEffect(() => {
     setUpdatedConversation(conversation)
   }, [conversation])
+  
+  // Ensure we rejoin the conversation room when connection changes or conversation changes
   useEffect(() => {
-    if (!socket || !conversation) return
+    if (socket && isConnected && conversation) {
+      console.log(`Joining conversation room: ${conversation.id}`);
+      socket.emit('conversation:join', { conversationId: conversation.id });
+    }
+  }, [socket, isConnected, conversation && conversation.id])
+  useEffect(() => {
+    if (!socket || !conversation || !isConnected) return
 
     console.log(`Setting up conversation listeners for conversation ID: ${conversation.id}`)
-
-    // Set up event listener for conversation updates
+    
+    // Join the conversation room to ensure we get all updates
+    socket.emit('conversation:join', { conversationId: conversation.id });    // Set up event listener for conversation updates
     const handleConversationUpdate = (data: UpdatedConversationInfo) => {
-      console.log('Received conversation:info:update', data)
+      console.log('[useConversationUpdate] Received conversation:info:update', data)
 
       if (data.conversationId === conversation.id) {
         console.log('Updating conversation data for', conversation.id)
@@ -52,11 +60,12 @@ export function useConversationUpdate(conversation: Conversation | null) {
       removedBy: number
       conversation: Conversation
     }) => {
-      console.log('Received conversation:user:removed', data)
+      console.log('[useConversationUpdate] Received conversation:user:removed', data)
 
       if (data.conversationId === conversation.id && data.conversation) {
-        console.log('Updating participants list after user removal')
-        setUpdatedConversation(data.conversation)
+        console.log('Updating participants list after user removal:', data.conversation)
+        // Force complete replacement of conversation object to ensure UI updates
+        setUpdatedConversation({...data.conversation})
       }
     }
     
@@ -67,11 +76,11 @@ export function useConversationUpdate(conversation: Conversation | null) {
       addedBy: number
       conversation: Conversation
     }) => {
-      console.log('Received conversation:user:added', data)
-      
-      if (data.conversationId === conversation.id && data.conversation) {
+      console.log('[useConversationUpdate] Received conversation:user:added', data)
+        if (data.conversationId === conversation.id && data.conversation) {
         console.log('Updating participants list after user addition')
-        setUpdatedConversation(data.conversation)
+        // Force complete replacement of conversation object to ensure UI updates
+        setUpdatedConversation({...data.conversation})
       }
     }    // Handle user role change in conversation
     const handleUserRoleChanged = (data: {
@@ -81,7 +90,7 @@ export function useConversationUpdate(conversation: Conversation | null) {
       newRole: string
       conversation?: Conversation
     }) => {
-      console.log('Received conversation:role:changed', data)
+      console.log('[useConversationUpdate] Received conversation:role:changed', data)
       
       if (data.conversationId === conversation.id) {
         console.log('Updating participants after role change')
@@ -153,7 +162,7 @@ export function useConversationUpdate(conversation: Conversation | null) {
       socket.off('conversation:role:changed', handleUserRoleChanged)
       socket.off('conversation:deleted', handleConversationDeleted)
     }
-  }, [socket, conversation]) // Removed isConnected dependency to avoid unnecessary re-registrations
+  }, [socket, conversation, isConnected]) // Added isConnected dependency to handle socket reconnections
 
   return { updatedConversation }
 }

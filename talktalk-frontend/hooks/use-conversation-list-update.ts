@@ -95,22 +95,28 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
         toast.success('Group created successfully')
         router.refresh()
       },
-      removedFromConversation: (data: { conversationId: number; removedBy?: number }) => {
+      removedFromConversation: (data: { conversationId: number; removedBy?: number; systemMessage?: any }) => {
         console.log('Removed from conversation event received:', data);
         
-        // Immediately filter out the conversation from our state
+        // First update state to remove conversation
         setConversations(prev => 
           prev.filter(conv => conv.id !== data.conversationId)
         );
         
-        // Show different toast based on who removed (if it was voluntary)
+        // Handle notification and navigation
         if (data.removedBy) {
           toast.info('You have been removed from the conversation');
+          
+          // If viewing the conversation we were removed from, redirect to /chat
+          const currentPath = window.location.pathname;
+          if (currentPath.includes(`/chat/${data.conversationId}`)) {
+            router.push('/chat');
+          }
         } else {
           toast.info('You have left the conversation');
         }
         
-        router.refresh();
+        // No need for router.refresh() since we've already updated state
       },
       
       // Handle conversation deletion by other users
@@ -152,21 +158,31 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
       },      userRemovedFromConversation: (data: { 
         conversationId: number
         removedUserId: number
+        systemMessage: any
         conversation: Conversation
       }) => {
         console.log('User removed from conversation:', data)
-        // Check if conversation data is available
+        // Update the conversation in state with new data including participants
         if (data.conversation) {
           setConversations(prev => 
-            prev.map(conv => conv.id === data.conversationId ? data.conversation : conv)
+            prev.map(conv => {
+              if (conv.id === data.conversationId) {
+                // Ensure we preserve any local state that might not be in the server response
+                return {
+                  ...conv,
+                  ...data.conversation,
+                  participants: data.conversation.participants
+                }
+              }
+              return conv
+            })
           )
+          // No router.refresh() needed since we have the updated data
         } else {
-          // If conversation data is not available (edge case), refresh to get latest state
-          console.log('No conversation data in user removal event, forcing refresh')
+          // Only refresh if we don't have the conversation data
+          console.warn('No conversation data in user removal event, forcing refresh')
+          router.refresh()
         }
-        
-        // Always refresh to ensure data consistency
-        router.refresh()
       },
         // Handle friend request acceptances - they create new conversations
       friendRequestAccepted: (data: {

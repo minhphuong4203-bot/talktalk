@@ -194,19 +194,25 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     } finally {
       setChangingRole(false)
     }
-  }// Function to handle removing a user from the group
+  }// Function to handle removing a user from the group  
   const handleRemoveUser = (targetUserId: number, userName: string) => {
     if (window.confirm(`Are you sure you want to remove ${userName} from this group?`)) {
-      startTransition(async () => {
-        try {          
-          // First, call the server action to remove the user in the database
-          await removeUserFromGroup(conversation.id, targetUserId)
+      startTransition(() => {
+        try {
+          if (!socket || !isConnected) {
+            throw new Error('Socket connection not available')
+          }
           
-          // Then emit the socket event for real-time updates
-          await socketRemoveUser(conversation.id, targetUserId)
+          // Only emit the socket event - the backend will handle the database update
+          // and broadcast the conversation:user:removed event to all participants
+          socket.emit('conversation:remove:user', { 
+            conversationId: conversation.id, 
+            userIdToRemove: targetUserId 
+          })
           
-          toast.success(`${userName} removed from the group`)
-          // No need to refresh page, the conversation update hook will handle UI updates
+          // Show a processing message
+          toast.success(`Removing ${userName} from the group...`)
+          
         } catch (error) {
           console.error('Error removing user from group:', error)
           toast.error(error instanceof Error ? error.message : 'Failed to remove user from group')
