@@ -60,7 +60,42 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
         
         toast.success('Added to new conversation')
         router.refresh()
-      },      removedFromConversation: (data: { conversationId: number; removedBy?: number }) => {
+      },
+      // New handler for conversation:added event from group creation
+      conversationAdded: (data: { conversation: Conversation; addedBy: number }) => {
+        console.log('New conversation added via socket:', data)
+        joinConversation(data.conversation.id)
+        
+        setConversations(prev => {
+          if (prev.some(conv => conv.id === data.conversation.id)) {
+            return prev.map(conv => 
+              conv.id === data.conversation.id ? data.conversation : conv
+            )
+          }
+          return [data.conversation, ...prev]
+        })
+        
+        toast.success('Bạn đã được thêm vào nhóm mới')
+        router.refresh()
+      },
+      // New handler for group creation success notification to the creator
+      groupCreationSuccess: (data: { conversation: Conversation }) => {
+        console.log('Group creation success:', data)
+        joinConversation(data.conversation.id)
+        
+        setConversations(prev => {
+          if (prev.some(conv => conv.id === data.conversation.id)) {
+            return prev.map(conv => 
+              conv.id === data.conversation.id ? data.conversation : conv
+            )
+          }
+          return [data.conversation, ...prev]
+        })
+        
+        toast.success('Group created successfully')
+        router.refresh()
+      },
+      removedFromConversation: (data: { conversationId: number; removedBy?: number }) => {
         console.log('Removed from conversation event received:', data);
         
         // Immediately filter out the conversation from our state
@@ -145,6 +180,9 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
     socket.on('conversation:added:to', handlers.addedToConversation)
     socket.on('conversation:user:added', handlers.userAddedToConversation)
     socket.on('friend:request:accepted', handlers.friendRequestAccepted)
+    // New socket event listeners
+    socket.on('conversation:added', handlers.conversationAdded)
+    socket.on('conversation:group:created:success', handlers.groupCreationSuccess)
     
     return () => {
       socket.off('conversation:removed:from', handlers.removedFromConversation)
@@ -152,6 +190,9 @@ export function useConversationListUpdate(initialConversations: Conversation[]) 
       socket.off('conversation:added:to', handlers.addedToConversation)
       socket.off('conversation:user:added', handlers.userAddedToConversation)
       socket.off('friend:request:accepted', handlers.friendRequestAccepted)
+      // Cleanup for new socket events
+      socket.off('conversation:added', handlers.conversationAdded)
+      socket.off('conversation:group:created:success', handlers.groupCreationSuccess)
     }
   }, [socket, isConnected, router, joinConversation])
 

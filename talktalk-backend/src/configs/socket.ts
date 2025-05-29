@@ -1716,8 +1716,70 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket user avatar update error:', error)
         socket.emit('error', { message: 'Failed to update user avatar' })
       }
-    })
+    })    // Handle group creation notification
+    socket.on('conversation:group:created', async ({ conversationId, participantIds }) => {
+      try {
+        // Verify the conversation exists and the user is the creator
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            isGroup: true,
+            ownerId: userId
+          },
+          include: {
+            participants: {
+              include: {
+                user: {
+                  select: { 
+                    id: true, 
+                    name: true, 
+                    avatar: true 
+                  }
+                }
+              }
+            },
+            owner: {
+              select: {
+                id: true,
+                name: true,
+                avatar: true
+              }
+            }
+          }
+        })
 
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found or you are not the owner' })
+          return
+        }
+
+        console.log(`Group conversation created: ${conversationId} by user ${userId}`)
+
+        // Notify all participants about the new group
+        for (const participantId of participantIds) {
+          if (participantId !== userId) { // Don't notify the creator
+            io.to(`user_${participantId}`).emit('conversation:added', {
+              conversation,
+              addedBy: userId
+            })
+            
+            // Also make the participant join the conversation room
+            const participantSockets = await io.in(`user_${participantId}`).fetchSockets()
+            for (const participantSocket of participantSockets) {
+              await participantSocket.join(`conversation_${conversationId}`)
+            }
+          }
+        }
+
+        // Confirm to the creator
+        socket.emit('conversation:group:created:success', { conversation })
+
+      } catch (error) {
+        console.error('Error processing group creation notification:', error)
+        socket.emit('error', { message: 'Failed to notify about group creation' })
+      }
+    })
+    
     // Handle disconnection
     socket.on('disconnect', () => {
       console.log(`User ${userId} disconnected: ${socket.id}`)

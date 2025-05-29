@@ -95,6 +95,9 @@ export function ConversationSocketUpdater({ conversations }: ConversationSocketU
     socket.on('conversation:removed:from', handleSystemEvent)
     socket.on('conversation:leave', handleLeaveEvent)
     socket.on('conversation:update:info', handleSystemEvent)
+    // Add new event listeners for group creation
+    socket.on('conversation:added', handleSystemEvent)
+    socket.on('conversation:group:created:success', handleSystemEvent)
     
     return () => {
       socket.off('conversation:user:added', handleSystemEvent)
@@ -102,6 +105,9 @@ export function ConversationSocketUpdater({ conversations }: ConversationSocketU
       socket.off('conversation:removed:from', handleSystemEvent)
       socket.off('conversation:leave', handleLeaveEvent)
       socket.off('conversation:update:info', handleSystemEvent)
+      // Clean up new group creation event listeners
+      socket.off('conversation:added', handleSystemEvent)
+      socket.off('conversation:group:created:success', handleSystemEvent)
     }
   }, [socket, isConnected, router])
 

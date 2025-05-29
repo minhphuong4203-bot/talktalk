@@ -95,6 +95,23 @@ export const useGroupConversation = () => {
       return false
     }
   }
+  const notifyGroupCreation = async (conversationId: number, participantIds: number[]) => {
+    if (!socket || !isConnected) return false
+
+    try {
+      // Emit the group creation event to notify participants
+      socket.emit('conversation:group:created', { 
+        conversationId, 
+        participantIds 
+      })
+      
+      return true
+    } catch (error) {
+      console.error('Error notifying group creation:', error)
+      toast.error('Failed to notify about group creation')
+      return false
+    }
+  }
 
   return {
     leaveGroup,
@@ -102,6 +119,7 @@ export const useGroupConversation = () => {
     leaveConversationRoom,
     removeUserFromGroup,
     addUserToGroup,
-    changeUserRole
+    changeUserRole,
+    notifyGroupCreation
   }
 }
