@@ -58,13 +58,13 @@ export const useGroupConversation = () => {
       return false
     }
   }
-
   const addUserToGroup = async (conversationId: number, userIdToAdd: number) => {
     if (!socket || !isConnected) return false
 
     try {
-      // Emit the add user event
-      socket.emit('conversation:add:user', { 
+      // Emit the notify event instead of the original event to avoid creating duplicate database entries
+      // This will be used to broadcast real-time updates without creating a new database entry
+      socket.emit('conversation:add:user:notify', { 
         conversationId, 
         userIdToAdd 
       })

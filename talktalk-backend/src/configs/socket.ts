@@ -844,10 +844,110 @@ export const setupSocketHandlers = (io: Server) => {
           conversationId,
           addedUserId: userIdToAdd,
           conversation: updatedConversation
-        })
-      } catch (error) {
+        })      } catch (error) {
         console.error('Socket add user to group error:', error)
         socket.emit('error', { message: 'Failed to add user to conversation' })
+      }
+    })
+    
+    // Handle user add notification - used when the user was already added via API
+    socket.on('conversation:add:user:notify', async ({ conversationId, userIdToAdd }) => {
+      try {
+        // Check if the conversation exists and is a group
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            isGroup: true,
+          },
+          include: {
+            participants: {
+              include: {
+                user: {
+                  select: { 
+                    id: true, 
+                    name: true, 
+                    avatar: true 
+                  }
+                }
+              }
+            }
+          }
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found or not a group' })
+          return
+        }
+
+        // Check if the requesting user is a participant in the conversation
+        const requestingUserParticipant = conversation.participants.find(
+          participant => participant.userId === userId
+        )
+
+        if (!requestingUserParticipant) {
+          socket.emit('error', { message: 'You are not a participant in this conversation' })
+          return
+        }
+
+        // Check if the user to add is actually already added (should be since API was called)
+        const userToAddParticipant = conversation.participants.find(
+          participant => participant.userId === userIdToAdd
+        )
+
+        if (!userToAddParticipant) {
+          socket.emit('error', { message: 'User not found in conversation participants' })
+          return
+        }
+
+        // This event is just for notifications, the database actions were already done by the API call
+        
+        const roomName = `conversation_${conversationId}`
+        
+        // 1. First, notify existing room participants that a new user is being added
+        console.log(`Notifying existing participants about new user ${userIdToAdd}`)
+        socket.to(roomName).emit('conversation:user:adding', {
+          conversationId,
+          userIdToAdd,
+          addedBy: userId
+        })
+
+        // 2. Make sure all of the added user's sockets join the conversation room
+        const addedUserSockets = await io.in(`user_${userIdToAdd}`).fetchSockets()
+        console.log(`Found ${addedUserSockets.length} sockets for user ${userIdToAdd}`)
+        for (const userSocket of addedUserSockets) {
+          console.log(`Adding socket ${userSocket.id} to room ${roomName}`)
+          await userSocket.join(roomName)
+        }
+
+        // 3. Notify the added user about being added to the conversation
+        console.log(`Notifying user ${userIdToAdd} about being added to conversation ${conversationId}`)
+        io.to(`user_${userIdToAdd}`).emit('conversation:added:to', {
+          conversationId,
+          addedBy: userId,
+          conversation
+        })
+
+        // 4. Wait for client acknowledgment before proceeding
+        await new Promise(resolve => setTimeout(resolve, 300))
+
+        // 5. Finally broadcast the user added confirmation
+        console.log(`Broadcasting final user addition confirmation to room ${roomName}`)
+        io.in(roomName).emit('conversation:user:added', {
+          conversationId,
+          addedUserId: userIdToAdd,
+          addedBy: userId,
+          conversation
+        })
+
+        // 6. Confirm to the sender
+        socket.emit('conversation:add:user:success', {
+          conversationId,
+          addedUserId: userIdToAdd,
+          conversation
+        })
+      } catch (error) {
+        console.error('Socket add user notify error:', error)
+        socket.emit('error', { message: 'Failed to notify about added user' })
       }
     })
     
