@@ -14,6 +14,7 @@ import { useReplyStore } from '@/stores/replyStore'
 import { Conversation, Message, MessageAttachmentType, MessagesResponse, User } from '@/types'
 import { useEffect, useState, useRef } from 'react'
 import { toast } from 'sonner'
+import { PhotoProvider } from 'react-photo-view'
 
 interface ChatPanelProps {
   conversationId: number
@@ -198,42 +199,44 @@ export function ChatPanel({
   return (
     <div className='flex flex-col h-screen'>
       <AuthSync />
-      <ChatPanelHeader
-        conversation={conversation}
-        otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
-        onScrollToMessage={(messageId) => chatContentRef.current?.scrollToMessage(messageId)}
-        isSearchVisible={isSearchVisible}
-        onToggleSearch={handleToggleSearch}
-      />
+      <PhotoProvider>
+        <ChatPanelHeader
+          conversation={conversation}
+          otherParticipant={conversation?.participants?.find(p => p.userId !== user.id)}
+          onScrollToMessage={(messageId) => chatContentRef.current?.scrollToMessage(messageId)}
+          isSearchVisible={isSearchVisible}
+          onToggleSearch={handleToggleSearch}
+        />
 
-      {/* Inline Search Component */}
-      {isSearchVisible && (
-        <div className='border-b border-gray-200 p-4 bg-gray-50'>
-          <SearchMessages
+        {/* Inline Search Component */}
+        {isSearchVisible && (
+          <div className='border-b border-gray-200 p-4 bg-gray-50'>
+            <SearchMessages
+              conversationId={conversationId}
+              onMessageClick={handleSearchMessageClick}
+              className="max-h-96"
+            />
+          </div>
+        )}
+
+        <div className='flex-1 overflow-hidden'>
+          <ChatPanelContent
+            ref={chatContentRef}
+            messages={messages}
+            isTyping={isTyping}
+            user={user}
             conversationId={conversationId}
-            onMessageClick={handleSearchMessageClick}
-            className="max-h-96"
           />
         </div>
-      )}
 
-      <div className='flex-1 overflow-hidden'>
-        <ChatPanelContent
-          ref={chatContentRef}
-          messages={messages}
-          isTyping={isTyping}
-          user={user}
-          conversationId={conversationId}
-        />
-      </div>
-
-      <div className='shrink-0'>
-        <MessageForm
-          onInputChange={handleInputChange}
-          handleSendMessage={handleSendMessage}
-          conversationId={Number(conversationId)}
-        />
-      </div>
+        <div className='shrink-0'>
+          <MessageForm
+            onInputChange={handleInputChange}
+            handleSendMessage={handleSendMessage}
+            conversationId={Number(conversationId)}
+          />
+        </div>
+      </PhotoProvider>
     </div>
   )
 }
