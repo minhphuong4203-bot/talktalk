@@ -2,10 +2,8 @@
 
 import { useState, useTransition, useEffect } from 'react'
 import { toast } from 'sonner'
-import { useRouter } from 'next/navigation'
 import { User } from '@/types'
 import { getMyFriends } from '@/actions/user/friend'
-import { addUserToGroup as addUserAction, getConversationById } from '@/actions/conversation'
 import { useGroupConversation } from '@/hooks/use-group-conversation'
 import { useConversationUpdate } from '@/hooks/use-conversation-update'
 import { Conversation } from '@/types'
@@ -28,7 +26,6 @@ interface AddFriendToGroupDialogProps {
 }
 
 export function AddFriendToGroupDialog({ conversationId, conversation }: AddFriendToGroupDialogProps) {
-  const router = useRouter()
   const { addUserToGroup } = useGroupConversation()
   const { updatedConversation } = useConversationUpdate(conversation)
   const [open, setOpen] = useState(false)
@@ -114,7 +111,7 @@ export function AddFriendToGroupDialog({ conversationId, conversation }: AddFrie
     if (open && updatedConversation) {
       fetchFriendsNotInGroup()
     }
-  }, [updatedConversation?.participants?.length, open])
+  }, [updatedConversation?.participants?.length, open, fetchFriendsNotInGroup, updatedConversation])
 
   // Filter friends based on search query
   const filteredFriends = searchQuery

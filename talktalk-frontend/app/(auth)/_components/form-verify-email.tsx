@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { useEffect, useState, useTransition } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -73,7 +72,7 @@ export function FormVerifyEmail() {
         } else {
           router.push('/login')
         }
-      } catch (error) {
+      } catch {
         setError('OTP không chính xác hoặc đã hết hạn.')
       }
     })

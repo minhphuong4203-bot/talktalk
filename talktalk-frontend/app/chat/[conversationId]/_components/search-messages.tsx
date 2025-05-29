@@ -100,7 +100,7 @@ export function SearchMessages({ conversationId, onMessageClick, className }: Se
         <div className="text-center py-8">
           <MessageCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
           <p className="text-muted-foreground">
-            No messages found for "{searchResults.searchQuery}"
+            No messages found for &ldquo;{searchResults.searchQuery}&rdquo;
           </p>
         </div>
       )}

@@ -223,8 +223,8 @@ export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContent
                               )}
                             </div>
                             <div className='text-xs truncate opacity-80 mt-1 italic'>
-                              "{message.replyTo.content?.substring(0, 80)}
-                              {message.replyTo.content?.length > 80 ? '...' : ''}"
+                              &ldquo;{message.replyTo.content?.substring(0, 80)}
+                              {message.replyTo.content?.length > 80 ? '...' : ''}&rdquo;
                             </div>
                           </div>
                         )}

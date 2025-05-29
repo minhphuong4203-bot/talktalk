@@ -55,7 +55,7 @@ export function FormRegister() {
         setEmail(data.email)
         setSuccess('Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản')
         router.push('/verify-email')
-      } catch (error) {
+      } catch {
         setError('Đăng ký thất bại')
       }
     })

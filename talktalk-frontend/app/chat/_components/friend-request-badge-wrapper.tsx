@@ -2,7 +2,7 @@
 
 import { useSocket } from '@/hooks/use-socket'
 import { useFriendRequests } from '@/hooks/use-friend-requests'
-import { useState, useEffect, ReactNode } from 'react'
+import { ReactNode } from 'react'
 import { FriendRequestBadge } from '@/components/friend-request-badge'
 
 interface FriendRequestBadgeWrapperProps {

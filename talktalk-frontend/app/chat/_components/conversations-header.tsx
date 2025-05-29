@@ -11,7 +11,7 @@ import {
 import { LogoutButton } from '@/app/chat/_components/logout-button'
 import { UserInfoDialog } from '@/app/chat/_components/user-info-dialog'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
-import { Settings, UserIcon, Users, UsersIcon } from 'lucide-react'
+import { Settings, UserIcon, UsersIcon } from 'lucide-react'
 import { getFriendRequests, getMyFriends } from '@/actions/user/friend'
 import { FriendRequestDialog } from '@/app/chat/_components/friend-request-dialog'
 import { Button } from '@/components/ui/button'

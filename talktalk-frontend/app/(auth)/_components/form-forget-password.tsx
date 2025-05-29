@@ -1,17 +1,14 @@
 'use client'
 
-import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { register } from '@/actions/auth/register'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { FormError } from '@/components/form/form-error'
 import { FormSuccess } from '@/components/form/form-success'
-import { PasswordInput } from '@/components/ui/password-input'
 import {
   Form,
   FormControl,
@@ -51,7 +48,7 @@ export function FormForgetPassword() {
 
         setSuccess('Gửi mã xác thực thành công. Vui lòng kiểm tra email của bạn.')
         router.push('/verify-email')
-      } catch (error) {
+      } catch {
         setError('Đăng ký thất bại')
       }
     })

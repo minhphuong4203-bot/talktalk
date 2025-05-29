@@ -6,7 +6,7 @@ import { Eye, EyeOff } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
-function PasswordInput({ className, type, ...props }: React.ComponentProps<'input'>) {
+function PasswordInput({ className, ...props }: React.ComponentProps<'input'>) {
   const [showPassword, setShowPassword] = useState(false)
   const togglePasswordVisibility = () => setShowPassword(prev => !prev)
 

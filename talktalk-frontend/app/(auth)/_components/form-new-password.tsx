@@ -45,7 +45,7 @@ export function FormNewPassword() {
         setSuccess('Thay đổi mật khẩu thành công.')
 
         router.push('/login')
-      } catch (error) {
+      } catch {
         setError('Thay đổi mật khẩu thất bại')
       }
     })
