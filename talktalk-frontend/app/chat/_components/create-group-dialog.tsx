@@ -30,6 +30,8 @@ import { User } from '@/types'
 import { createGroupConversation } from '@/actions/conversation'
 import { toast } from 'sonner'
 import { Users } from 'lucide-react'
+import { useGroupConversation } from '@/hooks/use-group-conversation'
+import { useSocket } from '@/hooks/use-socket'
 
 interface CreateGroupDialogProps {
   friends: User[]
@@ -39,6 +41,8 @@ export function CreateGroupDialog({ friends }: CreateGroupDialogProps) {
   const [selectedFriends, setSelectedFriends] = useState<number[]>([])
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
+  const { notifyGroupCreation } = useGroupConversation()
+  const { socket, isConnected } = useSocket()
 
   const form = useForm<CreateGroupSchemaType>({
     resolver: zodResolver(CreateGroupSchema),
@@ -59,16 +63,25 @@ export function CreateGroupDialog({ friends }: CreateGroupDialogProps) {
       return newSelection
     })
   }
-
   const onSubmit = async (values: CreateGroupSchemaType) => {
     startTransition(async () => {
-      const { success } = await createGroupConversation(values)
-      if (success) {
+      const response = await createGroupConversation(values)
+      if (response.success) {
+        // Get the newly created conversation ID from the response
+        const conversationId = response.data?.id
+        
+        if (conversationId && socket && isConnected) {
+          // Notify all participants about the new group using socket
+          await notifyGroupCreation(conversationId, values.participantIds)
+        }
+        
         toast.success('Tạo nhóm thành công')
         setOpen(false)
         // Reset form state
         form.reset()
         setSelectedFriends([])
+      } else {
+        toast.error(response.message || 'Failed to create group')
       }
     })
   }

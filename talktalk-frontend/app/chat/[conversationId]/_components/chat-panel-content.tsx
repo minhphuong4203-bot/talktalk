@@ -9,9 +9,10 @@ import { ForwardMessageDialog } from './forward-message-dialog'
 import { MessageAttachmentView } from './message-attachment-view'
 import { MessageActionsMenu } from './message-actions-menu'
 import { ReplyButton } from './reply-button'
-import { useRef, forwardRef, useImperativeHandle } from 'react'
+import { useRef, forwardRef, useImperativeHandle, useState, useEffect } from 'react'
 import { MessageReactionButtons } from '@/components/chat/message-reaction-buttons'
 import { TypingIndicator } from './typing-indicator'
+import { useUserInfoUpdates } from '@/hooks/use-user-info-updates'
 
 interface ChatPanelContentProps {
   messages: Message[]
@@ -28,6 +29,30 @@ export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContent
   function ChatPanelContent({ messages, isTyping, user, conversationId }, ref) {
     const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
     const scrollAreaRef = useRef<HTMLDivElement>(null)
+    const [updatedMessages, setUpdatedMessages] = useState(messages)    // Listen for user info updates to update message senders
+    useUserInfoUpdates({
+      onUserInfoUpdated: (userInfo) => {
+        setUpdatedMessages(prevMessages =>
+          prevMessages.map(message =>
+            message.senderId === userInfo.userId
+              ? {
+                ...message,
+                sender: {
+                  ...message.sender,
+                  name: userInfo.name,
+                  avatar: userInfo.avatar || message.sender.avatar,
+                }
+              }
+              : message
+          )
+        )
+      }
+    })
+
+    // Update messages when props change
+    useEffect(() => {
+      setUpdatedMessages(messages)
+    }, [messages])
 
     const scrollToMessage = (messageId: number) => {
       const messageElement = messageRefs.current.get(messageId)
@@ -50,13 +75,13 @@ export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContent
 
     return (
       <ScrollArea className='h-full p-4' ref={scrollAreaRef}>
-        {messages.length === 0 ? (
+        {updatedMessages.length === 0 ? (
           <div className='flex justify-center items-center h-full text-gray-500'>
             No messages yet. Send a message to start the conversation.
           </div>
         ) : (
           <div className='flex flex-col space-y-2'>
-            {messages.map((message, index) => {
+            {updatedMessages.map((message, index) => {
               const uniqueKey = `${message.id}-${index}`
               const isCurrentUserMessage = message.senderId === user.id
 
@@ -216,8 +241,7 @@ export const ChatPanelContent = forwardRef<ChatPanelContentRef, ChatPanelContent
                                 <span className='text-xs font-medium text-blue-500'>
                                   {message.sender?.name || 'Unknown'}
                                 </span>
-                              </div>
-                              <div className='mt-1 pl-8'>
+                              </div>                              <div className='mt-1 pl-8'>
                                 {message.isDeleted ? (
                                   <p className='italic text-gray-300 text-sm'>
                                     This message was unsent

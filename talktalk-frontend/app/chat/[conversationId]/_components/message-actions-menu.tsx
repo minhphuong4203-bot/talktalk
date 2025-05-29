@@ -113,7 +113,8 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender, conversatio
       }
     }, 300), // 300ms debounce
     [messageId, conversationId, socket, isConnected, isSender, isDeleteForMePending, deleteKey]
-  );  // Create a memoized and debounced version of the pin/unpin handler  
+  );  // Create a memoized and debounced version of the pin/unpin handler
+  
   const handlePinToggle = useCallback(
     debounce(async () => {
       // Check if this message was already processed or is pending
@@ -138,10 +139,15 @@ export function MessageActionsMenu({ messageId, isDeleted, isSender, conversatio
         if (!result.success) {
           throw new Error(result.message || `Failed to ${isPinned ? 'unpin' : 'pin'} message`);
         }
-          // Emit socket event for real-time updates with correct event name
-        // No need to emit socket events here as the backend will broadcast to all clients
-        // The backend already emits the appropriate 'message:pin' or 'message:unpin' events
-        // This prevents double event handling and reduces redundant network traffic
+        
+        // Emit socket event for real-time updates
+        if (socket && isConnected) {
+          socket.emit('message:pin:toggle', {
+            messageId,
+            conversationId,
+            isPinned: !isPinned
+          });
+        }
         
         // Add to processed messages set
         processedMessages.add(pinKey);

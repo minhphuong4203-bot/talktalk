@@ -82,17 +82,17 @@ export function AddFriendToGroupDialog({ conversationId, conversation }: AddFrie
     } finally {
       setIsLoading(false)
     }
-  }
+  }  
   const handleAddToGroup = async (friendId: number) => {
     startTransition(async () => {
       try {
-        // First emit the socket event for real-time updates
-        await addUserToGroup(conversationId, friendId)
-        
-        // Then call the server action to ensure it persists in the database
+        // Call the server action to add user to the database
         const { success, message } = await addUserAction(conversationId, friendId)
         
+        // If successful, emit socket event for real-time notification without database duplication
         if (success) {
+          await addUserToGroup(conversationId, friendId)
+          
           toast.success('Friend added to group successfully!')
           
           // Remove this friend from the available friends list
