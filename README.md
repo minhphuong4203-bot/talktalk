@@ -10,12 +10,8 @@ git clone https://github.com/atuandev/talktalk.git
 
 ### 3. Config TalkTalk Frontend: [Here](https://github.com/atuandev/talktalk/blob/master/talktalk-frontend/README.md)
 
-### 4. Database Postgresql:
-Pull image
-```bash
-docker pull postgres
-```
-Run docker compose file
+### 4. Run Docker Compose:
+
 ```bash
 docker compose up -d
 ```
