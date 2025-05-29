@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 export const useForwardMessage = () => {
   const [isLoading, setIsLoading] = useState(false)
   const { socket, isConnected } = useSocket()
-
   const handleForward = async (messageId: number, conversationId: number) => {
     try {
       setIsLoading(true)
@@ -18,10 +17,12 @@ export const useForwardMessage = () => {
       })
 
       if (response.success) {
-        // Emit socket event for real-time updates
+        // Notify other clients without creating a new message via socket
+        // The socket.emit is removed since the message is already created by the API
+        // We can optionally notify others about the successful forwarding
         if (socket && isConnected) {
-          socket.emit('message:forward', {
-            messageId,
+          socket.emit('message:forward:notify', {
+            messageId: response.data?.id,
             conversationId,
           })
         }

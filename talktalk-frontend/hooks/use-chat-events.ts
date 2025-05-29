@@ -276,7 +276,15 @@ export function useChatEvents({
     socket.on('message:delete:for:receiver', handlers.messageDeletedForUser)
     socket.on('message:pin', handlers.messagePinned);
     socket.on('message:unpin', handlers.messageUnpinned);
-      // System message handlers - these events now include systemMessage in their payload
+    
+    // Handle message forward success event
+    socket.on('message:forward:success', (data: { messageId: number; conversationId: number }) => {
+      console.log('Message forwarded successfully:', data)
+      // Let Next.js router refresh to show the latest data
+      router.refresh()
+    })
+    
+    // System message handlers - these events now include systemMessage in their payload
     socket.on('conversation:user:added', (data: any) => {
       console.log('User added to conversation, handling system message:', data)
       if (data.systemMessage) {

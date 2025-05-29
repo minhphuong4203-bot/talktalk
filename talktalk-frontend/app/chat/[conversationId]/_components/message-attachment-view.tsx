@@ -1,6 +1,7 @@
 'use client'
 
 import Image from 'next/image'
+import { PhotoView } from 'react-photo-view'
 
 interface MessageAttachmentViewProps {
   url: string
@@ -11,22 +12,19 @@ interface MessageAttachmentViewProps {
 export function MessageAttachmentView({ url, fileName, fileType }: MessageAttachmentViewProps) {
   if (fileType?.startsWith('image/')) {
     return (
-      <a
-        href={url}
-        target='_blank'
-        rel='noopener noreferrer'
-        className='block max-w-[200px] overflow-hidden rounded-md'
-      >
-        <div className='relative size-[200px]'>
-          <Image
-            src={url}
-            alt={fileName || 'Attachment'}
-            fill
-            className='object-cover'
-            sizes='200px'
-          />
+      <PhotoView src={url}>
+        <div className='block max-w-[200px] overflow-hidden rounded-md cursor-pointer'>
+          <div className='relative size-[200px]'>
+            <Image
+              src={url}
+              alt={fileName || 'Attachment'}
+              fill
+              className='object-cover'
+              sizes='200px'
+            />
+          </div>
         </div>
-      </a>
+      </PhotoView>
     )
   }
 

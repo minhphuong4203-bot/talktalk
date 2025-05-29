@@ -82,15 +82,12 @@ export function AddFriendToGroupDialog({ conversationId, conversation }: AddFrie
     } finally {
       setIsLoading(false)
     }
-  }
+  }    
   const handleAddToGroup = async (friendId: number) => {
     startTransition(async () => {
       try {
-        // First emit the socket event for real-time updates
-        await addUserToGroup(conversationId, friendId)
-        
-        // Then call the server action to ensure it persists in the database
-        const { success, message } = await addUserAction(conversationId, friendId)
+        // Use socket events directly instead of server action to ensure real-time system messages
+        const success = await addUserToGroup(conversationId, friendId)
         
         if (success) {
           toast.success('Friend added to group successfully!')
@@ -103,7 +100,7 @@ export function AddFriendToGroupDialog({ conversationId, conversation }: AddFrie
             setOpen(false)
           }
         } else {
-          toast.error(message || 'Failed to add friend to group')
+          toast.error('Failed to add friend to group')
         }
       } catch (error) {
         console.error('Error adding friend to group:', error)

@@ -6,6 +6,7 @@ import { User } from '@/types'
 import { useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { updateAvatar } from '@/actions/user/user'
+import { useSocket } from '@/hooks/use-socket'
 
 interface UserProfileFormProps {
   user: User
@@ -15,6 +16,7 @@ export function UserAvatarForm({ user }: UserProfileFormProps) {
   const [avatarUrl, setAvatarUrl] = useState<string>(user?.avatar || './profile-default.svg')
   const [isPending, startTransition] = useTransition()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const { socket } = useSocket()
 
   const handleCameraClick = () => {
     // Trigger the hidden file input click when camera is clicked
@@ -43,6 +45,13 @@ export function UserAvatarForm({ user }: UserProfileFormProps) {
 
       toast.success('Cập nhật ảnh đại diện thành công!')
       setAvatarUrl(data.avatar || './profile-default.svg')
+
+      // Emit socket event for real-time avatar updates
+      if (socket && data.avatar) {
+        socket.emit('user:avatar:update', {
+          avatar: data.avatar,
+        })
+      }
     })
   }
 

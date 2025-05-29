@@ -57,13 +57,13 @@ export const useGroupConversation = () => {
       toast.error('Failed to remove user from group')
       return false
     }
-  }
-
+  }    
   const addUserToGroup = async (conversationId: number, userIdToAdd: number) => {
     if (!socket || !isConnected) return false
 
     try {
-      // Emit the add user event
+      // Use the primary event that handles both database and real-time updates
+      // This ensures system messages are created properly
       socket.emit('conversation:add:user', { 
         conversationId, 
         userIdToAdd 
@@ -76,12 +76,50 @@ export const useGroupConversation = () => {
       return false
     }
   }
+  
+  const changeUserRole = async (conversationId: number, targetUserId: number, newRole: string) => {
+    if (!socket || !isConnected) return false
+
+    try {
+      // Emit the role change notify event
+      socket.emit('conversation:change:role:notify', { 
+        conversationId, 
+        targetUserId,
+        newRole
+      })
+      
+      return true
+    } catch (error) {
+      console.error('Error changing user role via socket:', error)
+      toast.error('Failed to notify role change')
+      return false
+    }
+  }
+  const notifyGroupCreation = async (conversationId: number, participantIds: number[]) => {
+    if (!socket || !isConnected) return false
+
+    try {
+      // Emit the group creation event to notify participants
+      socket.emit('conversation:group:created', { 
+        conversationId, 
+        participantIds 
+      })
+      
+      return true
+    } catch (error) {
+      console.error('Error notifying group creation:', error)
+      toast.error('Failed to notify about group creation')
+      return false
+    }
+  }
 
   return {
     leaveGroup,
     joinConversation,
     leaveConversationRoom,
     removeUserFromGroup,
-    addUserToGroup
+    addUserToGroup,
+    changeUserRole,
+    notifyGroupCreation
   }
 }

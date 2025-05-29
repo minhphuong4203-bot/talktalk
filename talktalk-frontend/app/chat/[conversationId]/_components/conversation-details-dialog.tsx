@@ -35,12 +35,10 @@ interface ConversationDetailsDialogProps {
   currentUserId: number
 }
 
-export function ConversationDetailsDialog({ conversation, currentUserId }: ConversationDetailsDialogProps) {
-  const router = useRouter()
+export function ConversationDetailsDialog({ conversation, currentUserId }: ConversationDetailsDialogProps) {  const router = useRouter()
   const { socket, isConnected } = useSocket()
   const { updatedConversation } = useConversationUpdate(conversation)
-  const { removeUserFromGroup: socketRemoveUser } = useGroupConversation()
-  const { removeUserFromGroup } = useGroupConversation()
+  const { removeUserFromGroup: socketRemoveUser, changeUserRole: socketChangeRole } = useGroupConversation()
   const [isEditing, setIsEditing] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -51,26 +49,50 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
   const [isPending, startTransition] = useTransition()
     // Use updatedConversation for real-time updates
   const currentConversation = updatedConversation || conversation
-  
-  // Log for debugging purposes
+    // Log for debugging purposes and ensure we stay connected
   useEffect(() => {
     if (updatedConversation) {
       console.log('ConversationDetailsDialog received updated conversation:', updatedConversation);
+      
+      // Make sure we're still joined to the conversation room after updates
+      if (socket && isConnected && updatedConversation.id) {
+        socket.emit('conversation:join', { conversationId: updatedConversation.id });
+      }
     }
-  }, [updatedConversation])
+  }, [updatedConversation, socket, isConnected])
   
   // Determine if it's a group chat or individual chat
   const isGroupChat = currentConversation?.isGroup || false
-  
-  // Get display name and avatar
+    // Get display name and avatar
   const displayName = currentConversation?.name || 'Conversation'
   const displayAvatar = currentConversation?.avatar || '/profile-default.svg'
   
-  // Check if current user is owner or admin
+  // Check if current user is owner or admin - will be dynamically updated when role changes
   const isOwner = currentConversation?.ownerId === currentUserId
-  const isAdmin = currentConversation?.participants?.find(
-    (p) => p.userId === currentUserId && (p.role === 'ADMIN' || p.role === 'OWNER')
-  ) != null
+  const currentUserParticipant = currentConversation?.participants?.find(p => p.userId === currentUserId)
+  const userRole = currentUserParticipant?.role || 'MEMBER'
+  const isAdmin = userRole === 'ADMIN' || userRole === 'OWNER'
+    // Log current user role for debugging
+  useEffect(() => {
+    console.log(`Current user (${currentUserId}) role in conversation: ${userRole}`);
+    
+    // Set up specific listener for user role changes that affect the current user
+    if (socket && isConnected) {
+      const handleUserRoleChange = (data: any) => {
+        if (data.targetUserId === currentUserId && data.conversationId === conversation.id) {
+          console.log(`Your role has been changed to: ${data.newRole}`);
+          // We don't need to do anything here as the useConversationUpdate hook will handle the state update
+          toast.info(`Your role has been updated to ${data.newRole.toLowerCase()}`);
+        }
+      };
+      
+      socket.on('conversation:role:changed', handleUserRoleChange);
+      
+      return () => {
+        socket.off('conversation:role:changed', handleUserRoleChange);
+      };
+    }
+  }, [currentUserId, userRole, currentConversation?.id, socket, isConnected, conversation.id])
   
   useEffect(() => {
     setNameInput(displayName)
@@ -149,38 +171,55 @@ export function ConversationDetailsDialog({ conversation, currentUserId }: Conve
     setAvatarPreview(displayAvatar)
     setAvatarFile(null)
   }
-  
   // Function to handle role change
   const handleRoleChange = async (targetUserId: number, newRole: string) => {
     try {
       setChangingRole(true)
-      await changeUserRole(conversation.id, targetUserId, newRole)
-      toast.success(`User role changed to ${newRole.toLowerCase()}`)
-      // No need to refresh the page, the conversation update hook will handle UI updates
+      
+      // First call the server action to update the database
+      const result = await changeUserRole(conversation.id, targetUserId, newRole)
+      
+      if (result.success) {
+        // Then use our socket helper function for real-time updates
+        await socketChangeRole(conversation.id, targetUserId, newRole)
+        
+        toast.success(`User role changed to ${newRole.toLowerCase()}`)
+        // No need to refresh the page, the conversation update hook will handle UI updates
+      } else {
+        toast.error(result.message || 'Failed to change user role')
+      }
     } catch (error) {
       console.error('Error changing user role:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to change user role')
     } finally {
       setChangingRole(false)
     }
-  }  // Function to handle removing a user from the group
+  }// Function to handle removing a user from the group  
   const handleRemoveUser = (targetUserId: number, userName: string) => {
     if (window.confirm(`Are you sure you want to remove ${userName} from this group?`)) {
-      startTransition(async () => {
-        try {          // First, emit the socket event for real-time updates using our hook
-          await socketRemoveUser(conversation.id, targetUserId)
+      startTransition(() => {
+        try {
+          if (!socket || !isConnected) {
+            throw new Error('Socket connection not available')
+          }
           
-          // Then call the server action to ensure it persists in the database
-          await removeUserFromGroup(conversation.id, targetUserId)
-          toast.success(`${userName} removed from the group`)
-          // No need to refresh page, the conversation update hook will handle UI updates
+          // Only emit the socket event - the backend will handle the database update
+          // and broadcast the conversation:user:removed event to all participants
+          socket.emit('conversation:remove:user', { 
+            conversationId: conversation.id, 
+            userIdToRemove: targetUserId 
+          })
+          
+          // Show a processing message
+          toast.success(`Removing ${userName} from the group...`)
+          
         } catch (error) {
           console.error('Error removing user from group:', error)
           toast.error(error instanceof Error ? error.message : 'Failed to remove user from group')
         }
       })
     }
-  }  // Function to handle leaving the group
+  }// Function to handle leaving the group
   const handleLeaveGroup = async () => {
     if (isOwner) {
       const confirmMessage = currentConversation.participants.length > 1 

@@ -11,6 +11,7 @@ import { getMyInfo } from '@/actions/user/user'
 import { AddFriendToGroupDialog } from './add-friend-to-group-dialog'
 import { PinnedMessagesDialog } from './pinned-messages-dialog'
 import { useConversationUpdate } from '@/hooks/use-conversation-update'
+import { useUserInfoUpdates } from '@/hooks/use-user-info-updates'
 
 interface ChatPanelHeaderProps {
   conversation: Conversation
@@ -26,13 +27,35 @@ export function ChatPanelHeader({
   onScrollToMessage,
   isSearchVisible,
   onToggleSearch,
-}: ChatPanelHeaderProps) {  const [currentUserId, setCurrentUserId] = useState<number>(0)
+}: ChatPanelHeaderProps) {  
+  const [currentUserId, setCurrentUserId] = useState<number>(0)
   const [currentUser, setCurrentUser] = useState<any>(null)
-  const { updatedConversation } = useConversationUpdate(conversation)
+  const [updatedOtherParticipant, setUpdatedOtherParticipant] = useState(otherParticipant)
+  const { updatedConversation } = useConversationUpdate(conversation)  // Listen for user info updates
+  useUserInfoUpdates({
+    onUserInfoUpdated: (userInfo) => {
+      // Update other participant if they are the one who changed their info
+      if (updatedOtherParticipant?.userId === userInfo.userId) {
+        setUpdatedOtherParticipant((prev: any) => ({
+          ...prev,
+          user: {
+            ...prev?.user,
+            name: userInfo.name,
+            bio: userInfo.bio,
+            avatar: userInfo.avatar,
+          }
+        }))
+      }
+    }
+  })
+
+  useEffect(() => {
+    setUpdatedOtherParticipant(otherParticipant)
+  }, [otherParticipant])
 
   useEffect(() => {
     // Get current user ID and info
-    const getCurrentUser = async () => {
+    const fetchCurrentUser = async () => {
       const { data } = await getMyInfo()
       if (data?.id) {
         setCurrentUserId(data.id)
@@ -40,8 +63,8 @@ export function ChatPanelHeader({
       }
     }
 
-    getCurrentUser()
-  }, [])  
+    fetchCurrentUser()
+  }, [])
   
   // Use updatedConversation for real-time updates
   const currentConversation = updatedConversation || conversation
@@ -79,11 +102,11 @@ export function ChatPanelHeader({
 
   const displayName = currentConversation?.isGroup
     ? currentConversation.name
-    : otherParticipant?.user?.name || currentConversation.name || 'Conversation'
+    : updatedOtherParticipant?.user?.name || currentConversation.name || 'Conversation'
 
   const displayAvatar = currentConversation?.isGroup
     ? currentConversation.avatar || '/profile-default.svg'
-    : otherParticipant?.user?.avatar || currentConversation.avatar || '/profile-default.svg'
+    : updatedOtherParticipant?.user?.avatar || currentConversation.avatar || '/profile-default.svg'
 
   return (
     <div className='flex items-center justify-between border-b border-gray-200 p-4 shrink-0'>
@@ -108,7 +131,9 @@ export function ChatPanelHeader({
         <div>
           <p className='font-medium'>{displayName}</p>
         </div>
-      </div>      <div className='flex items-center gap-2'>
+      </div>      
+      
+      <div className='flex items-center gap-2'>
         <Button
           variant={isSearchVisible ? 'default' : 'ghost'}
           size='icon'
