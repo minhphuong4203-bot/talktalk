@@ -73,17 +73,74 @@ export function useConversationUpdate(conversation: Conversation | null) {
         console.log('Updating participants list after user addition')
         setUpdatedConversation(data.conversation)
       }
+    }    // Handle user role change in conversation
+    const handleUserRoleChanged = (data: {
+      conversationId: number
+      targetUserId: number
+      changedBy: number
+      newRole: string
+      conversation?: Conversation
+    }) => {
+      console.log('Received conversation:role:changed', data)
+      
+      if (data.conversationId === conversation.id) {
+        console.log('Updating participants after role change')
+        
+        // Get the current user's ID from local storage to detect self-updates
+        const currentUserId = typeof window !== 'undefined' ? 
+          parseInt(localStorage.getItem('userId') || '0', 10) : 0;
+        
+        // Log if this is a role change for the current user
+        const isSelfRoleChange = data.targetUserId === currentUserId;
+        if (isSelfRoleChange) {
+          console.log(`This is a role update for the current user! Changed to: ${data.newRole}`);
+        }
+        
+        if (data.conversation) {
+          // If we have the full updated conversation, use it
+          setUpdatedConversation(data.conversation)
+          console.log('Updated conversation with full data received from server');
+        } else {
+          // Otherwise update just the specific user's role
+          setUpdatedConversation(prev => {
+            if (!prev) return conversation
+            
+            // Create a deep copy of the previous state
+            const updatedConversation = {
+              ...prev,
+              participants: prev.participants.map(participant => {
+                if (participant.userId === data.targetUserId) {
+                  // Log the role change
+                  console.log(`Changing role for user ${participant.userId} from ${participant.role} to ${data.newRole}`);
+                  
+                  // Create a new participant object with the updated role
+                  return {
+                    ...participant,
+                    role: data.newRole as 'OWNER' | 'ADMIN' | 'MEMBER' // Explicitly cast to the expected role type
+                  }
+                }
+                return participant
+              })
+            }
+            
+            // Return the updated conversation (which is of type Conversation | null)
+            return updatedConversation
+          })
+        }
+      }
     }
 
     // Listen for conversation detail updates
     socket.on('conversation:info:update', handleConversationUpdate)
     socket.on('conversation:user:removed', handleUserRemovedFromConversation)
     socket.on('conversation:user:added', handleUserAddedToConversation)
+    socket.on('conversation:role:changed', handleUserRoleChanged)
 
     return () => {
       socket.off('conversation:info:update', handleConversationUpdate)
       socket.off('conversation:user:removed', handleUserRemovedFromConversation)
       socket.off('conversation:user:added', handleUserAddedToConversation)
+      socket.off('conversation:role:changed', handleUserRoleChanged)
     }
   }, [socket, conversation]) // Removed isConnected dependency to avoid unnecessary re-registrations
 

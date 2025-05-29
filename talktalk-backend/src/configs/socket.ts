@@ -937,9 +937,7 @@ export const setupSocketHandlers = (io: Server) => {
           addedUserId: userIdToAdd,
           addedBy: userId,
           conversation
-        })
-
-        // 6. Confirm to the sender
+        })        // 6. Confirm to the sender
         socket.emit('conversation:add:user:success', {
           conversationId,
           addedUserId: userIdToAdd,
@@ -948,6 +946,128 @@ export const setupSocketHandlers = (io: Server) => {
       } catch (error) {
         console.error('Socket add user notify error:', error)
         socket.emit('error', { message: 'Failed to notify about added user' })
+      }
+    })
+    
+    // Handle role change notification - used when the user role was already changed via API
+    socket.on('conversation:change:role:notify', async ({ conversationId, targetUserId, newRole }) => {
+      try {
+        // Check if the conversation exists and is a group
+        const conversation = await db.conversation.findFirst({
+          where: {
+            id: conversationId,
+            isGroup: true,
+          },
+          include: {
+            participants: {
+              include: {
+                user: {
+                  select: { 
+                    id: true, 
+                    name: true, 
+                    avatar: true 
+                  }
+                }
+              }
+            }
+          }
+        })
+
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found or not a group' })
+          return
+        }
+
+        // Check if the requesting user is a participant in the conversation with owner role
+        const requestingUserParticipant = conversation.participants.find(
+          participant => participant.userId === userId
+        )
+
+        if (!requestingUserParticipant || requestingUserParticipant.role !== 'OWNER') {
+          socket.emit('error', { message: 'You do not have permission to change user roles' })
+          return
+        }
+
+        // Check if the target user exists in the conversation
+        const targetUserParticipant = conversation.participants.find(
+          participant => participant.userId === targetUserId
+        )
+
+        if (!targetUserParticipant) {
+          socket.emit('error', { message: 'Target user not found in conversation participants' })
+          return
+        }
+
+        // Get user information for the system message
+        const currentUser = await db.user.findUnique({
+          where: { id: userId },
+          select: { name: true }
+        })
+
+        const targetUser = await db.user.findUnique({
+          where: { id: targetUserId },
+          select: { name: true }
+        })
+
+        if (!currentUser || !targetUser) {
+          socket.emit('error', { message: 'User information not found' })
+          return
+        }
+
+        // Create system message about role change
+        const systemMessage = await db.message.create({
+          data: {
+            content: `${targetUser.name} is now ${newRole === 'ADMIN' ? 'an admin' : 'a member'}`,
+            senderId: userId,
+            conversationId: conversationId,
+            type: MessageType.SYSTEM
+          },
+          include: {
+            sender: { select: { id: true, name: true, avatar: true } }
+          }
+        })
+
+        // Update last message
+        await db.conversation.update({
+          where: { id: conversationId },
+          data: { lastMessageId: systemMessage.id, updatedAt: new Date() }
+        })
+
+        // Notify all participants in the room
+        const roomName = `conversation_${conversationId}`
+        
+        // Send system message to all participants
+        io.in(roomName).emit('message:receive', {
+          ...systemMessage,
+          conversation
+        })        // Also emit specific role change event for UI updates
+        io.in(roomName).emit('conversation:role:changed', {
+          conversationId,
+          targetUserId,
+          changedBy: userId,
+          newRole,
+          systemMessage
+        })
+        
+        // Also send a direct message to the target user to ensure they get the update
+        // This ensures the user whose role was changed gets the update even if they need to update their UI
+        io.to(`user_${targetUserId}`).emit('conversation:role:changed', {
+          conversationId,
+          targetUserId,
+          changedBy: userId,
+          newRole,
+          systemMessage
+        })
+
+        // Confirm to the sender
+        socket.emit('conversation:change:role:success', {
+          conversationId,
+          targetUserId,
+          newRole
+        })
+      } catch (error) {
+        console.error('Socket change role notify error:', error)
+        socket.emit('error', { message: 'Failed to notify about role change' })
       }
     })
     
