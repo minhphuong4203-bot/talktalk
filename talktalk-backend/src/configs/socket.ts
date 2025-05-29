@@ -138,7 +138,57 @@ export const setupSocketHandlers = (io: Server) => {
         console.error('Socket forward message error:', error)
         socket.emit('error', { message: 'Failed to forward message' })
       }
-    }) // Handle leaving conversation rooms      
+    })
+    
+    // Handle message forward notifications without creating a new message
+    // This is used when the message was already created via the API
+    socket.on('message:forward:notify', async ({ messageId, conversationId }) => {
+      try {
+        // Find the newly created message
+        const message = await db.message.findUnique({
+          where: { id: messageId },
+          include: { 
+            sender: {
+              select: { id: true, name: true, avatar: true },
+            },
+            mediaAttachments: true, 
+            conversation: {
+              include: {
+                participants: {
+                  include: {
+                    user: {
+                      select: { id: true, name: true, avatar: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        })
+
+        if (!message) {
+          socket.emit('error', { message: 'Message not found' })
+          return
+        }
+
+        // Notify other participants through the conversation room
+        const roomName = `conversation_${conversationId}`
+        socket.to(roomName).emit('message:receive', {
+          ...message,
+          conversation: message.conversation,
+        })
+
+        socket.emit('message:forward:success', {
+          messageId,
+          conversationId,
+        })
+      } catch (error) {
+        console.error('Socket forward notify error:', error)
+        socket.emit('error', { message: 'Failed to notify about forwarded message' })
+      }
+    })
+
+    // Handle leaving conversation rooms      
     socket.on('conversation:leave', async ({ conversationId, isActualLeave = false }) => {
       try {
         const roomName = `conversation_${conversationId}`
