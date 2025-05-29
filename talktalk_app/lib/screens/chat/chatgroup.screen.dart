@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:talktalk_app/services/conversatoin.service.dart';
 import 'package:talktalk_app/services/user.service.dart';
 import 'package:talktalk_app/screens/chat/chat.screen.dart';
+import 'package:talktalk_app/services/socket.service.dart';
+import 'package:talktalk_app/services/auth_service.dart';
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({Key? key}) : super(key: key);
@@ -14,16 +16,29 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final TextEditingController _nameController = TextEditingController();
   final ConversationService _conversationService = ConversationService();
   final UserService _userService = UserService();
+  final AuthService _authService = AuthService();
+  late SocketService _socketService;
 
   bool _isLoading = false;
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _selectedFriends = [];
   final Set<int> _existingMemberIds = {};
+  bool _isSocketConnected = false;
 
   @override
   void initState() {
     super.initState();
+    _initializeSocket();
     _loadFriends();
+  }
+
+  Future<void> _initializeSocket() async {
+    final token = await _authService.getAccessToken();
+    _socketService = SocketService(token: token);
+    await _socketService.connect();
+    setState(() {
+      _isSocketConnected = _socketService.isConnected;
+    });
   }
 
   Future<void> _loadFriends() async {
@@ -92,41 +107,74 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   Future<void> _createGroup() async {
     if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Vui lòng nhập tên nhóm')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập tên nhóm')),
+      );
       return;
     }
 
-    if (_selectedFriends.isEmpty) {
+    // Kiểm tra phải chọn ít nhất 2 người để tạo nhóm
+    if (_selectedFriends.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn ít nhất một người bạn')),
+        const SnackBar(content: Text('Vui lòng chọn ít nhất hai người để tạo nhóm')),
       );
       return;
     }
 
     setState(() => _isLoading = true);
+    
     try {
-      final List<int> participantIds =
-          _selectedFriends.map((friend) => friend['id'] as int).toList();
+      print("Bắt đầu tạo nhóm chat...");
+      final List<int> participantIds = _selectedFriends.map((friend) => friend['id'] as int).toList();
 
+      print("Gọi API createGroupConversation với ${participantIds.length} người tham gia");
       final response = await _conversationService.createGroupConversation(
         _nameController.text.trim(),
         participantIds,
       );
 
+      print("Kết quả tạo nhóm: $response");
+      
       if (!mounted) return;
+
+      // Phát sự kiện socket để thông báo có cuộc trò chuyện nhóm mới
+      if (_isSocketConnected) {
+        try {
+          final currentUserId = await _authService.getCurrentUserId();
+          
+          // Thêm sự kiện tạo nhóm mới
+          _socketService.emitEvent('conversation:created', {
+            'conversationId': response['id'],
+            'name': response['name'],
+            'createdBy': currentUserId,
+            'isGroup': true,
+            'participants': participantIds,
+            'timestamp': DateTime.now().toIso8601String()
+          });
+          
+          // Tham gia vào phòng chat nhóm
+          _socketService.joinConversation(response['id']);
+          
+          print('Đã phát sự kiện socket tạo nhóm: ${response['id']}');
+        } catch (e) {
+          print('Lỗi khi phát sự kiện socket: $e');
+        }
+      }
 
       // Navigate to the new group chat
       Navigator.of(context).pop(); // Close group creation screen
 
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder:
-              (context) => ChatScreen(
-                conversationId: response['id'],
-                receiverUser: {'id': 0, 'name': response['name']},
-              ),
+          builder: (context) => ChatScreen(
+            conversationId: response['id'],
+            receiverUser: {
+              'id': 0, 
+              'name': response['name'],
+              'avatar': response['avatar']
+            },
+            isGroup: true,
+          ),
         ),
       );
 
@@ -135,11 +183,14 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Không thể tạo nhóm: $e')));
+      print('Chi tiết lỗi tạo nhóm: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể tạo nhóm: $e')),
+      );
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -150,24 +201,24 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         title: const Text('Tạo nhóm chat mới'),
         actions: [
           TextButton(
-            onPressed: _selectedFriends.isNotEmpty ? _createGroup : null,
+            onPressed: _selectedFriends.length >= 2 ? _createGroup : null,
             child: Text(
               'Tạo',
               style: TextStyle(
-                color:
-                    _selectedFriends.isNotEmpty
-                        ? Theme.of(context).primaryColor
-                        : Colors.grey,
+                color: _selectedFriends.length >= 2
+                    ? Theme.of(context).primaryColor
+                    : Colors.grey,
                 fontWeight: FontWeight.bold,
               ),
             ),
           ),
         ],
       ),
-      body:
-          _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea( // Thêm SafeArea để tránh tràn
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(16.0),
@@ -179,30 +230,42 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       ),
                     ),
                   ),
+                  
+                  // Hiển thị thông báo yêu cầu chọn ít nhất 2 người
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Text(
+                      'Chọn ít nhất 2 người bạn để tạo nhóm',
+                      style: TextStyle(
+                        color: _selectedFriends.length < 2 ? Colors.red : Colors.green,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                  
                   if (_selectedFriends.isNotEmpty) ...[
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Đã chọn ${_selectedFriends.length} người',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                      child: Text(
+                        'Đã chọn ${_selectedFriends.length} người',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: _selectedFriends.length >= 2 ? Colors.green : Colors.orange
                         ),
                       ),
                     ),
-                    Container(
+                    SizedBox(
                       height: 90,
-                      padding: const EdgeInsets.symmetric(vertical: 8.0),
                       child: ListView.builder(
                         scrollDirection: Axis.horizontal,
                         itemCount: _selectedFriends.length,
+                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
                         itemBuilder: (context, index) {
                           final friend = _selectedFriends[index];
                           return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8.0,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 4.0),
                             child: Column(
+                              mainAxisSize: MainAxisSize.min, // Thêm để tránh tràn
                               children: [
                                 Stack(
                                   children: [
@@ -214,23 +277,21 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                                               : null,
                                       child:
                                           friend['avatar'] == null
-                                              ? Text(friend['name'][0])
+                                              ? Text((friend['name'] ?? 'U').substring(0, 1).toUpperCase())
                                               : null,
                                     ),
                                     Positioned(
                                       right: 0,
                                       top: 0,
                                       child: GestureDetector(
-                                        onTap:
-                                            () =>
-                                                _toggleFriendSelection(friend),
+                                        onTap: () => _toggleFriendSelection(friend),
                                         child: Container(
                                           padding: const EdgeInsets.all(2),
-                                          decoration: BoxDecoration(
+                                          decoration: const BoxDecoration(
                                             color: Colors.white,
                                             shape: BoxShape.circle,
                                           ),
-                                          child: Icon(
+                                          child: const Icon(
                                             Icons.close,
                                             size: 16,
                                             color: Colors.red,
@@ -260,53 +321,49 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       horizontal: 16.0,
                       vertical: 8.0,
                     ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Bạn bè',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
+                    child: Text(
+                      'Bạn bè',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
                     ),
                   ),
                   Expanded(
-                    child:
-                        _friends.isEmpty
-                            ? const Center(child: Text('Chưa có bạn bè nào'))
-                            : ListView.builder(
-                              itemCount: _friends.length,
-                              itemBuilder: (context, index) {
-                                final friend = _friends[index];
-                                final bool isSelected = _selectedFriends.any(
-                                  (f) => f['id'] == friend['id'],
-                                );
+                    child: _friends.isEmpty
+                        ? const Center(child: Text('Chưa có bạn bè nào'))
+                        : ListView.builder(
+                            itemCount: _friends.length,
+                            itemBuilder: (context, index) {
+                              final friend = _friends[index];
+                              final bool isSelected = _selectedFriends.any(
+                                (f) => f['id'] == friend['id'],
+                              );
 
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundImage:
-                                        friend['avatar'] != null
-                                            ? NetworkImage(friend['avatar'])
-                                            : null,
-                                    child:
-                                        friend['avatar'] == null
-                                            ? Text(friend['name'][0])
-                                            : null,
-                                  ),
-                                  title: Text(friend['name']),
-                                  trailing: Checkbox(
-                                    value: isSelected,
-                                    onChanged:
-                                        (_) => _toggleFriendSelection(friend),
-                                  ),
-                                  onTap: () => _toggleFriendSelection(friend),
-                                );
-                              },
-                            ),
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundImage:
+                                      friend['avatar'] != null
+                                          ? NetworkImage(friend['avatar'])
+                                          : null,
+                                  child:
+                                      friend['avatar'] == null
+                                          ? Text((friend['name'] ?? 'U').substring(0, 1).toUpperCase())
+                                          : null,
+                                ),
+                                title: Text(friend['name'] ?? 'Unknown'),
+                                trailing: Checkbox(
+                                  value: isSelected,
+                                  onChanged: (_) => _toggleFriendSelection(friend),
+                                ),
+                                onTap: () => _toggleFriendSelection(friend),
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),
+            ),
     );
   }
 

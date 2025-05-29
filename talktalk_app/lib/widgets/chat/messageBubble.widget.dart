@@ -1,234 +1,318 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart';
 import 'package:talktalk_app/models/message.model.dart';
 import 'package:intl/intl.dart';
+import 'package:talktalk_app/services/message.service.dart';
 
 class MessageBubble extends StatelessWidget {
   final MessageModel message;
   final bool isMe;
   final bool isSequential;
   final Map<String, dynamic>? userAvatar;
-  final Function() onLongPress; // Thay đổi từ VoidCallback sang Function()
+  final Function() onLongPress;
+  final bool isGroup;
+  final Map<String, dynamic>? senderInfo;
+  final bool isPinned;
 
   const MessageBubble({
     Key? key,
     required this.message,
     required this.isMe,
-    required this.isSequential,
-    this.userAvatar,
+    this.isSequential = false,
+    required this.userAvatar,
     required this.onLongPress,
+    this.isGroup = false,
+    this.senderInfo,
+    this.isPinned = false,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    // Xác định nếu đây là tin nhắn hệ thống
-    bool isSystemMessage =
-        message.content.contains('was added to the conversation') ||
-        message.content.contains('was removed from the conversation') ||
-        message.content.contains('has left the group') ||
-        message.content.contains('updated the group name') ||
-        message.content.contains('is now a admin') ||
-        message.content.contains('Tin nhắn đã bị thu hồi');
-
-    if (isSystemMessage) {
-      // Hiển thị tin nhắn hệ thống ở giữa
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: 8.0, horizontal: 16.0),
-        child: Center(
-          child: Container(
-            padding: EdgeInsets.symmetric(vertical: 4.0, horizontal: 12.0),
-            decoration: BoxDecoration(
-              color: Colors.grey.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(12.0),
+    // Kiểm tra nếu tin nhắn bị xóa
+    if (message.isDeleted) {
+      return Container(
+        margin: EdgeInsets.symmetric(vertical: 4, horizontal: isMe ? 64 : 8),
+        padding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+        decoration: BoxDecoration(
+          color: Colors.grey.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.not_interested, size: 16, color: Colors.grey),
+            SizedBox(width: 8),
+            Text(
+              'Tin nhắn đã bị xóa',
+              style: TextStyle(fontStyle: FontStyle.italic, color: Colors.grey),
             ),
-            child: Text(
-              message.content,
-              style: TextStyle(
-                fontSize: 12.0,
-                fontStyle: FontStyle.italic,
-                color: Colors.grey[700],
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
+          ],
         ),
       );
     }
 
     // Hiển thị tin nhắn bình thường với khả năng nhấn giữ
     return GestureDetector(
-      onLongPress: message.isDeleted ? null : onLongPress,
-      child: Padding(
-        padding: EdgeInsets.only(
-          top: 2,
-          bottom: 2,
-          left: isMe ? 64 : 8,
-          right: isMe ? 8 : 64,
-        ),
-        child: Row(
-          mainAxisAlignment:
-              isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            // Avatar của người khác (bên trái)
-            if (!isMe && !isSequential)
-              Container(
-                margin: const EdgeInsets.only(right: 8),
-                width: 28,
-                height: 28,
-                child: CircleAvatar(
-                  backgroundImage:
-                      userAvatar != null && userAvatar!['avatar'] != null
-                          ? NetworkImage(userAvatar!['avatar'])
-                          : null,
-                  child:
-                      userAvatar == null || userAvatar!['avatar'] == null
-                          ? Text(
-                            (userAvatar?['name'] ?? 'U')
-                                .substring(0, 1)
-                                .toUpperCase(),
-                            style: TextStyle(fontSize: 14),
-                          )
-                          : null,
-                ),
-              )
-            else if (!isMe && isSequential)
-              SizedBox(width: 36),
+      onLongPress: onLongPress,
+      child: Stack(
+        children: [
+          Padding(
+            padding: EdgeInsets.only(
+              top: isSequential ? 2.0 : 8.0,
+              bottom: isSequential ? 2.0 : 8.0,
+              left: isMe ? 64.0 : 16.0,
+              right: isMe ? 16.0 : 64.0,
+            ),
+            child: Column(
+              crossAxisAlignment:
+                  isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
+                // Hiển thị tên người gửi trong nhóm
+                if (isGroup && !isMe && senderInfo != null && !isSequential)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8.0, bottom: 4.0),
+                    child: Text(
+                      senderInfo!['name'] ?? 'Unknown',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ),
 
-            // Nội dung tin nhắn
-            Flexible(
-              child: Container(
-                padding:
-                    message.mediaAttachments != null &&
-                            message.mediaAttachments!.isNotEmpty
-                        ? EdgeInsets.only(
-                          top: 8,
-                          left: 8,
-                          right: 8,
-                          bottom: message.content.isEmpty ? 8 : 0,
-                        )
-                        : EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                decoration: BoxDecoration(
-                  color:
-                      isMe
-                          ? Theme.of(
-                            context,
-                          ).colorScheme.primary.withOpacity(0.8)
-                          : Theme.of(context).colorScheme.surfaceVariant,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment:
-                      isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisAlignment:
+                      isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
                   children: [
-                    // Hiển thị file đính kèm nếu có
-                    if (message.mediaAttachments != null &&
-                        message.mediaAttachments!.isNotEmpty)
-                      _buildAttachmentsPreview(context),
+                    // Avatar (hiển thị của người gửi thực tế trong nhóm)
+                    if (!isMe && !isSequential)
+                      Container(
+                        margin: const EdgeInsets.only(right: 8.0),
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withOpacity(0.1),
+                          backgroundImage:
+                              isGroup &&
+                                      senderInfo != null &&
+                                      senderInfo!['avatar'] != null
+                                  ? NetworkImage(
+                                    senderInfo!['avatar'],
+                                  ) // Avatar của người gửi trong nhóm
+                                  : userAvatar != null &&
+                                      userAvatar!['avatar'] != null
+                                  ? NetworkImage(userAvatar!['avatar'])
+                                  : null,
+                          child:
+                              ((isGroup &&
+                                          senderInfo != null &&
+                                          senderInfo!['avatar'] == null) ||
+                                      (!isGroup &&
+                                          (userAvatar == null ||
+                                              userAvatar!['avatar'] == null)))
+                                  ? Text(
+                                    isGroup && senderInfo != null
+                                        ? (senderInfo!['name'] ?? 'U')
+                                            .substring(0, 1)
+                                            .toUpperCase()
+                                        : (userAvatar?['name'] ?? 'U')
+                                            .substring(0, 1)
+                                            .toUpperCase(),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    ),
+                                  )
+                                  : null,
+                        ),
+                      ),
 
-                    // Nội dung tin nhắn
-                    if (message.content.isNotEmpty)
-                      Padding(
+                    // Bubble nội dung
+                    Flexible(
+                      child: Container(
                         padding:
                             message.mediaAttachments != null &&
                                     message.mediaAttachments!.isNotEmpty
                                 ? EdgeInsets.only(
                                   top: 8,
-                                  left: 4,
-                                  right: 4,
-                                  bottom: 4,
+                                  left: 8,
+                                  right: 8,
+                                  bottom: message.content.isEmpty ? 8 : 0,
                                 )
-                                : EdgeInsets.zero,
-                        child: Text(
-                          message.content,
-                          style: TextStyle(
-                            color:
-                                isMe
-                                    ? Theme.of(context).colorScheme.onPrimary
-                                    : Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                          ),
+                                : EdgeInsets.symmetric(
+                                  vertical: 8,
+                                  horizontal: 12,
+                                ),
+                        decoration: BoxDecoration(
+                          color:
+                              isMe
+                                  ? Theme.of(
+                                    context,
+                                  ).colorScheme.primary.withOpacity(0.8)
+                                  : Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceVariant,
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                      ),
+                        child: Column(
+                          crossAxisAlignment:
+                              isMe
+                                  ? CrossAxisAlignment.end
+                                  : CrossAxisAlignment.start,
+                          children: [
+                            // Hiển thị file đính kèm nếu có
+                            if (message.mediaAttachments != null &&
+                                message.mediaAttachments!.isNotEmpty)
+                              _buildAttachmentsPreview(context),
 
-                    // Thời gian và trạng thái
-                    Padding(
-                      padding:
-                          message.mediaAttachments != null &&
-                                  message.mediaAttachments!.isNotEmpty
-                              ? EdgeInsets.only(left: 4, right: 4, bottom: 4)
-                              : EdgeInsets.zero,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment:
-                            isMe
-                                ? MainAxisAlignment.end
-                                : MainAxisAlignment.start,
-                        children: [
-                          Text(
-                            _formatTimestamp(message.createdAt),
-                            style: TextStyle(
-                              fontSize: 10,
-                              color:
-                                  isMe
-                                      ? Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimary.withOpacity(0.7)
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant
-                                          .withOpacity(0.7),
-                            ),
-                          ),
-                          if (isMe)
+                            // Nội dung tin nhắn
+                            if (message.content.isNotEmpty)
+                              Padding(
+                                padding:
+                                    message.mediaAttachments != null &&
+                                            message.mediaAttachments!.isNotEmpty
+                                        ? EdgeInsets.only(
+                                          top: 8,
+                                          left: 4,
+                                          right: 4,
+                                          bottom: 4,
+                                        )
+                                        : EdgeInsets.zero,
+                                child: Text(
+                                  message.content,
+                                  style: TextStyle(
+                                    color:
+                                        isMe
+                                            ? Theme.of(
+                                              context,
+                                            ).colorScheme.onPrimary
+                                            : Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+
+                            // Thời gian và trạng thái
                             Padding(
-                              padding: const EdgeInsets.only(left: 4),
-                              child: Icon(
-                                message.isRead ? Icons.done_all : Icons.done,
-                                size: 12,
-                                color:
-                                    message.isRead
-                                        ? Colors.lightBlueAccent
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .onPrimary
-                                            .withOpacity(0.7),
+                              padding:
+                                  message.mediaAttachments != null &&
+                                          message.mediaAttachments!.isNotEmpty
+                                      ? EdgeInsets.only(
+                                        left: 4,
+                                        right: 4,
+                                        bottom: 4,
+                                      )
+                                      : EdgeInsets.zero,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment:
+                                    isMe
+                                        ? MainAxisAlignment.end
+                                        : MainAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _formatTimestamp(message.createdAt),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color:
+                                          isMe
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .onPrimary
+                                                  .withOpacity(0.7)
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant
+                                                  .withOpacity(0.7),
+                                    ),
+                                  ),
+                                  if (isMe)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 4),
+                                      child: Icon(
+                                        message.isRead
+                                            ? Icons.done_all
+                                            : Icons.done,
+                                        size: 12,
+                                        color:
+                                            message.isRead
+                                                ? Colors.lightBlueAccent
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .onPrimary
+                                                    .withOpacity(0.7),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
+
+                    // Avatar của người dùng (bên phải)
+                    if (isMe && !isSequential)
+                      Container(
+                        margin: const EdgeInsets.only(left: 8.0),
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withOpacity(0.1),
+                          backgroundImage:
+                              userAvatar != null &&
+                                      userAvatar!['avatar'] != null
+                                  ? NetworkImage(userAvatar!['avatar'])
+                                  : null,
+                          child:
+                              userAvatar == null ||
+                                      userAvatar!['avatar'] == null
+                                  ? Text(
+                                    (userAvatar?['name'] ?? 'U')
+                                        .substring(0, 1)
+                                        .toUpperCase(),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    ),
+                                  )
+                                  : null,
+                        ),
+                      ),
                   ],
+                ),
+              ],
+            ),
+          ),
+
+          // Thêm biểu tượng ghim nếu tin nhắn được ghim
+          if (isPinned)
+            Positioned(
+              top: 0,
+              right: isMe ? 0 : null,
+              left: isMe ? null : 0,
+              child: Container(
+                padding: EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.push_pin,
+                  size: 12,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ),
-
-            // Avatar của bạn (bên phải)
-            if (isMe && !isSequential)
-              Container(
-                margin: const EdgeInsets.only(left: 8),
-                width: 28,
-                height: 28,
-                child: CircleAvatar(
-                  backgroundImage:
-                      userAvatar != null && userAvatar!['avatar'] != null
-                          ? NetworkImage(userAvatar!['avatar'])
-                          : null,
-                  child:
-                      userAvatar == null || userAvatar!['avatar'] == null
-                          ? Text(
-                            (userAvatar?['name'] ?? 'U')
-                                .substring(0, 1)
-                                .toUpperCase(),
-                            style: TextStyle(fontSize: 14),
-                          )
-                          : null,
-                ),
-              )
-            else if (isMe && isSequential)
-              SizedBox(width: 36),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -326,210 +410,290 @@ class MessageBubble extends StatelessWidget {
           child: Image.network(
             attachment.url,
             fit: BoxFit.cover,
-            width: 200,
-            height: 150,
             loadingBuilder: (context, child, loadingProgress) {
               if (loadingProgress == null) return child;
-              return Container(
-                width: 200,
-                height: 150,
-                child: Center(child: CircularProgressIndicator()),
+              return Center(
+                child: CircularProgressIndicator(
+                  value:
+                      loadingProgress.expectedTotalBytes != null
+                          ? loadingProgress.cumulativeBytesLoaded /
+                              loadingProgress.expectedTotalBytes!
+                          : null,
+                ),
               );
             },
             errorBuilder: (context, error, stackTrace) {
               return Container(
-                width: 200,
-                height: 150,
-                color: Colors.grey.shade200,
-                child: Center(child: Icon(Icons.broken_image, size: 40)),
+                color: Colors.grey.shade300,
+                child: Center(child: Icon(Icons.broken_image)),
               );
             },
           ),
         ),
       );
     } else if (fileType.startsWith('video/')) {
-      // Hiển thị thumbnail video
+      // Hiển thị thumbnail cho video
       return GestureDetector(
         onTap: () {
-          // Mở video player screen
+          // Mở video player
         },
         child: Stack(
           alignment: Alignment.center,
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child:
-                  attachment.thumbnailUrl != null
-                      ? Image.network(
-                        attachment.thumbnailUrl!,
-                        fit: BoxFit.cover,
-                        width: 200,
-                        height: 150,
-                      )
-                      : Container(
-                        width: 200,
-                        height: 150,
-                        color: Colors.grey.shade800,
-                      ),
-            ),
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                shape: BoxShape.circle,
+              child: Container(
+                color: Colors.grey.shade800,
+                child: Center(
+                  child: Icon(Icons.video_file, size: 40, color: Colors.white),
+                ),
               ),
-              child: Icon(Icons.play_arrow, color: Colors.white, size: 30),
             ),
+            Icon(Icons.play_circle_fill, size: 40, color: Colors.white),
           ],
         ),
       );
     } else {
-      // Hiển thị file thông thường
-      return GestureDetector(
-        onTap: () {
-          // Mở file hoặc download
-        },
-        child: Container(
-          padding: EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade200,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                _getFileIcon(fileType),
-                size: 40,
-                color: _getFileColor(fileType),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      attachment.fileName ?? 'File',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      _formatFileSize(attachment.fileSize),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+      // Hiển thị cho các loại file khác
+      return _buildAttachmentThumbnail(context, attachment);
     }
   }
 
-  // Xây dựng thumbnail cho file trong danh sách nhiều file
+  // Tạo thumbnail cho file đính kèm
   Widget _buildAttachmentThumbnail(
     BuildContext context,
     MediaAttachment attachment,
   ) {
     final fileType = attachment.fileType ?? '';
+    final fileName = attachment.fileName ?? basename(attachment.url);
+
+    IconData icon;
+    Color color;
 
     if (fileType.startsWith('image/')) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.network(attachment.url, fit: BoxFit.cover),
-      );
+      icon = Icons.image;
+      color = Colors.blue;
     } else if (fileType.startsWith('video/')) {
-      return Stack(
-        alignment: Alignment.center,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child:
-                attachment.thumbnailUrl != null
-                    ? Image.network(attachment.thumbnailUrl!, fit: BoxFit.cover)
-                    : Container(color: Colors.grey.shade800),
-          ),
-          Icon(Icons.play_circle_fill, color: Colors.white, size: 30),
-        ],
-      );
+      icon = Icons.video_file;
+      color = Colors.red;
+    } else if (fileType.startsWith('audio/')) {
+      icon = Icons.audio_file;
+      color = Colors.purple;
+    } else if (fileType.contains('pdf')) {
+      icon = Icons.picture_as_pdf;
+      color = Colors.red;
+    } else if (fileType.contains('word') || fileType.contains('document')) {
+      icon = Icons.description;
+      color = Colors.blue;
+    } else if (fileType.contains('excel') || fileType.contains('sheet')) {
+      icon = Icons.table_chart;
+      color = Colors.green;
+    } else if (fileType.contains('zip') || fileType.contains('rar')) {
+      icon = Icons.folder_zip;
+      color = Colors.amber;
     } else {
-      return Container(
+      icon = Icons.insert_drive_file;
+      color = Colors.grey;
+    }
+
+    return GestureDetector(
+      onTap: () {
+        // Mở file
+      },
+      child: Container(
         decoration: BoxDecoration(
-          color: Colors.grey.shade200,
+          color: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.5),
           borderRadius: BorderRadius.circular(8),
         ),
+        padding: EdgeInsets.all(8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              _getFileIcon(fileType),
-              size: 40,
-              color: _getFileColor(fileType),
-            ),
-            SizedBox(height: 4),
+            Icon(icon, size: 32, color: color),
+            SizedBox(height: 8),
             Text(
-              attachment.fileName?.split('.').last.toUpperCase() ?? 'FILE',
+              fileName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // Menu tùy chọn của tin nhắn
+  void _showMenu(BuildContext context) {
+    final RenderBox renderBox = context.findRenderObject() as RenderBox;
+    final size = renderBox.size;
+    final offset = renderBox.localToGlobal(Offset.zero);
+    showMenu(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        offset.dx,
+        offset.dy,
+        offset.dx + size.width,
+        offset.dy + size.height,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          value: 'copy',
+          child: Row(
+            children: [
+              Icon(Icons.copy, size: 18),
+              SizedBox(width: 8),
+              Text('Sao chép'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'forward',
+          child: Row(
+            children: [
+              Icon(Icons.forward, size: 18),
+              SizedBox(width: 8),
+              Text('Chuyển tiếp'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(Icons.delete, size: 18),
+              SizedBox(width: 8),
+              Text('Xóa'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: isPinned ? 'unpin' : 'pin',
+          child: Row(
+            children: [
+              Icon(
+                isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                size: 18,
+              ),
+              SizedBox(width: 8),
+              Text(isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'),
+            ],
+          ),
+        ),
+      ],
+      elevation: 8.0,
+    ).then((value) {
+      if (value != null) {
+        _handleMenuAction(value, context);
+      }
+    });
+  }
+
+  // Xử lý action khi chọn menu
+  void _handleMenuAction(String value, BuildContext context) {
+    switch (value) {
+      case 'copy':
+        _copyToClipboard(context);
+        break;
+      case 'forward':
+        _forwardMessage(context);
+        break;
+      case 'delete':
+        _deleteMessage(context);
+        break;
+      case 'pin':
+        _pinMessage(context);
+        break;
+      case 'unpin':
+        _unpinMessage(context);
+        break;
+    }
+  }
+
+  // Sao chép tin nhắn vào clipboard
+  void _copyToClipboard(BuildContext context) {
+    Clipboard.setData(ClipboardData(text: message.content)).then((_) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Đã sao chép tin nhắn')));
+    });
+  }
+
+  // Chuyển tiếp tin nhắn
+  void _forwardMessage(BuildContext context) {
+    // Mở màn hình chọn người nhận để chuyển tiếp tin nhắn
+  }
+
+  // Xóa tin nhắn
+  void _deleteMessage(BuildContext context) {
+    // Hiển thị hộp thoại xác nhận trước khi xóa
+    showDialog(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text('Xác nhận xóa tin nhắn'),
+            content: Text('Bạn có chắc chắn muốn xóa tin nhắn này không?'),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                },
+                child: Text('Hủy'),
+              ),
+              TextButton(
+                onPressed: () {
+                  // Xóa tin nhắn
+                  Navigator.of(context).pop();
+                },
+                child: Text('Xóa'),
+              ),
+            ],
+          ),
+    );
+  }
+
+  // Ghim tin nhắn
+  Future<void> _pinMessage(BuildContext context) async {
+    try {
+      final MessageService _messageService = MessageService();
+      // Cần truyền thêm tham số conversationId
+      final pinned = await _messageService.pinMessage(
+        messageId: message.id,
+        // Thêm tham số này
       );
+
+      if (pinned != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Đã ghim tin nhắn')));
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể ghim tin nhắn: $e')));
     }
   }
 
-  // Hiển thị icon phù hợp với loại file
-  IconData _getFileIcon(String fileType) {
-    if (fileType.startsWith('application/pdf')) return Icons.picture_as_pdf;
-    if (fileType.startsWith('application/msword') ||
-        fileType.startsWith(
-          'application/vnd.openxmlformats-officedocument.wordprocessingml',
-        ))
-      return Icons.description;
-    if (fileType.startsWith('application/vnd.ms-excel') ||
-        fileType.startsWith(
-          'application/vnd.openxmlformats-officedocument.spreadsheetml',
-        ))
-      return Icons.table_chart;
-    if (fileType.startsWith('audio/')) return Icons.audiotrack;
-    return Icons.insert_drive_file;
-  }
+  // Bỏ ghim tin nhắn
+  Future<void> _unpinMessage(BuildContext context) async {
+    try {
+      final MessageService _messageService = MessageService();
+      // Cần truyền thêm tham số conversationId
+      final unpinned = await _messageService.unpinMessage(
+        messageId: message.id,
+        // Thêm tham số này
+      );
 
-  // Màu phù hợp với loại file
-  Color _getFileColor(String fileType) {
-    if (fileType.startsWith('application/pdf')) return Colors.red;
-    if (fileType.startsWith('application/msword') ||
-        fileType.startsWith(
-          'application/vnd.openxmlformats-officedocument.wordprocessingml',
-        ))
-      return Colors.blue;
-    if (fileType.startsWith('application/vnd.ms-excel') ||
-        fileType.startsWith(
-          'application/vnd.openxmlformats-officedocument.spreadsheetml',
-        ))
-      return Colors.green;
-    if (fileType.startsWith('audio/')) return Colors.orange;
-    return Colors.grey;
-  }
-
-  // Format kích thước file
-  String _formatFileSize(int? size) {
-    if (size == null) return '';
-
-    const suffixes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    var i = 0;
-    double s = size.toDouble();
-
-    while (s >= 1024 && i < suffixes.length - 1) {
-      s /= 1024;
-      i++;
+      if (unpinned != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Đã bỏ ghim tin nhắn')));
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể bỏ ghim tin nhắn: $e')));
     }
-
-    return '${s.toStringAsFixed(1)} ${suffixes[i]}';
   }
 }

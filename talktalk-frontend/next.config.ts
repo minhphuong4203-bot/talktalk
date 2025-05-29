@@ -19,6 +19,10 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 's3-talktalk.ap-southeast-1.amazonaws.com',
       },
+      {
+        protocol: 'https',
+        hostname: 'mylabnghia.s3.ap-southeast-1.amazonaws.com',
+      },
     ],
   },
   // Add serverActions configuration with increased body size limit

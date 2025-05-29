@@ -1,3 +1,5 @@
+import 'package:talktalk_app/models/user.model.dart';
+
 class MediaAttachment {
   final int? id;
   final String url;
@@ -58,6 +60,12 @@ class MessageModel {
   final Map<String, dynamic>? replyTo; // Thêm thông tin tin nhắn trả lời
   final bool? isFromCurrentUser;
 
+  final bool isPinned;
+  final UserModel? pinnedBy;
+  final DateTime? pinnedAt;
+
+  // Thông tin người gửi, có thể là Map hoặc null
+
   MessageModel({
     required this.id,
     required this.content,
@@ -66,6 +74,7 @@ class MessageModel {
     required this.conversationId,
     required this.isRead,
     required this.isDeleted,
+    this.sender,
     this.isEdited,
     this.isForwarded,
     this.originalMessageId,
@@ -74,92 +83,143 @@ class MessageModel {
     required this.createdAt,
     this.updatedAt,
     this.replyToId,
-    this.sender,
     this.mediaAttachments,
     this.replyTo,
     this.isFromCurrentUser,
+
+    this.isPinned = false,
+    this.pinnedBy,
+    this.pinnedAt,
   });
 
   // Cập nhật factory method để xử lý tất cả các trường null
   factory MessageModel.fromMap(Map<String, dynamic> map) {
     try {
-      // Xử lý mediaAttachments
-      List<MediaAttachment>? mediaAttachments;
-      if (map['mediaAttachments'] != null) {
-        if (map['mediaAttachments'] is List) {
-          mediaAttachments =
-              (map['mediaAttachments'] as List)
-                  .map(
-                    (item) => MediaAttachment.fromMap(
-                      item is Map<String, dynamic>
-                          ? item
-                          : {'url': 'placeholder', 'id': 0},
-                    ),
-                  )
-                  .toList();
-        } else {
-          print('WARNING: mediaAttachments is not a List');
-          mediaAttachments = [];
-        }
-      } else {
-        mediaAttachments = [];
+      // Kiểm tra các trường bắt buộc có giá trị null không
+      final content = map['content'] ?? '';
+      final senderId = map['senderId'] ?? 0;
+      final conversationId = map['conversationId'] ?? 0;
+
+      // Đảm bảo createdAt luôn có giá trị
+      DateTime createdAt;
+      try {
+        createdAt =
+            map['createdAt'] != null
+                ? DateTime.parse(map['createdAt'])
+                : DateTime.now();
+      } catch (e) {
+        print('Lỗi parse createdAt: $e, sử dụng thời gian hiện tại');
+        createdAt = DateTime.now();
       }
 
-      // Xử lý các trường có thể null với giá trị mặc định
+      // Thay đổi đoạn xử lý pinnedBy/pinnedByUser
+      UserModel? pinnedByUser;
+      if (map['pinnedByUser'] != null) {
+        try {
+          if (map['pinnedByUser'] is Map<String, dynamic>) {
+            // In ra dữ liệu để debug
+            print('DEBUG - PinnedByUser data: ${map['pinnedByUser']}');
+
+            // Thử parse với một cấu trúc đơn giản hơn
+            final userMap = map['pinnedByUser'] as Map<String, dynamic>;
+            pinnedByUser = UserModel(
+              id: userMap['id'] ?? 0,
+              name: userMap['name'] ?? 'Unknown',
+              email: userMap['email'] ?? '',
+              avatar: userMap['avatar'],
+              phoneNumber: userMap['phoneNumber'] ?? '',
+              bio: userMap['bio'],
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+              isActive: userMap['isActive'] ?? false,
+              isVerified: userMap['isVerified'] ?? false,
+            );
+          } else if (map['pinnedByUser'] is int) {
+            // Nếu chỉ là ID số
+            pinnedByUser = UserModel(
+              id: map['pinnedByUser'],
+              name: 'Unknown',
+              email: '',
+              avatar: "",
+              phoneNumber: '',
+              bio: null,
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+              isActive: false,
+              isVerified: false,
+            );
+          }
+        } catch (e) {
+          print('Lỗi parse pinnedByUser (catch): $e');
+        }
+      } else if (map['pinnedBy'] != null) {
+        try {
+          if (map['pinnedBy'] is Map<String, dynamic>) {
+            final userMap = map['pinnedBy'] as Map<String, dynamic>;
+            if (userMap['id'] != null && userMap['name'] != null) {
+              pinnedByUser = UserModel.fromJson(userMap);
+            }
+          } else if (map['pinnedBy'] is int) {
+            // Nếu chỉ là ID người dùng
+            pinnedByUser = UserModel(
+              id: map['pinnedBy'],
+              name: 'Unknown',
+              email: '',
+              avatar: "",
+              phoneNumber: '',
+              bio: null,
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+              isActive: false,
+              isVerified: false,
+            );
+          }
+        } catch (e) {
+          print('Lỗi parse pinnedBy: $e');
+          print('pinnedBy data: ${map['pinnedBy']}');
+        }
+      }
+
       return MessageModel(
-        id: map['id'] is int ? map['id'] : 0,
-        content: map['content'] is String ? map['content'] : '',
-        senderId: map['senderId'] is int ? map['senderId'] : 0,
-        receiverId: map['receiverId'] is int ? map['receiverId'] : 0,
-        conversationId:
-            map['conversationId'] is int ? map['conversationId'] : 0,
-        isRead: map['isRead'] is bool ? map['isRead'] : false,
-        isDeleted: map['isDeleted'] is bool ? map['isDeleted'] : false,
-        isEdited: map['isEdited'] is bool ? map['isEdited'] : false,
-        isForwarded: map['isForwarded'] is bool ? map['isForwarded'] : false,
-        originalMessageId:
-            map['originalMessageId'] is int ? map['originalMessageId'] : null,
+        id: map['id'] ?? 0,
+        content: content,
+        senderId: senderId,
+        receiverId: map['receiverId'],
+        conversationId: conversationId,
+        isRead: map['isRead'] ?? false,
+        isDeleted: map['isDeleted'] ?? false,
+        isEdited: map['isEdited'],
+        isForwarded: map['isForwarded'],
+        originalMessageId: map['originalMessageId'],
         deletedAt:
-            map['deletedAt'] != null
-                ? map['deletedAt'] is String
-                    ? DateTime.parse(map['deletedAt'])
-                    : null
-                : null,
+            map['deletedAt'] != null ? DateTime.parse(map['deletedAt']) : null,
         editedAt:
-            map['editedAt'] != null
-                ? map['editedAt'] is String
-                    ? DateTime.parse(map['editedAt'])
-                    : null
-                : null,
-        createdAt:
-            map['createdAt'] != null
-                ? map['createdAt'] is String
-                    ? DateTime.parse(map['createdAt'])
-                    : DateTime.now()
-                : DateTime.now(),
+            map['editedAt'] != null ? DateTime.parse(map['editedAt']) : null,
+        createdAt: createdAt,
         updatedAt:
-            map['updatedAt'] != null
-                ? map['updatedAt'] is String
-                    ? DateTime.parse(map['updatedAt'])
-                    : null
+            map['updatedAt'] != null ? DateTime.parse(map['updatedAt']) : null,
+        replyToId: map['replyToId'],
+        sender: map['sender'],
+        mediaAttachments:
+            map['mediaAttachments'] != null
+                ? (map['mediaAttachments'] as List)
+                    .map((item) => MediaAttachment.fromMap(item))
+                    .toList()
                 : null,
-        replyToId: map['replyToId'] is int ? map['replyToId'] : null,
-        sender:
-            map['sender'] is Map<String, dynamic>
-                ? map['sender'] as Map<String, dynamic>
-                : null,
-        mediaAttachments: mediaAttachments,
-        replyTo:
-            map['replyTo'] is Map<String, dynamic>
-                ? map['replyTo'] as Map<String, dynamic>
-                : null,
-        isFromCurrentUser:
-            map['isFromCurrentUser'] is bool ? map['isFromCurrentUser'] : null,
+        replyTo: map['replyTo'],
+        isFromCurrentUser: map['isFromCurrentUser'],
+
+        // Xử lý thông tin về pin
+        isPinned: map['isPinned'] ?? false,
+        pinnedAt:
+            map['pinnedAt'] != null ? DateTime.parse(map['pinnedAt']) : null,
+        pinnedBy: pinnedByUser,
       );
     } catch (e) {
-      print('Error creating MessageModel from map: $e');
-      print('Problematic data: $map');
-      rethrow;
+      print('Lỗi parsing message: $e');
+      // In thêm thông tin để debug
+      print('Map data: ${map.keys.join(", ")}');
+      throw e;
     }
   }
 
@@ -184,6 +244,9 @@ class MessageModel {
     List<MediaAttachment>? mediaAttachments,
     Map<String, dynamic>? replyTo,
     bool? isFromCurrentUser,
+    bool? isPinned,
+    UserModel? pinnedBy,
+    DateTime? pinnedAt,
   }) {
     return MessageModel(
       id: id ?? this.id,
@@ -205,6 +268,35 @@ class MessageModel {
       mediaAttachments: mediaAttachments ?? this.mediaAttachments,
       replyTo: replyTo ?? this.replyTo,
       isFromCurrentUser: isFromCurrentUser ?? this.isFromCurrentUser,
+      isPinned: isPinned ?? this.isPinned,
+      pinnedBy: pinnedBy ?? this.pinnedBy,
+      pinnedAt: pinnedAt ?? this.pinnedAt,
     );
+  }
+
+  // Thêm phương thức toJson vào model MessageModel
+  Map<String, dynamic> toJson() {
+    final map = {
+      'id': id,
+      'content': content,
+      'senderId': senderId,
+      'conversationId': conversationId,
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt?.toIso8601String(),
+      'isDeleted': isDeleted,
+      'mediaAttachments': mediaAttachments?.map((x) => x.toMap()).toList(),
+      'sender': sender,
+      // 'replyTo': replyTo?.toMap(),
+      'isRead': isRead,
+    };
+
+    // Thêm thông tin ghim nếu tin nhắn được ghim
+    if (isPinned) {
+      map['isPinned'] = true;
+      map['pinnedBy'] = pinnedBy?.toJson();
+      map['pinnedAt'] = pinnedAt?.toIso8601String();
+    }
+
+    return map;
   }
 }

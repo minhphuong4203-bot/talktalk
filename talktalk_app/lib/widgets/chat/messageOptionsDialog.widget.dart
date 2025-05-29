@@ -8,6 +8,7 @@ class MessageOptionsDialog extends StatelessWidget {
   final Function() onUnsend;
   final Function() onForward;
   final Function() onCopy;
+  final Function() onPin;
 
   const MessageOptionsDialog({
     Key? key,
@@ -17,6 +18,7 @@ class MessageOptionsDialog extends StatelessWidget {
     required this.onUnsend,
     required this.onForward,
     required this.onCopy,
+    required this.onPin,
   }) : super(key: key);
 
   @override
@@ -67,6 +69,14 @@ class MessageOptionsDialog extends StatelessWidget {
                 onUnsend();
               },
             ),
+          ListTile(
+            leading: Icon(Icons.pin, color: Colors.green),
+            title: Text('Ghim tin nhắn'),
+            onTap: () {
+              Navigator.of(context).pop();
+              onPin();
+            },
+          ),
         ],
       ),
       actions: [

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../services/auth_service.dart';
+import '../services/socket.service.dart';
 
 class ConversationService {
   final String _baseUrl = dotenv.env['API_BASE_URL']!;
@@ -13,30 +14,42 @@ class ConversationService {
     int participantId,
     String name,
   ) async {
-    final token = await _authService.getAccessToken();
+    try {
+      final token = await _authService.getAccessToken();
 
-    final response = await http.post(
-      Uri.parse('$_baseUrl/conversations/new'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'participantIds': [participantId], // phải là mảng
-        'name': name,
-      }),
-    );
+      // Đảm bảo name không null hoặc rỗng
+      final effectiveName = name.trim().isNotEmpty ? name : 'Unknown User';
 
-    print(
-      'Create conversation response: ${response.statusCode}, ${response.body}',
-    );
+      final response = await http.post(
+        Uri.parse('$_baseUrl/conversations/new'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'participantIds': [participantId],
+          'name': effectiveName, 
+          'isGroup': false,
+        }),
+      );
 
-    final json = jsonDecode(response.body);
+      print('Create conversation response: ${response.statusCode}, ${response.body}');
+      print('Request body: ${jsonEncode({
+        'participantIds': [participantId],
+        'name': effectiveName,
+        'isGroup': false,
+      })}');
 
-    if (response.statusCode == 200) {
-      return json['data'];
-    } else {
-      throw Exception(json['message'] ?? 'Tạo cuộc trò chuyện thất bại');
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body);
+        return json['data'];
+      } else {
+        final error = jsonDecode(response.body);
+        throw Exception(error['message'] ?? 'Tạo cuộc trò chuyện thất bại');
+      }
+    } catch (e) {
+      print('Exception tạo conversation: $e');
+      return null;
     }
   }
 
@@ -103,34 +116,95 @@ class ConversationService {
     String name,
     List<int> participantIds,
   ) async {
-    final token = await _authService.getAccessToken();
+    try {
+      final token = await _authService.getAccessToken();
+      if (token == null) {
+        throw Exception('Không có token xác thực');
+      }
+      
+      // Kiểm tra tính hợp lệ của dữ liệu
+      if (name.trim().isEmpty) {
+        throw Exception('Tên nhóm không được để trống');
+      }
+      
+      if (participantIds.length < 2) {
+        throw Exception('Nhóm phải có ít nhất 2 người tham gia');
+      }
 
-    final response = await http.post(
-      Uri.parse('$_baseUrl/conversations/new'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'name': name,
-        'participantIds': participantIds,
-        'isGroup':
-            true, // Explicitly mark as group regardless of participant count
-      }),
-    );
+      print('Đang tạo nhóm với tên: $name và ${participantIds.length} người tham gia');
+      print('Danh sách IDs: $participantIds');
 
-    print(
-      'Create group conversation response: ${response.statusCode}, ${response.body}',
-    );
-
-    if (response.statusCode == 200) {
-      final jsonResponse = jsonDecode(response.body);
-      return Map<String, dynamic>.from(jsonResponse['data'] ?? {});
-    } else {
-      final error = jsonDecode(response.body);
-      throw Exception(
-        error['message'] ?? 'Failed to create group conversation',
+      final response = await http.post(
+        Uri.parse('$_baseUrl/conversations/new'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'name': name,
+          'participantIds': participantIds,
+          'isGroup': true, // Thêm trường này để đảm bảo API hiểu đây là nhóm chat
+        }),
       );
+
+      print('API response status: ${response.statusCode}');
+      print('API response body: ${response.body}');
+
+      // Cập nhật xử lý phản hồi - mã 200 và 201 đều là thành công
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        Map<String, dynamic> groupData;
+        
+        // Xử lý cấu trúc JSON phản hồi
+        if (data is Map) {
+          if (data.containsKey('data')) {
+            groupData = Map<String, dynamic>.from(data['data']);
+          } else {
+            groupData = Map<String, dynamic>.from(data);
+          }
+        } else {
+          throw Exception('Định dạng phản hồi không hợp lệ');
+        }
+        
+        // Phát sự kiện socket thông báo tạo nhóm thành công
+        try {
+          if (SocketService.instance != null && SocketService.instance.isConnected) {
+            final currentUserId = await _authService.getCurrentUserId();
+            
+            // Chuẩn bị dữ liệu để phát sự kiện
+            final socketData = {
+              'conversationId': groupData['id'],
+              'name': groupData['name'],
+              'createdBy': currentUserId,
+              'isGroup': true,
+              'participants': participantIds,
+              'timestamp': DateTime.now().toIso8601String()
+            };
+            
+            // Phát sự kiện tạo nhóm qua socket
+            SocketService.instance.emitEvent('group:created', socketData);
+            SocketService.instance.emitEvent('global:conversation:created', socketData);
+          }
+        } catch (e) {
+          print('Lỗi khi phát sự kiện socket: $e');
+        }
+        
+        return groupData;
+      }
+      
+      // Nếu không thành công, xử lý lỗi
+      String errorMessage;
+      try {
+        final errorData = jsonDecode(response.body);
+        errorMessage = errorData['message'] ?? 'Không thể tạo nhóm';
+      } catch (e) {
+        errorMessage = 'Không thể tạo nhóm. Mã lỗi: ${response.statusCode}';
+      }
+      
+      throw Exception(errorMessage);
+    } catch (e) {
+      print('Lỗi tạo nhóm: $e');
+      throw e;
     }
   }
 
