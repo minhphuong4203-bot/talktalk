@@ -76,17 +76,17 @@ export const setupSocketHandlers = (io: Server) => {
         })
 
         // Emit success event to the user who deleted the conversation
-        socket.emit('conversation:delete:success', { 
+        socket.emit('conversation:delete:success', {
           conversationId,
-          userId
+          userId,
         })
 
         // Broadcast to all participants that conversation has been deleted
-        io.in(roomName).emit('conversation:deleted', { 
+        io.in(roomName).emit('conversation:deleted', {
           conversationId,
-          deletedBy: userId 
+          deletedBy: userId,
         })
-        
+
         console.log(`Conversation ${conversationId} deleted by user ${userId}`)
       } catch (error) {
         console.error('Socket conversation delete error:', error)
@@ -202,7 +202,7 @@ export const setupSocketHandlers = (io: Server) => {
         socket.emit('error', { message: 'Failed to forward message' })
       }
     })
-    
+
     // Handle message forward notifications without creating a new message
     // This is used when the message was already created via the API
     socket.on('message:forward:notify', async ({ messageId, conversationId }) => {
@@ -210,11 +210,11 @@ export const setupSocketHandlers = (io: Server) => {
         // Find the newly created message
         const message = await db.message.findUnique({
           where: { id: messageId },
-          include: { 
+          include: {
             sender: {
               select: { id: true, name: true, avatar: true },
             },
-            mediaAttachments: true, 
+            mediaAttachments: true,
             conversation: {
               include: {
                 participants: {
@@ -251,7 +251,7 @@ export const setupSocketHandlers = (io: Server) => {
       }
     })
 
-    // Handle leaving conversation rooms      
+    // Handle leaving conversation rooms
     socket.on('conversation:leave', async ({ conversationId, isActualLeave = false }) => {
       try {
         const roomName = `conversation_${conversationId}`
@@ -294,7 +294,7 @@ export const setupSocketHandlers = (io: Server) => {
                   },
                 },
               })
-              
+
               // Create a system message for the leave event
               const systemMessage = await db.message.create({
                 data: {
@@ -327,9 +327,9 @@ export const setupSocketHandlers = (io: Server) => {
                     },
                   },
                 },
-              })              
-                console.log('Emitting conversation:user:removed with updated conversation:', {
-                participantsCount: updatedConversation?.participants?.length
+              })
+              console.log('Emitting conversation:user:removed with updated conversation:', {
+                participantsCount: updatedConversation?.participants?.length,
               })
 
               // Broadcast the system message to all participants in the conversation
@@ -660,17 +660,17 @@ export const setupSocketHandlers = (io: Server) => {
         })
 
         // Emit success event to the user who deleted the conversation
-        socket.emit('conversation:delete:success', { 
+        socket.emit('conversation:delete:success', {
           conversationId,
-          userId
+          userId,
         })
 
         // Broadcast to all participants that conversation has been deleted
-        io.in(roomName).emit('conversation:deleted', { 
+        io.in(roomName).emit('conversation:deleted', {
           conversationId,
-          deletedBy: userId 
+          deletedBy: userId,
         })
-        
+
         console.log(`Conversation ${conversationId} deleted by user ${userId}`)
       } catch (error) {
         console.error('Socket conversation delete error:', error)
@@ -811,15 +811,15 @@ export const setupSocketHandlers = (io: Server) => {
             participants: {
               include: {
                 user: {
-                  select: { 
-                    id: true, 
-                    name: true, 
-                    avatar: true 
-                  }
-                }
-              }
-            }
-          }
+                  select: {
+                    id: true,
+                    name: true,
+                    avatar: true,
+                  },
+                },
+              },
+            },
+          },
         })
 
         if (!conversation) {
@@ -840,7 +840,7 @@ export const setupSocketHandlers = (io: Server) => {
         // Check if the user to add exists
         const userToAdd = await db.user.findUnique({
           where: { id: userIdToAdd },
-          select: { id: true, name: true, avatar: true }
+          select: { id: true, name: true, avatar: true },
         })
 
         if (!userToAdd) {
@@ -851,7 +851,7 @@ export const setupSocketHandlers = (io: Server) => {
         // Get the current user's information
         const currentUser = await db.user.findUnique({
           where: { id: userId },
-          select: { name: true }
+          select: { name: true },
         })
 
         if (!currentUser) {
@@ -870,21 +870,12 @@ export const setupSocketHandlers = (io: Server) => {
         }
 
         // Add the user to the conversation
-        const newParticipant = await db.conversationParticipant.create({
+        await db.conversationParticipant.create({
           data: {
             userId: userIdToAdd,
             conversationId: conversationId,
-            role: ParticipantRole.MEMBER
+            role: ParticipantRole.MEMBER,
           },
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                avatar: true
-              }
-            }
-          }
         })
 
         // Create system message
@@ -893,17 +884,17 @@ export const setupSocketHandlers = (io: Server) => {
             content: `${userToAdd.name} was added to the conversation by ${currentUser.name}`,
             senderId: userId,
             conversationId: conversationId,
-            type: MessageType.SYSTEM
+            type: MessageType.SYSTEM,
           },
           include: {
-            sender: { select: { id: true, name: true, avatar: true } }
-          }
+            sender: { select: { id: true, name: true, avatar: true } },
+          },
         })
 
         // Update last message
         await db.conversation.update({
           where: { id: conversationId },
-          data: { lastMessageId: systemMessage.id, updatedAt: new Date() }
+          data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
         })
 
         // Get updated conversation with all participants
@@ -913,20 +904,20 @@ export const setupSocketHandlers = (io: Server) => {
             participants: {
               include: {
                 user: {
-                  select: { id: true, name: true, avatar: true }
-                }
-              }
-            }
-          }
-        })        
+                  select: { id: true, name: true, avatar: true },
+                },
+              },
+            },
+          },
+        })
         const roomName = `conversation_${conversationId}`
-        
+
         // 1. First, notify existing room participants that a new user is being added
         console.log(`Notifying existing participants about new user ${userIdToAdd}`)
         socket.to(roomName).emit('conversation:user:adding', {
           conversationId,
           userIdToAdd,
-          addedBy: userId
+          addedBy: userId,
         })
 
         // 2. Make sure all of the added user's sockets join the conversation room
@@ -938,11 +929,13 @@ export const setupSocketHandlers = (io: Server) => {
         }
 
         // 3. Notify the added user about being added to the conversation
-        console.log(`Notifying user ${userIdToAdd} about being added to conversation ${conversationId}`)
+        console.log(
+          `Notifying user ${userIdToAdd} about being added to conversation ${conversationId}`
+        )
         io.to(`user_${userIdToAdd}`).emit('conversation:added:to', {
           conversationId,
           addedBy: userId,
-          conversation: updatedConversation
+          conversation: updatedConversation,
         })
 
         // 4. Wait for client acknowledgment before proceeding
@@ -952,7 +945,7 @@ export const setupSocketHandlers = (io: Server) => {
         console.log(`Broadcasting system message to room ${roomName}`)
         io.in(roomName).emit('message:receive', {
           ...systemMessage,
-          conversation: updatedConversation
+          conversation: updatedConversation,
         })
 
         // 6. Finally broadcast the user added confirmation
@@ -962,20 +955,21 @@ export const setupSocketHandlers = (io: Server) => {
           addedUserId: userIdToAdd,
           addedBy: userId,
           systemMessage,
-          conversation: updatedConversation
+          conversation: updatedConversation,
         })
 
         // 7. Confirm to the sender
         socket.emit('conversation:add:user:success', {
           conversationId,
           addedUserId: userIdToAdd,
-          conversation: updatedConversation
-        })      } catch (error) {
+          conversation: updatedConversation,
+        })
+      } catch (error) {
         console.error('Socket add user to group error:', error)
         socket.emit('error', { message: 'Failed to add user to conversation' })
       }
     })
-    
+
     // Handle user add notification - used when the user was already added via API
     socket.on('conversation:add:user:notify', async ({ conversationId, userIdToAdd }) => {
       try {
@@ -989,15 +983,15 @@ export const setupSocketHandlers = (io: Server) => {
             participants: {
               include: {
                 user: {
-                  select: { 
-                    id: true, 
-                    name: true, 
-                    avatar: true 
-                  }
-                }
-              }
-            }
-          }
+                  select: {
+                    id: true,
+                    name: true,
+                    avatar: true,
+                  },
+                },
+              },
+            },
+          },
         })
 
         if (!conversation) {
@@ -1026,15 +1020,15 @@ export const setupSocketHandlers = (io: Server) => {
         }
 
         // This event is just for notifications, the database actions were already done by the API call
-        
+
         const roomName = `conversation_${conversationId}`
-        
+
         // 1. First, notify existing room participants that a new user is being added
         console.log(`Notifying existing participants about new user ${userIdToAdd}`)
         socket.to(roomName).emit('conversation:user:adding', {
           conversationId,
           userIdToAdd,
-          addedBy: userId
+          addedBy: userId,
         })
 
         // 2. Make sure all of the added user's sockets join the conversation room
@@ -1046,11 +1040,13 @@ export const setupSocketHandlers = (io: Server) => {
         }
 
         // 3. Notify the added user about being added to the conversation
-        console.log(`Notifying user ${userIdToAdd} about being added to conversation ${conversationId}`)
+        console.log(
+          `Notifying user ${userIdToAdd} about being added to conversation ${conversationId}`
+        )
         io.to(`user_${userIdToAdd}`).emit('conversation:added:to', {
           conversationId,
           addedBy: userId,
-          conversation
+          conversation,
         })
 
         // 4. Wait for client acknowledgment before proceeding
@@ -1062,141 +1058,144 @@ export const setupSocketHandlers = (io: Server) => {
           conversationId,
           addedUserId: userIdToAdd,
           addedBy: userId,
-          conversation
-        })        // 6. Confirm to the sender
+          conversation,
+        }) // 6. Confirm to the sender
         socket.emit('conversation:add:user:success', {
           conversationId,
           addedUserId: userIdToAdd,
-          conversation
+          conversation,
         })
       } catch (error) {
         console.error('Socket add user notify error:', error)
         socket.emit('error', { message: 'Failed to notify about added user' })
       }
     })
-    
+
     // Handle role change notification - used when the user role was already changed via API
-    socket.on('conversation:change:role:notify', async ({ conversationId, targetUserId, newRole }) => {
-      try {
-        // Check if the conversation exists and is a group
-        const conversation = await db.conversation.findFirst({
-          where: {
-            id: conversationId,
-            isGroup: true,
-          },
-          include: {
-            participants: {
-              include: {
-                user: {
-                  select: { 
-                    id: true, 
-                    name: true, 
-                    avatar: true 
-                  }
-                }
-              }
-            }
+    socket.on(
+      'conversation:change:role:notify',
+      async ({ conversationId, targetUserId, newRole }) => {
+        try {
+          // Check if the conversation exists and is a group
+          const conversation = await db.conversation.findFirst({
+            where: {
+              id: conversationId,
+              isGroup: true,
+            },
+            include: {
+              participants: {
+                include: {
+                  user: {
+                    select: {
+                      id: true,
+                      name: true,
+                      avatar: true,
+                    },
+                  },
+                },
+              },
+            },
+          })
+
+          if (!conversation) {
+            socket.emit('error', { message: 'Conversation not found or not a group' })
+            return
           }
-        })
 
-        if (!conversation) {
-          socket.emit('error', { message: 'Conversation not found or not a group' })
-          return
-        }
+          // Check if the requesting user is a participant in the conversation with owner role
+          const requestingUserParticipant = conversation.participants.find(
+            participant => participant.userId === userId
+          )
 
-        // Check if the requesting user is a participant in the conversation with owner role
-        const requestingUserParticipant = conversation.participants.find(
-          participant => participant.userId === userId
-        )
-
-        if (!requestingUserParticipant || requestingUserParticipant.role !== 'OWNER') {
-          socket.emit('error', { message: 'You do not have permission to change user roles' })
-          return
-        }
-
-        // Check if the target user exists in the conversation
-        const targetUserParticipant = conversation.participants.find(
-          participant => participant.userId === targetUserId
-        )
-
-        if (!targetUserParticipant) {
-          socket.emit('error', { message: 'Target user not found in conversation participants' })
-          return
-        }
-
-        // Get user information for the system message
-        const currentUser = await db.user.findUnique({
-          where: { id: userId },
-          select: { name: true }
-        })
-
-        const targetUser = await db.user.findUnique({
-          where: { id: targetUserId },
-          select: { name: true }
-        })
-
-        if (!currentUser || !targetUser) {
-          socket.emit('error', { message: 'User information not found' })
-          return
-        }
-
-        // Create system message about role change
-        const systemMessage = await db.message.create({
-          data: {
-            content: `${targetUser.name} is now ${newRole === 'ADMIN' ? 'an admin' : 'a member'}`,
-            senderId: userId,
-            conversationId: conversationId,
-            type: MessageType.SYSTEM
-          },
-          include: {
-            sender: { select: { id: true, name: true, avatar: true } }
+          if (!requestingUserParticipant || requestingUserParticipant.role !== 'OWNER') {
+            socket.emit('error', { message: 'You do not have permission to change user roles' })
+            return
           }
-        })
 
-        // Update last message
-        await db.conversation.update({
-          where: { id: conversationId },
-          data: { lastMessageId: systemMessage.id, updatedAt: new Date() }
-        })
+          // Check if the target user exists in the conversation
+          const targetUserParticipant = conversation.participants.find(
+            participant => participant.userId === targetUserId
+          )
 
-        // Notify all participants in the room
-        const roomName = `conversation_${conversationId}`
-        
-        // Send system message to all participants
-        io.in(roomName).emit('message:receive', {
-          ...systemMessage,
-          conversation
-        })        // Also emit specific role change event for UI updates
-        io.in(roomName).emit('conversation:role:changed', {
-          conversationId,
-          targetUserId,
-          changedBy: userId,
-          newRole,
-          systemMessage
-        })
-        
-        // Also send a direct message to the target user to ensure they get the update
-        // This ensures the user whose role was changed gets the update even if they need to update their UI
-        io.to(`user_${targetUserId}`).emit('conversation:role:changed', {
-          conversationId,
-          targetUserId,
-          changedBy: userId,
-          newRole,
-          systemMessage
-        })
+          if (!targetUserParticipant) {
+            socket.emit('error', { message: 'Target user not found in conversation participants' })
+            return
+          }
 
-        // Confirm to the sender
-        socket.emit('conversation:change:role:success', {
-          conversationId,
-          targetUserId,
-          newRole
-        })
-      } catch (error) {
-        console.error('Socket change role notify error:', error)
-        socket.emit('error', { message: 'Failed to notify about role change' })
+          // Get user information for the system message
+          const currentUser = await db.user.findUnique({
+            where: { id: userId },
+            select: { name: true },
+          })
+
+          const targetUser = await db.user.findUnique({
+            where: { id: targetUserId },
+            select: { name: true },
+          })
+
+          if (!currentUser || !targetUser) {
+            socket.emit('error', { message: 'User information not found' })
+            return
+          }
+
+          // Create system message about role change
+          const systemMessage = await db.message.create({
+            data: {
+              content: `${targetUser.name} is now ${newRole === 'ADMIN' ? 'an admin' : 'a member'}`,
+              senderId: userId,
+              conversationId: conversationId,
+              type: MessageType.SYSTEM,
+            },
+            include: {
+              sender: { select: { id: true, name: true, avatar: true } },
+            },
+          })
+
+          // Update last message
+          await db.conversation.update({
+            where: { id: conversationId },
+            data: { lastMessageId: systemMessage.id, updatedAt: new Date() },
+          })
+
+          // Notify all participants in the room
+          const roomName = `conversation_${conversationId}`
+
+          // Send system message to all participants
+          io.in(roomName).emit('message:receive', {
+            ...systemMessage,
+            conversation,
+          }) // Also emit specific role change event for UI updates
+          io.in(roomName).emit('conversation:role:changed', {
+            conversationId,
+            targetUserId,
+            changedBy: userId,
+            newRole,
+            systemMessage,
+          })
+
+          // Also send a direct message to the target user to ensure they get the update
+          // This ensures the user whose role was changed gets the update even if they need to update their UI
+          io.to(`user_${targetUserId}`).emit('conversation:role:changed', {
+            conversationId,
+            targetUserId,
+            changedBy: userId,
+            newRole,
+            systemMessage,
+          })
+
+          // Confirm to the sender
+          socket.emit('conversation:change:role:success', {
+            conversationId,
+            targetUserId,
+            newRole,
+          })
+        } catch (error) {
+          console.error('Socket change role notify error:', error)
+          socket.emit('error', { message: 'Failed to notify about role change' })
+        }
       }
-    })
-    
+    )
+
     // Handle removing user from group
     socket.on('conversation:remove:user', async ({ conversationId, userIdToRemove }) => {
       try {
@@ -1602,14 +1601,14 @@ export const setupSocketHandlers = (io: Server) => {
             `Friend request not found: ID ${requestId}, senderId ${senderId}, receiverId ${userId}`
           )
           return socket.emit('error', { message: 'Friend request not found or unauthorized' })
-        }        // Emit detailed information including both users' IDs
+        } // Emit detailed information including both users' IDs
         if (status === 'ACCEPTED') {
           // Update the friend request status in the database
           await db.friendRequest.update({
             where: { id: requestId },
             data: { status: 'ACCEPTED' },
           })
-            // Create a new conversation between the users (if one doesn't already exist)
+          // Create a new conversation between the users (if one doesn't already exist)
           // First check if they already have a conversation
           const existingConversation = await db.conversation.findFirst({
             where: {
@@ -1618,22 +1617,22 @@ export const setupSocketHandlers = (io: Server) => {
                 {
                   participants: {
                     some: {
-                      userId: userId
-                    }
-                  }
+                      userId: userId,
+                    },
+                  },
                 },
                 {
                   participants: {
                     some: {
-                      userId: senderId
-                    }
-                  }
-                }
-              ]
-            }
-          });
-            // Only create a new conversation if one doesn't already exist
-          let newConversation = existingConversation;
+                      userId: senderId,
+                    },
+                  },
+                },
+              ],
+            },
+          })
+          // Only create a new conversation if one doesn't already exist
+          let newConversation = existingConversation
           if (!existingConversation) {
             // Create a new conversation between the two users
             newConversation = await db.conversation.create({
@@ -1645,9 +1644,9 @@ export const setupSocketHandlers = (io: Server) => {
                     data: [
                       { userId: userId, role: 'MEMBER' },
                       { userId: senderId, role: 'MEMBER' },
-                    ]
-                  }
-                }
+                    ],
+                  },
+                },
               },
               include: {
                 participants: {
@@ -1655,22 +1654,24 @@ export const setupSocketHandlers = (io: Server) => {
                     user: true,
                   },
                 },
-              }
-            });
-            
-            console.log(`Created new conversation ${newConversation.id} for users ${userId} and ${senderId}`);
-            
+              },
+            })
+
+            console.log(
+              `Created new conversation ${newConversation.id} for users ${userId} and ${senderId}`
+            )
+
             // Broadcast the new conversation to both users
             if (newConversation) {
               io.to(`user_${userId}`).emit('conversation:added:to', {
                 conversationId: newConversation.id,
-                conversation: newConversation
-              });
-              
+                conversation: newConversation,
+              })
+
               io.to(`user_${senderId}`).emit('conversation:added:to', {
                 conversationId: newConversation.id,
-                conversation: newConversation
-              });
+                conversation: newConversation,
+              })
             }
           }
 
@@ -1737,7 +1738,7 @@ export const setupSocketHandlers = (io: Server) => {
 
         // Get all unique user IDs who have conversations with this user
         const connectedUserIds = new Set<number>()
-        
+
         userConversations.forEach(({ conversation }) => {
           conversation.participants.forEach(({ userId: participantId }) => {
             if (participantId !== userId) {
@@ -1755,7 +1756,7 @@ export const setupSocketHandlers = (io: Server) => {
         }
 
         // Notify all connected users about the user info update
-        connectedUserIds.forEach((connectedUserId) => {
+        connectedUserIds.forEach(connectedUserId => {
           io.to(`user_${connectedUserId}`).emit('user:info:updated', userUpdatePayload)
         })
 
@@ -1768,7 +1769,9 @@ export const setupSocketHandlers = (io: Server) => {
         // Confirm to the user who updated their info
         socket.emit('user:info:update:success', updatedUser)
 
-        console.log(`User ${userId} updated their info, notified ${connectedUserIds.size} connected users`)
+        console.log(
+          `User ${userId} updated their info, notified ${connectedUserIds.size} connected users`
+        )
       } catch (error) {
         console.error('Socket user info update error:', error)
         socket.emit('error', { message: 'Failed to update user info' })
@@ -1806,7 +1809,7 @@ export const setupSocketHandlers = (io: Server) => {
 
         // Get all unique user IDs who have conversations with this user
         const connectedUserIds = new Set<number>()
-        
+
         userConversations.forEach(({ conversation }) => {
           conversation.participants.forEach(({ userId: participantId }) => {
             if (participantId !== userId) {
@@ -1824,7 +1827,7 @@ export const setupSocketHandlers = (io: Server) => {
         }
 
         // Notify all connected users about the avatar update
-        connectedUserIds.forEach((connectedUserId) => {
+        connectedUserIds.forEach(connectedUserId => {
           io.to(`user_${connectedUserId}`).emit('user:info:updated', userUpdatePayload)
         })
 
@@ -1837,12 +1840,14 @@ export const setupSocketHandlers = (io: Server) => {
         // Confirm to the user who updated their avatar
         socket.emit('user:avatar:update:success', updatedUser)
 
-        console.log(`User ${userId} updated their avatar, notified ${connectedUserIds.size} connected users`)
+        console.log(
+          `User ${userId} updated their avatar, notified ${connectedUserIds.size} connected users`
+        )
       } catch (error) {
         console.error('Socket user avatar update error:', error)
         socket.emit('error', { message: 'Failed to update user avatar' })
       }
-    })    // Handle group creation notification
+    }) // Handle group creation notification
     socket.on('conversation:group:created', async ({ conversationId, participantIds }) => {
       try {
         // Verify the conversation exists and the user is the creator
@@ -1850,28 +1855,28 @@ export const setupSocketHandlers = (io: Server) => {
           where: {
             id: conversationId,
             isGroup: true,
-            ownerId: userId
+            ownerId: userId,
           },
           include: {
             participants: {
               include: {
                 user: {
-                  select: { 
-                    id: true, 
-                    name: true, 
-                    avatar: true 
-                  }
-                }
-              }
+                  select: {
+                    id: true,
+                    name: true,
+                    avatar: true,
+                  },
+                },
+              },
             },
             owner: {
               select: {
                 id: true,
                 name: true,
-                avatar: true
-              }
-            }
-          }
+                avatar: true,
+              },
+            },
+          },
         })
 
         if (!conversation) {
@@ -1883,12 +1888,13 @@ export const setupSocketHandlers = (io: Server) => {
 
         // Notify all participants about the new group
         for (const participantId of participantIds) {
-          if (participantId !== userId) { // Don't notify the creator
+          if (participantId !== userId) {
+            // Don't notify the creator
             io.to(`user_${participantId}`).emit('conversation:added', {
               conversation,
-              addedBy: userId
+              addedBy: userId,
             })
-            
+
             // Also make the participant join the conversation room
             const participantSockets = await io.in(`user_${participantId}`).fetchSockets()
             for (const participantSocket of participantSockets) {
@@ -1899,13 +1905,12 @@ export const setupSocketHandlers = (io: Server) => {
 
         // Confirm to the creator
         socket.emit('conversation:group:created:success', { conversation })
-
       } catch (error) {
         console.error('Error processing group creation notification:', error)
         socket.emit('error', { message: 'Failed to notify about group creation' })
       }
     })
-    
+
     // Handle disconnection
     socket.on('disconnect', () => {
       console.log(`User ${userId} disconnected: ${socket.id}`)
