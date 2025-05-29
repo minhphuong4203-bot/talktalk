@@ -39,9 +39,17 @@ export function FriendRequestDialog({ friendRequests: initialFriendRequests }: F
       // Update the friend request status in the database
       const result = await changeFriendStatus(requestId, 'ACCEPTED')
       
-      // Create a conversation with this new friend
-      // We'll create the conversation on the server side when the friend request status is changed
-      // This prevents duplicate conversation creation from the socket event
+      if (result.success) {
+        // Create a conversation with this new friend
+        const conversationResult = await createConversation(participantId)
+        
+        if (conversationResult.success) {
+          console.log('Conversation created successfully:', conversationResult.data)
+        } else {
+          console.error('Failed to create conversation:', conversationResult.message)
+          toast.error('Không thể tạo cuộc trò chuyện')
+        }
+      }
       
       // Update the local state to remove the accepted request
       setRequests(prev => prev.filter(request => request.id !== requestId))
